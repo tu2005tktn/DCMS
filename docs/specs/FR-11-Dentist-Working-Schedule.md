@@ -30,7 +30,6 @@ The screen needs the permission to read working schedules. A dentist always sees
 | **Schedule status** | |
 | Tag | "Đã công bố" or "Chưa công bố". |
 | Text | Read-only. "Version n", "Có thay đổi chưa lưu", and for a published schedule the start date, the publisher and the time. |
-| Card "Thay đổi đã công bố trong tương lai" | Read-only. Each future change: date, "Mẫu lặp" or "Ngoại lệ", version and reason. |
 | **Editor** | |
 | Lý do ngoại lệ | Only for an exception. Required, up to 500 characters, also for a day off. |
 | Title | "Lịch làm việc hằng tuần" (7 days) or "Lịch làm việc trong ngày" (the chosen day only). Shows "n ngày làm việc". |
