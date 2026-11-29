@@ -61,7 +61,11 @@ export function PushNotificationsProvider() {
     const register = async () => {
       await Notifications.setNotificationChannelAsync('appointments', {
         name: 'Lịch hẹn và hồ sơ',
-        importance: Notifications.AndroidImportance.HIGH,
+        importance: Notifications.AndroidImportance.MAX,
+        sound: 'default',
+        vibrationPattern: [0, 250, 250, 250],
+        enableVibrate: true,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       });
       const current = await Notifications.getPermissionsAsync();
       const mayAsk = !permissionRequested;
@@ -86,13 +90,18 @@ export function PushNotificationsProvider() {
 
   useEffect(() => {
     if (Platform.OS !== 'android' || !accessToken) return;
-    const open = () => {
-      router.push('/(home)/notifications');
+    const open = (response?: Notifications.NotificationResponse | null) => {
+      const deepLink = response?.notification.request.content.data?.deepLink;
+      if (typeof deepLink === 'string' && deepLink.startsWith('/')) {
+        router.push(deepLink as never);
+      } else {
+        router.push('/(home)/notifications');
+      }
       void Notifications.clearLastNotificationResponseAsync();
     };
-    const listener = Notifications.addNotificationResponseReceivedListener(open);
+    const listener = Notifications.addNotificationResponseReceivedListener(response => open(response));
     void Notifications.getLastNotificationResponseAsync().then(response => {
-      if (response) open();
+      if (response) open(response);
     });
     return () => listener.remove();
   }, [accessToken]);
