@@ -177,7 +177,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         var fingerprint = new { dossierId, request };
         var replay = await ReplayAsync(actorId, request.RequestKey, "DossierNote", fingerprint, ct);
         if (replay != null) return replay;
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         var dossier = await DossierAsync(actorId, dossierId, ct);
         if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         if (dossier.Note != note)
@@ -333,7 +334,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         var fingerprint = new { dossierId, request };
         var replay = await ReplayAsync(actorId, request.RequestKey, "Delete", fingerprint, ct);
         if (replay != null) return replay;
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         var dossier = await DossierAsync(actorId, dossierId, ct);
         if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         // A paid deposit is an accounting record even when the clinical sheet is otherwise empty.
@@ -452,7 +454,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
             || (x.Status == "CheckedIn" && !db.Visits.Any(v => v.AppointmentId == x.Id
                 && v.Purpose == DCMS.Domain.Features.Visits.AttendancePurposes.TreatmentContinuation
                 && v.ArrivalAt >= todayStart && v.ArrivalAt < todayEnd))), ct)) throw Error("MSG55", 409);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         dossier.State = request.Outcome == "StoppedIncomplete" ? "Stopped" : "Completed";
         dossier.Version++;
         dossier.UpdatedAt = clock.GetUtcNow();
@@ -474,7 +477,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         var reason = Clean(request.Reason);
         if (dossier.State is "Open" or "Cancelled" || reason is not { Length: > 0 and <= 1000 }) throw Error("MSG45");
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         dossier.State = "Open";
         dossier.Version++;
         dossier.UpdatedAt = clock.GetUtcNow();

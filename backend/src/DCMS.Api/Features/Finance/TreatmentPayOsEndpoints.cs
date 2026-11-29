@@ -66,7 +66,7 @@ public static class TreatmentPayOsEndpoints
             if (!Owner(http)) return Results.Forbid();
             if (request.RequestKey == Guid.Empty || request.AmountVnd is null or <= 0 or > 1_000_000_000_000L)
                 return Results.BadRequest(SystemMessages.Get("MSG96"));
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await LockDossier(db, dossierId, ct);
             var context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
             if (context is null) return Results.NotFound();
@@ -104,7 +104,7 @@ public static class TreatmentPayOsEndpoints
         if (!gateway.Configured) return Results.Json(new { code = "MSG90",
             message = "Chưa cấu hình khóa chuyển khoản trên máy chủ." }, statusCode: 503);
         if (request.RequestKey == Guid.Empty) return Results.BadRequest(SystemMessages.Get("MSG100"));
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await LockDossier(db, dossierId, ct);
         var context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
         if (context is null) return Results.NotFound();
@@ -226,7 +226,7 @@ public static class TreatmentPayOsEndpoints
             || remote.Amount != order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
         if (remote.Status != "PAID") return Results.Ok(new TreatmentPayOsOrderState(order, remote.Status, context));
         if (remote.AmountPaid != order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await LockDossier(db, dossierId, ct);
         context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
         if (context is null) return Results.NotFound();

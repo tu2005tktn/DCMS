@@ -70,7 +70,7 @@ public static class TreatmentPaymentEndpoints
                 activityId = x.ActivityId, amountVnd = x.AmountVnd
             }).ToArray();
             var labLines = request.LabLines?.OrderBy(x => x.LabOrderId).ToArray() ?? [];
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             var locked = await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             _ = locked;
@@ -134,7 +134,7 @@ public static class TreatmentPaymentEndpoints
             catch (OverflowException) { return Results.BadRequest(SystemMessages.Get("MSG94")); }
             if (total > 1_000_000_000_000L) return Results.BadRequest(SystemMessages.Get("MSG95"));
 
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             var current = await ContextAsync(db, dossierId, ct);
@@ -185,7 +185,7 @@ public static class TreatmentPaymentEndpoints
             if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 ||
                 string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
                 return Results.BadRequest(SystemMessages.Get("MSG98"));
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             var previous = await db.Database.SqlQuery<string>($"""
@@ -268,7 +268,7 @@ public static class TreatmentPaymentEndpoints
             var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Hủy phiếu" : request.Reason.Trim();
             if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 || reason.Length > 1000)
                 return Results.BadRequest(SystemMessages.Get("MSG99"));
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             var previous = await db.Database.SqlQuery<string>($"""

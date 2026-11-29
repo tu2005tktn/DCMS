@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useSession } from '@/features/auth/session/useSession';
+import { mobileRouteFor } from '@/features/appointments/notification-routes';
 import { authedRequest } from '@/services/api/http-client';
 
 let registeredToken: string | null = null;
@@ -92,8 +93,9 @@ export function PushNotificationsProvider() {
     if (Platform.OS !== 'android' || !accessToken) return;
     const open = (response?: Notifications.NotificationResponse | null) => {
       const deepLink = response?.notification.request.content.data?.deepLink;
-      if (typeof deepLink === 'string' && deepLink.startsWith('/')) {
-        router.push(deepLink as never);
+      const mapped = typeof deepLink === 'string' ? mobileRouteFor(deepLink) : null;
+      if (mapped) {
+        router.push(mapped);
       } else {
         router.push('/(home)/notifications');
       }
