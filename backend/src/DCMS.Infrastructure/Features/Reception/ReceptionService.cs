@@ -11,6 +11,7 @@ using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Visits;
 using DCMS.Infrastructure.Features.Accounts;
+using DCMS.Infrastructure.Features.Appointments;
 using DCMS.Infrastructure.Features.PatientLinks;
 using DCMS.Infrastructure.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
@@ -34,14 +35,14 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     private async Task<Actor> ActorAsync(int actorId, CancellationToken ct)
     {
         var user = await users.FindByIdAsync(actorId.ToString());
-        if (user == null || !user.IsActive || user.LockoutEnabled && user.LockoutEnd > clock.GetUtcNow()) throw Error("MSG07", 401);
-        if (user.AccountType != "Staff") throw Error("MSG06", 403);
+        if (user == null || !user.IsActive || user.LockoutEnabled && user.LockoutEnd > clock.GetUtcNow()) throw Error("MSG06", 401);
+        if (user.AccountType != "Staff") throw Error("MSG05", 403);
         var roles = AccountRoles.Effective(await users.GetRolesAsync(user));
         // Staff in an access group act through reception.* grants and assignment branches, never their role.
         var assistant = roles.Contains(AccountRoles.ClinicAssistant) || roles.Contains(AccountRoles.ClinicOwner)
             || (await settingsAccess.ResolveAsync(actorId, ct)).GrantDriven;
-        if (!assistant && !roles.Contains(AccountRoles.Dentist)) throw Error("MSG06", 403);
-        var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct) ?? throw Error("MSG06", 403);
+        if (!assistant && !roles.Contains(AccountRoles.Dentist)) throw Error("MSG05", 403);
+        var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct) ?? throw Error("MSG05", 403);
         var backdate = assistant && (await users.GetClaimsAsync(user)).Any(x => x.Type == "permission" && x.Value == "reception.backdate");
         return new(employee.Id, assistant, backdate);
     }
@@ -50,20 +51,20 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     {
         await settingsAccess.OperationalAsync(actorId,permission ?? (write ? "reception.check-in" : "reception.read"),branchId,ct);
         var actor = await ActorAsync(actorId, ct);
-        if (write && !actor.Assistant) throw Error("MSG06", 403);
+        if (write && !actor.Assistant) throw Error("MSG05", 403);
         if ((await settingsAccess.ResolveAsync(actorId, ct)).Owner)
         {
-            if (!await db.Set<SchedulingBranch>().AnyAsync(x => x.Id == branchId && x.Active, ct)) throw Error("MSG06", 403);
+            if (!await db.Set<SchedulingBranch>().AnyAsync(x => x.Id == branchId && x.Active, ct)) throw Error("MSG05", 403);
             return actor;
         }
         if (!await (from m in db.SchedulingMembers join b in db.Set<SchedulingBranch>() on m.BranchId equals b.Id
             where m.EmployeeId == actor.EmployeeId && m.BranchId == branchId && m.Active && b.Active && (actor.Assistant || m.CanDentist)
-            select m).AnyAsync(ct)) throw Error("MSG06", 403);
+            select m).AnyAsync(ct)) throw Error("MSG05", 403);
         return actor;
     }
     private static void Own(Actor actor, int dentistId)
     {
-        if (!actor.Assistant && actor.EmployeeId != dentistId) throw Error("MSG06", 403);
+        if (!actor.Assistant && actor.EmployeeId != dentistId) throw Error("MSG05", 403);
     }
 
     public async Task<ReceptionOptions> OptionsAsync(int actorId, CancellationToken ct)
@@ -83,12 +84,13 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         }, actor.Assistant, ClinicDate(clock.GetUtcNow()), clock.GetUtcNow());
     }
 
-    private IQueryable<Appointment> Query(ReceptionQuery q, Actor actor, bool queue)
+    private IQueryable<Appointment> Query(ReceptionQuery q, Actor actor, bool queue, bool anyDate = false)
     {
         if (q.Date.Year is < 2000 or > 2100 || q.Page < 1 || q.Page > 100000 || !new[] { 20, 50, 100 }.Contains(q.PageSize)
             || q.Keyword?.Length > 100 || q.DentistId is <= 0 || q.Status != null && !(queue ? VisitStatuses.All : AppointmentStatuses).Contains(q.Status)) throw Error("MSG04");
         var from = Midnight(q.Date); var to = Midnight(q.Date.AddDays(1));
-        var rows = db.Appointments.AsNoTracking().Where(x => x.BranchId == q.BranchId && x.StartAt >= from && x.StartAt < to);
+        var rows = db.Appointments.AsNoTracking().Where(x => x.BranchId == q.BranchId);
+        if (!anyDate) rows = rows.Where(x => x.StartAt >= from && x.StartAt < to);
         var dentist = actor.Assistant ? q.DentistId : actor.EmployeeId;
         if (dentist.HasValue) rows = rows.Where(x => x.DentistId == dentist);
         if (!queue && q.Status != null) rows = rows.Where(x => x.Status == q.Status);
@@ -106,11 +108,26 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     {
         var actor = await ScopeAsync(actorId, query.BranchId, false, ct);
         var rows = Query(query, actor, false); var total = await rows.CountAsync(ct);
-        var page = await rows.OrderBy(x => x.StartAt).ThenBy(x => x.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
+        var now = clock.GetUtcNow();
+        // Work still to do comes first: missed bookings, upcoming ones, patients already in, then closed bookings.
+        var page = await rows.OrderBy(x => x.Status == "Confirmed" ? (x.StartAt <= now ? 0 : 1)
+                : x.Status == "CheckedIn" || x.Status == "InProgress" ? 2 : 3)
+            .ThenBy(x => x.StartAt).ThenBy(x => x.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
         var items = await AppointmentDtosAsync(page, actor.Assistant, ct);
-        return new(items, total, query.Page, query.PageSize, ClinicDate(clock.GetUtcNow()), clock.GetUtcNow());
+        return new(items, total, query.Page, query.PageSize, ClinicDate(now), now);
     }
-    private static string? Ineligible(Appointment a, DateTimeOffset now) => a.Status != "Confirmed" ? "Lịch không còn ở trạng thái đã xác nhận."
+    public async Task<ReceptionPage<ReceptionAppointment>> OverdueAsync(int actorId, ReceptionQuery query, CancellationToken ct)
+    {
+        var actor = await ScopeAsync(actorId, query.BranchId, false, ct);
+        var now = clock.GetUtcNow();
+        var rows = Query(query with { Status = null }, actor, false, anyDate: true)
+            .Where(x => x.Status == "Confirmed" && x.EndAt <= now && !db.Visits.Any(v => v.AppointmentId == x.Id));
+        var total = await rows.CountAsync(ct);
+        var page = await rows.OrderByDescending(x => x.StartAt).ThenBy(x => x.Id)
+            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
+        return new(await AppointmentDtosAsync(page, actor.Assistant, ct), total, query.Page, query.PageSize, ClinicDate(now), now);
+    }
+    private static string? Ineligible(Appointment a, DateTimeOffset now) =>a.Status != "Confirmed" ? "Lịch không còn ở trạng thái đã xác nhận."
         : ClinicDate(a.StartAt) != ClinicDate(now) ? "Chỉ tiếp nhận lịch trong ngày hiện tại của phòng khám."
         : a.EndAt <= now ? "Khoảng đặt lịch đã kết thúc. Vui lòng xếp lại lịch hợp lệ trước khi tiếp nhận." : null;
 
@@ -124,6 +141,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var chairs = await db.SchedulingChairs.AsNoTracking().Where(x => chairIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var visits = await db.Visits.AsNoTracking().Where(x => ids.Contains(x.AppointmentId)).ToDictionaryAsync(x => x.AppointmentId, x => x.Id, ct);
         var now = clock.GetUtcNow();
+        var undoable = await MissedAppointments.UndoableAsync(db, rows, now, ct);
         return rows.Select(a =>
         {
             var patient = a.PatientId.HasValue ? patients.GetValueOrDefault(a.PatientId.Value) : null;
@@ -131,13 +149,13 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
             return new ReceptionAppointment(a.Id, a.Code, a.BranchId, branches[a.BranchId], a.DentistId, dentists[a.DentistId], a.ChairId,
                 chairs[a.ChairId], a.StartAt, a.EndAt, a.Status, a.Version, a.PatientId, patient?.PatientCode, patient?.FullName,
                 a.BookingInfo.BookerName, a.BookingInfo.Phone(), a.BookingInfo.Email(), a.AttendeeName, a.BookingInfo.AttendeeBirthDate, a.BookingInfo.AttendeeRelation, visitId,
-                assistant && visitId == null && reason == null, reason);
+                assistant && visitId == null && reason == null, reason, undoable.Contains(a.Id));
         }).ToArray();
     }
 
     public async Task<ReceptionDetail> DetailAsync(int actorId, Guid appointmentId, CancellationToken ct)
     {
-        var a = await db.Appointments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == appointmentId, ct) ?? throw Error("MSG113", 404);
+        var a = await db.Appointments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == appointmentId, ct) ?? throw Error("MSG42", 404);
         var actor = await ScopeAsync(actorId, a.BranchId, false, ct); Own(actor, a.DentistId);
         var dto = (await AppointmentDtosAsync([a], actor.Assistant, ct))[0];
         return new(dto, dto.VisitId.HasValue ? await VisitAsync(actorId, dto.VisitId.Value, ct) : null,
@@ -156,7 +174,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     }
     public async Task<VisitResult> VisitAsync(int actorId, Guid visitId, CancellationToken ct, bool clinical = false)
     {
-        var v = await db.Visits.AsNoTracking().SingleOrDefaultAsync(x => x.Id == visitId, ct) ?? throw Error("MSG113", 404);
+        var v = await db.Visits.AsNoTracking().SingleOrDefaultAsync(x => x.Id == visitId, ct) ?? throw Error("MSG42", 404);
         var state = await settingsAccess.ResolveAsync(actorId, ct);
         var permission = clinical ? state.Permissions.Contains("examinations.read") ? "examinations.read" : "treatment.read" : "reception.read";
         var actor = await ScopeAsync(actorId, v.BranchId, false, ct, permission);
@@ -191,33 +209,33 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         // Same lock and ordering as booking/change; this also serializes newly identified Patient reservations.
         await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({WorkingScheduleService.TransactionLock})", ct);
-        var a = await db.Appointments.SingleOrDefaultAsync(x => x.Id == appointmentId, ct) ?? throw Error("MSG113", 404);
+        var a = await db.Appointments.SingleOrDefaultAsync(x => x.Id == appointmentId, ct) ?? throw Error("MSG42", 404);
         var actor = await ScopeAsync(actorId, a.BranchId, true, ct);
         var patient = await db.Patients.FromSqlInterpolated($"SELECT * FROM \"PATIENT_PROFILE\" WHERE \"Id\" = {request.PatientId} FOR UPDATE")
-            .SingleOrDefaultAsync(ct) ?? throw Error("MSG113", 404);
-        if (patient.IsArchived) throw Error("MSG202", 409);
+            .SingleOrDefaultAsync(ct) ?? throw Error("MSG42", 404);
+        if (patient.IsArchived) throw Error("MSG51", 409);
         if (a.PatientId.HasValue ? a.PatientId != patient.Id
             : PatientLinkSupport.NormalizeName(a.AttendeeName) != PatientLinkSupport.NormalizeName(patient.FullName)
-                || a.BookingInfo.AttendeeBirthDate.HasValue && a.BookingInfo.AttendeeBirthDate != patient.BirthDate) throw Error("MSG43", 409);
+                || a.BookingInfo.AttendeeBirthDate.HasValue && a.BookingInfo.AttendeeBirthDate != patient.BirthDate) throw Error("MSG35", 409);
         var receipt = await db.Set<ReceptionReceipt>().AsNoTracking().SingleOrDefaultAsync(x => x.ActorAccountId == actorId && x.RequestKey == request.RequestKey, ct);
-        if (receipt != null && receipt.Fingerprint != fingerprint) throw Error("MSG111", 409);
+        if (receipt != null && receipt.Fingerprint != fingerprint) throw Error("MSG41", 409);
         var existing = await db.Visits.AsNoTracking().SingleOrDefaultAsync(x => x.AppointmentId == a.Id, ct);
-        if (receipt != null && (existing == null || receipt.VisitId != existing.Id)) throw Error("MSG111", 409);
+        if (receipt != null && (existing == null || receipt.VisitId != existing.Id)) throw Error("MSG41", 409);
         if (existing != null)
         {
-            if (existing.PatientId != patient.Id) throw Error("MSG43", 409);
+            if (existing.PatientId != patient.Id) throw Error("MSG35", 409);
             if (receipt == null) db.Add(new ReceptionReceipt { ActorAccountId = actorId, RequestKey = request.RequestKey, VisitId = existing.Id, Fingerprint = fingerprint });
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
             return await ResultAsync(existing, true, ct);
         }
         var now = clock.GetUtcNow();
-        if (a.Version != request.ExpectedVersion) throw Error("MSG111", 409);
-        if (Ineligible(a, now) != null) throw Error(a.Status == "NoShow" ? "MSG47" : "MSG42", 409);
+        if (a.Version != request.ExpectedVersion) throw Error("MSG41", 409);
+        if (Ineligible(a, now) != null) throw Error(a.Status == "NoShow" ? "MSG36" : "MSG34", 409);
         var arrival = request.ArrivalAt?.ToUniversalTime() ?? now;
         if (arrival > now || ClinicDate(arrival) != ClinicDate(now)) throw Error("MSG04");
         if (request.ArrivalAt.HasValue)
         {
-            if (!actor.CanBackdate) throw Error("MSG06", 403);
+            if (!actor.CanBackdate) throw Error("MSG05", 403);
             if (arrivalReason == null) throw Error("MSG02");
         }
         await availability.ValidateReceptionAsync(a.Id, patient.Id, ct);

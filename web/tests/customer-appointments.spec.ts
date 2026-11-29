@@ -22,6 +22,8 @@ async function mockSession(page: Page, detail = original, currentDetail: () => A
   await page.addInitScript(() => sessionStorage.setItem('dcms.customer.accessToken', 'customer-test-token'));
   await page.route('**/api/auth/me', route => route.fulfill(json(user)));
   await page.route('**/api/auth/google/config', route => route.fulfill(json({ enabled: false })));
+  await page.route('**/api/notifications/unread-count', route => route.fulfill(json({ count: 0 })));
+  await page.route('**/api/notifications?*', route => route.fulfill(json({ items: [], total: 0, page: 1, pageSize: 20, unread: 0 })));
   await page.route('**/api/me/appointments?*', route => route.fulfill(json({ items: [detail], total: 1, page: 1, pageSize: 20 })));
   await page.route('**/api/me/appointments/*', route => route.fulfill(json(currentDetail())));
   await page.route('**/api/availability/options?*', route => route.fulfill(json({ employees: [
@@ -42,6 +44,18 @@ async function reviewMove(page: Page, reason = 'SYNTHETIC change') {
   return dialog;
 }
 
+test('an appointment past its time is shown as awaiting the clinic, with a way to contact it', async ({ page }, info) => {
+  const past = new Date(Date.now() - 2 * 86400_000);
+  await mockSession(page, { ...original, start: past.toISOString(), end: new Date(past.getTime() + 1800_000).toISOString(),
+    eligibility: { canSelfService: false, hoursRemaining: -48, reasonCode: 'STARTED', canRequestSupport: false },
+    history: [{ action: 'UNDO_NO_SHOW', actorKind: 'STAFF', oldStart: past.toISOString(), newStart: null, reason: 'SYNTHETIC undo', occurredAt: past.toISOString() }] });
+  await page.goto(`/customer/appointments/${original.code}`);
+  await expect(page.getByText('Chờ phòng khám xác nhận', { exact: true })).toBeVisible();
+  await expect(page.getByText(`Nếu bạn đã đến khám, vui lòng liên hệ phòng khám theo số ${original.clinicContact.phone}.`)).toBeVisible();
+  await expect(page.getByText('Đính chính vắng mặt')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('customer-overdue.png'), fullPage: true });
+});
+
 test('date validation, empty state and responsive detail preserve ownership labels', async ({ page }) => {
   await mockSession(page);
   await page.goto('/customer/appointments');
@@ -56,7 +70,7 @@ test('date validation, empty state and responsive detail preserve ownership labe
   await expect(page.getByText('SYNTHETIC attendee (người thân)')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
   await page.route('**/api/me/appointments?*', route => route.fulfill(json({ items: [], total: 0, page: 1, pageSize: 20 })));
-  await page.getByRole('link', { name: '← Lịch hẹn của tôi', exact: true }).click();
+  await page.locator('.customer-back-button').click();
   await expect(page.locator('.customer-appointment-mobile-list').getByText('Không có lịch hẹn phù hợp.')).toBeVisible();
 });
 
@@ -72,7 +86,7 @@ test('under twelve hours allows requesting reschedule with staff confirmation', 
     requestedSupport = route.request().postDataJSON() as Record<string, unknown>;
     submitted = true;
     return route.fulfill(json({ request: { id: 'SR-TEST', appointmentCode: original.code, kind: 'RESCHEDULE', status: 'Pending', version: 1 },
-      notification: { code: 'MSG33', message: 'Yêu cầu đổi lịch của bạn đã được gửi tới phòng khám.' } }, 201));
+      notification: { code: 'MSG28', message: 'Yêu cầu đổi lịch của bạn đã được gửi tới phòng khám.' } }, 201));
   });
   await page.goto('/customer/appointments/AP-WEB-TEST');
   await expect(page.getByText(/còn dưới 12 giờ/i)).toBeVisible();
@@ -100,11 +114,11 @@ test('under twelve hours allows requesting reschedule with staff confirmation', 
 
 test('slot race keeps original booking and entered reason, reloads slots for review', async ({ page }) => {
   await mockSession(page);
-  await page.route('**/api/appointments/*/reschedule', route => route.fulfill(json({ code: 'MSG34', message: 'MSG34: Lịch hẹn cũ vẫn được giữ nguyên.' }, 409)));
+  await page.route('**/api/appointments/*/reschedule', route => route.fulfill(json({ code: 'MSG29', message: 'MSG29: Lịch hẹn cũ vẫn được giữ nguyên.' }, 409)));
   await page.goto('/customer/appointments/AP-WEB-TEST');
   const dialog = await reviewMove(page);
   await dialog.getByRole('button', { name: 'Xác nhận đổi lịch', exact: true }).click();
-  await expect(dialog.getByText('MSG34: Lịch hẹn cũ vẫn được giữ nguyên.')).toBeVisible();
+  await expect(dialog.getByText('MSG29: Lịch hẹn cũ vẫn được giữ nguyên.')).toBeVisible();
   await expect(dialog.getByLabel('Lý do', { exact: true })).toHaveValue('SYNTHETIC change');
   await expect(dialog.getByRole('button', { name: 'Xem lại', exact: true })).toBeDisabled();
   await expect(page.getByText(formatTime(original.start), { exact: true }).first()).toBeVisible();
@@ -117,7 +131,7 @@ test('reschedule shows branch dentists and sends the selected dentist with that 
     payload = route.request().postDataJSON() as Record<string, unknown>;
     return route.fulfill(json({ appointment: { ...original, dentistId: 3, dentistName: 'SYNTHETIC alternate dentist',
       start: alternateSlot.start, end: alternateSlot.end, version: 2 },
-      notification: { code: 'MSG35', message: 'Đã đổi lịch thử nghiệm.' } }));
+      notification: { code: 'MSG30', message: 'Đã đổi lịch thử nghiệm.' } }));
   });
   await page.goto('/customer/appointments/AP-WEB-TEST');
   await page.getByRole('button', { name: 'Đổi lịch', exact: true }).click();
@@ -135,11 +149,11 @@ test('reschedule shows branch dentists and sends the selected dentist with that 
 
 test('stale version requires reload instead of allowing another confirmation', async ({ page }) => {
   await mockSession(page);
-  await page.route('**/api/appointments/*/reschedule', route => route.fulfill(json({ code: 'MSG111', message: 'MSG111: Dữ liệu đã thay đổi.' }, 409)));
+  await page.route('**/api/appointments/*/reschedule', route => route.fulfill(json({ code: 'MSG41', message: 'MSG41: Dữ liệu đã thay đổi.' }, 409)));
   await page.goto('/customer/appointments/AP-WEB-TEST');
   const dialog = await reviewMove(page);
   await dialog.getByRole('button', { name: 'Xác nhận đổi lịch', exact: true }).click();
-  await expect(dialog.getByText('MSG111: Dữ liệu đã thay đổi.')).toBeVisible();
+  await expect(dialog.getByText('MSG41: Dữ liệu đã thay đổi.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: /Xác nhận đổi lịch$/ })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Tải lại lịch hẹn', exact: true }).click();
   await expect(dialog).not.toBeVisible();
@@ -153,7 +167,7 @@ test('network retry reuses requestKey and never updates the displayed appointmen
     keys.push(route.request().postDataJSON().requestKey);
     if (keys.length === 1) await route.abort('failed');
     else await route.fulfill(json({ appointment: { ...original, start: slot.start, end: slot.end, version: 2 },
-      notification: { code: 'MSG35', message: 'Đã đổi lịch thử nghiệm.' } }));
+      notification: { code: 'MSG30', message: 'Đã đổi lịch thử nghiệm.' } }));
   });
   await page.goto('/customer/appointments/AP-WEB-TEST');
   const dialog = await reviewMove(page);
@@ -170,7 +184,7 @@ test('network retry reuses requestKey and never updates the displayed appointmen
 
 for (const status of [401, 403, 404]) test(`HTTP ${status} after opening detail removes cached appointment`, async ({ page }) => {
   await mockSession(page);
-  await page.route('**/api/appointments/*/cancel', route => route.fulfill(json({ code: status === 401 ? 'MSG07' : 'MSG102', message: 'Quyền truy cập đã thay đổi.' }, status)));
+  await page.route('**/api/appointments/*/cancel', route => route.fulfill(json({ code: status === 401 ? 'MSG06' : 'MSG37', message: 'Quyền truy cập đã thay đổi.' }, status)));
   await page.goto('/customer/appointments/AP-WEB-TEST');
   await page.getByRole('button', { name: 'Hủy lịch', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Hủy lịch hẹn' });
@@ -263,7 +277,7 @@ test('actual API and PostgreSQL: customer views, reschedules and cancels on web'
     const released = await (await request.get(`${api}/api/availability?${releasedQuery}`)).json();
     expect(released.slots.some((item: Slot) => Date.parse(item.start) === Date.parse(target.start))).toBeTruthy();
     await page.screenshot({ path: '../.artifacts/test-results/customer-appointments/cancelled-web.png', fullPage: true });
-    await page.getByRole('link', { name: '← Lịch hẹn của tôi', exact: true }).click();
+    await page.locator('.customer-back-button').click();
     await expect(page.getByText('Không có lịch hẹn phù hợp.')).toBeVisible();
     await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: appointment.code })).toContainText('Đã hủy');

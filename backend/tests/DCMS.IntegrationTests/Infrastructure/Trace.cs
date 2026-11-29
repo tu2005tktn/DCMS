@@ -23,7 +23,7 @@ public sealed class CaseAttribute(string key, string description, string preCond
 
 internal static class Trace
 {
-    private sealed record Exchange(string Method, string Path, string Actor, string? Request, int Status, string Body);
+    private sealed record Exchange(string Method, string Path, string Actor, string? Request, int Status, string StatusLine, string Body);
     private sealed class Entry(CaseAttribute info) { public CaseAttribute Info { get; } = info; public List<Exchange> Exchanges { get; } = []; }
 
     // All API tests share one collection, so they run one after another and a plain static is safe.
@@ -40,7 +40,7 @@ internal static class Trace
 
     public static void Record(string method, string path, string? actor, string? request, ApiResponse response) =>
         current?.Exchanges.Add(new(method, path, actor ?? "(no token)", request == null ? null : Mask(request), response.Status,
-            Mask(response.Body.Length > 4000 ? response.Body[..4000] : response.Body)));
+            response.StatusLine, Mask(response.Body.Length > 4000 ? response.Body[..4000] : response.Body)));
 
     public static void Flush()
     {

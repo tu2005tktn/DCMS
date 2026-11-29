@@ -72,12 +72,12 @@ public sealed class AppointmentApiTests(ApiFixture fixture) : IClassFixture<ApiF
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         var created = (await first.Content.ReadFromJsonAsync<AppointmentResult>())!;
         Assert.Equal("Confirmed", created.Status);
-        Assert.Equal("MSG29", created.Notification.Code);
+        Assert.Equal("MSG24", created.Notification.Code);
         var retry = await client.PostAsJsonAsync("/api/appointments", command);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         var repeated = (await retry.Content.ReadFromJsonAsync<AppointmentResult>())!;
         Assert.Equal(created.AppointmentId, repeated.AppointmentId);
-        Assert.Equal("MSG30", repeated.Notification.Code);
+        Assert.Equal("MSG25", repeated.Notification.Code);
         var changed = await client.PostAsJsonAsync("/api/appointments", command with
         { Attendee = new AppointmentAttendee(null, "Người khác", null) });
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
@@ -85,6 +85,32 @@ public sealed class AppointmentApiTests(ApiFixture fixture) : IClassFixture<ApiF
         Assert.Equal(1, await db.Appointments.CountAsync(x => x.BranchId == setup.BranchId));
         Assert.Equal(1, await db.AppointmentOutboxEvents.CountAsync(x => x.AggregateId == created.AppointmentId));
         Assert.Equal(0, await db.Patients.CountAsync(x => x.FullName == "Nguyễn A"));
+    }
+
+    // One open self-booked examination per person until it is checked in or cancelled; other people are unaffected.
+    [Fact]
+    public async Task PersonHasOneOpenBookingUntilItIsCancelled()
+    {
+        var setup = await PrepareAsync(); using var client = fixture.CreateClient();
+        var response = await client.GetAsync($"/api/availability?branchId={setup.BranchId}&dentistId={setup.DentistId}&serviceId={setup.ServiceId}&date={setup.Date:yyyy-MM-dd}&durationMinutes=30");
+        var slots = (await response.Content.ReadFromJsonAsync<AvailabilityResult>())!.Slots
+            .Where(x => x.Start.ToOffset(TimeSpan.FromHours(7)).TimeOfDay >= TimeSpan.FromHours(9)).Aggregate(new List<AvailabilitySlot>(), (list, x) => { if (list.Count == 0 || x.Start >= list[^1].End) list.Add(x); return list; }).Take(5).ToArray();
+        Assert.True(slots.Length >= 4);
+        var phone = "09" + Random.Shared.Next(10_000_000, 99_999_999);
+        CreateAppointmentRequest As(AvailabilitySlot slot, string attendee) => Request(setup, slot, attendee: attendee) with { Booker = new BookerContact("Người đặt", phone, null) };
+        var first = await client.PostAsJsonAsync("/api/appointments", As(slots[0], "Khách A"));
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var blocked = await client.PostAsJsonAsync("/api/appointments", As(slots[1], "khách a"));
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        Assert.Equal("MSG118", (await blocked.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/appointments", As(slots[1], "Khách B"))).StatusCode);
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            var id = (await first.Content.ReadFromJsonAsync<AppointmentResult>())!.AppointmentId;
+            var stored = await db.Appointments.SingleAsync(x => x.Id == id); stored.Status = "Cancelled"; await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/appointments", As(slots[2], "Khách A"))).StatusCode);
     }
 
     [Fact]
@@ -168,7 +194,7 @@ public sealed class AppointmentApiTests(ApiFixture fixture) : IClassFixture<ApiF
         var command = Request(setup, slot) with { StartAt = DateTimeOffset.UtcNow.AddMinutes(30) };
         var response = await client.PostAsJsonAsync("/api/appointments", command);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("MSG24", (await response.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
+        Assert.Equal("MSG19", (await response.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
     }
 
     [Fact]
@@ -185,10 +211,10 @@ public sealed class AppointmentApiTests(ApiFixture fixture) : IClassFixture<ApiF
             (await signIn.Content.ReadFromJsonAsync<SignInResponse>())!.AccessToken);
         var command = new CreateAppointmentRequest(setup.BranchId, new BookerContact("Khách vãng lai", "0912345678", null),
             new AppointmentAttendee(null, "Người khám", null), "Self", "WalkIn", "InPerson", setup.ServiceId,
-            "Khám khẩn", setup.DentistId, null, candidate, 15, null, null, Guid.NewGuid(), 1, null);
+            "Khám khẩn", setup.DentistId, null, candidate, 30, null, null, Guid.NewGuid(), 1, null);
         var denied = await client.PostAsJsonAsync("/api/appointments", command);
         Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
-        Assert.Equal("MSG24", (await denied.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
+        Assert.Equal("MSG19", (await denied.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
         var accepted = await client.PostAsJsonAsync("/api/appointments", command with { ExceptionReason = "Ca gấp đã được tiếp nhận" });
         Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
         var conflict = await client.PostAsJsonAsync("/api/appointments", command with

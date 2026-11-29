@@ -2,7 +2,7 @@ import { Alert, Button, Descriptions, Drawer, Empty, Form, Input, Select, Space,
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api';
 import { customerCareApi } from './customerCare.api';
-import { channelLabels, clinicTime, contactResultChoices, contactResultLabels, statusColors, statusLabels, type CareStaff, type CareTaskDetail,
+import { channelLabels, clinicTime, contactResultChoices, contactResultLabels, customerCode, statusColors, statusLabels, type CareStaff, type CareTaskDetail,
   type CareWorklistItem } from './types';
 
 // S60 ngăn chi tiết (docs/specs/S60-CUSTOMER-CARE-WEB.vi.md §5). A contact never sends a message, books or completes clinical work.
@@ -34,7 +34,7 @@ export default function CareTaskDrawer({ item, staff, canManage, onClose, onEdit
   async function run(action: () => Promise<unknown>, after?: () => void) {
     setBusy(true); setError(undefined);
     try { await action(); after?.(); setRevision(x => x + 1); onChanged(); }
-    catch (e) { setError(e as ApiError); if ((e as ApiError).code === 'MSG111') { setRevision(x => x + 1); onChanged(); } }
+    catch (e) { setError(e as ApiError); if ((e as ApiError).code === 'MSG41') { setRevision(x => x + 1); onChanged(); } }
     finally { setBusy(false); }
   }
   async function contact() {
@@ -54,7 +54,7 @@ export default function CareTaskDrawer({ item, staff, canManage, onClose, onEdit
   const task = detail?.task;
   const editable = canManage && (task?.allowedActions.includes('update') ?? false);
   const contactable = canManage && (task?.allowedActions.includes('recordContact') ?? false);
-  return <Drawer open={!!item} onClose={onClose} width={620} destroyOnClose title={item ? `${item.patientCode} · ${item.patientName}` : ''}
+  return <Drawer open={!!item} onClose={onClose} width={620} destroyOnClose title={item ? `${customerCode(item)} · ${item.patientName}` : ''}
     extra={task && <Space>
       {editable && <Button disabled={busy} onClick={() => item && onEdit({ ...item, task })}>Sửa</Button>}
       {editable && <Button type="primary" loading={busy} onClick={() => void done()}>Đánh dấu đã xong</Button>}
@@ -63,11 +63,11 @@ export default function CareTaskDrawer({ item, staff, canManage, onClose, onEdit
     {!task && !loadError && <Spin />}
     {task && item && <>
       {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={error.message}
-        description={error.code === 'MSG111' ? 'Phiếu vừa thay đổi ở nơi khác. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi làm lại.' : undefined}
+        description={error.code === 'MSG41' ? 'Phiếu vừa thay đổi ở nơi khác. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi làm lại.' : undefined}
         afterClose={() => setError(undefined)} closable />}
       <Descriptions column={1} size="small" bordered>
         <Descriptions.Item label="Chi nhánh">{item.branchName}</Descriptions.Item>
-        <Descriptions.Item label="Khách hàng">{item.patientCode} · {item.patientName}</Descriptions.Item>
+        <Descriptions.Item label="Khách hàng">{customerCode(item)} · {item.patientName}</Descriptions.Item>
         <Descriptions.Item label="SĐT">{item.phone ?? '—'}</Descriptions.Item>
         <Descriptions.Item label="Thời gian chăm sóc">{clinicTime(task.dueAt)}</Descriptions.Item>
         <Descriptions.Item label="Loại chăm sóc">{item.typeName}</Descriptions.Item>
