@@ -80,7 +80,9 @@ export default function BookingSettingsPage() {
               onChange={value => update({ ...settings, services: settings.services.map((v, i) => i === index ? { ...v, durationMinutes: value ?? 0 } : v) })} /> },
             { title: 'Hoạt động', width: 120, render: (_, s, index) => <Checkbox aria-label={`Dịch vụ hoạt động ${index + 1}`} checked={s.active} disabled={!has('booking-settings.manage') || saving}
               onChange={event => update({ ...settings, services: settings.services.map((v, i) => i === index ? { ...v, active: event.target.checked } : v) })} /> },
-            { title: 'Dùng cho', width: 170, render: (_, s) => s.isInitialExamination ? 'Khám lần đầu / đợt mới' : 'Điều trị theo phác đồ' },
+            { title: 'Cho đặt online', width: 130, render: (_, s, index) => <Checkbox aria-label={`Cho đặt online ${index + 1}`} checked={s.isInitialExamination || s.publicBookable} disabled={!has('booking-settings.manage') || saving || s.isInitialExamination}
+              onChange={event => update({ ...settings, services: settings.services.map((v, i) => i === index ? { ...v, publicBookable: event.target.checked } : v) })} /> },
+            { title: 'Dùng cho', width: 190, render: (_, s) => s.isInitialExamination ? 'Khám lần đầu / đợt mới' : s.publicBookable ? 'Đặt lịch online & điều trị' : 'Điều trị theo phác đồ' },
           ]} />
         <Space wrap style={{ marginTop: 24 }}>
           <Button disabled={!has('booking-settings.manage') || saving || settings.services.length >= 500} onClick={() => update({ ...settings,

@@ -484,6 +484,14 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
                               join user in db.Users.AsNoTracking() on link.AccountId equals user.Id
                               where link.PatientId == x.Id && link.Status == PatientLinkStatus.Verified
                               select new { user.UserName, ReviewedAt = link.Details.ReviewedAt }).FirstOrDefaultAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        var delegated = await (from access in db.Set<DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess>().AsNoTracking()
+                               join user in db.Users.AsNoTracking() on access.OwnerAccountId equals user.Id
+                               where access.PatientId == x.Id && access.Status == "Verified"
+                                   && (access.ExpiresAt == null || access.ExpiresAt > now)
+                               orderby access.Details.DecidedAt descending
+                               select new PatientDelegatedLinkInfo(user.UserName!, user.FullName, access.Details.Relationship,
+                                   access.Details.DecidedAt, access.ExpiresAt)).ToArrayAsync(ct);
         Guid?[] single = [x.SourceId, x.CustomerGroupId, x.OccupationId];
         var ids = single.OfType<Guid>().Concat(x.IntakeHistoryIds).Distinct().ToArray();
         var entries = await db.ReferenceEntries.AsNoTracking().Where(e => ids.Contains(e.Id))
@@ -493,7 +501,7 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
             ? await db.Users.AsNoTracking().Where(u => u.Id == by).Select(u => u.FullName).SingleOrDefaultAsync(ct) : null;
         return new(x.Id, x.PatientCode, x.FullName, x.BirthDate, x.Gender, x.Phone, x.Address, x.GuardianName,
             x.GuardianRelationship, x.GuardianPhone, x.Note, x.IsArchived, x.ArchivedAt, x.ArchiveReason, x.CreatedAt, x.UpdatedAt,
-            x.Version, new(verified?.UserName, verified?.ReviewedAt), x.ProfileDate, Ref(x.SourceId), Ref(x.CustomerGroupId), Ref(x.OccupationId),
+            x.Version, new(verified?.UserName, verified?.ReviewedAt, delegated.Length == 0 ? null : delegated), x.ProfileDate, Ref(x.SourceId), Ref(x.CustomerGroupId), Ref(x.OccupationId),
             x.IntakeHistoryIds.Select(id => entries.GetValueOrDefault(id)).OfType<PatientReference>().ToArray(), x.IntakeHistoryOther,
             x.IntakeRecordedAt, recorder);
     }

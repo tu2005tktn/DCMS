@@ -162,10 +162,20 @@ export default function PatientProfilePage() {
             { label: 'Số điện thoại', children: patient.guardianPhone ?? empty },
           ]} /> : <Typography.Text type="secondary">Không có người giám hộ.</Typography.Text>}
           <Typography.Title level={5} className="patient-section">Liên kết tài khoản ứng dụng</Typography.Title>
-          <Typography.Paragraph>{patient.link.verifiedAccountUserName
-            ? <>Đã liên kết với tài khoản <Typography.Text strong>{patient.link.verifiedAccountUserName}</Typography.Text> từ {formatTime(patient.link.verifiedAt)}.</>
-            : 'Chưa có tài khoản nào được xác minh liên kết với hồ sơ này.'}
-            {' '}<Typography.Text type="secondary">Liên kết chỉ được xác minh hoặc thu hồi tại màn Xác minh liên kết hồ sơ (S08).</Typography.Text></Typography.Paragraph>
+          {patient.link.verifiedAccountUserName && <Typography.Paragraph>
+            Đã liên kết tự thân với tài khoản <Typography.Text strong>{patient.link.verifiedAccountUserName}</Typography.Text> từ {formatTime(patient.link.verifiedAt)}.
+          </Typography.Paragraph>}
+          {!!patient.link.delegatedLinks?.length && <Typography.Paragraph>
+            Được theo dõi qua tài khoản người thân:{' '}
+            {patient.link.delegatedLinks.map((d, i) => {
+              const relLabels: Record<string, string> = { Child: 'Con', Parent: 'Cha/Mẹ', Spouse: 'Vợ/Chồng', Grandparent: 'Ông/Bà', Sibling: 'Anh/Chị/Em', Other: 'Người thân' };
+              return <span key={`${d.accountUserName}-${i}`}>{i > 0 ? '; ' : ''}<Typography.Text strong>{d.accountUserName}</Typography.Text> ({d.accountFullName} · {relLabels[d.relationship] ?? d.relationship})</span>;
+            })}
+          </Typography.Paragraph>}
+          {!patient.link.verifiedAccountUserName && !patient.link.delegatedLinks?.length && <Typography.Paragraph>
+            Chưa có tài khoản nào được xác minh liên kết với hồ sơ này.{' '}
+            <Typography.Text type="secondary">Liên kết tự động cập nhật khi tiếp nhận lịch đặt qua ứng dụng hoặc xác minh tại màn Xác minh liên kết hồ sơ (S08).</Typography.Text>
+          </Typography.Paragraph>}
           <Typography.Paragraph type="secondary">Tạo lúc {formatTime(patient.createdAt)} · Cập nhật lúc {formatTime(patient.updatedAt)} · Phiên bản {patient.version}</Typography.Paragraph>
           <Button onClick={() => setAuditOpen(value => !value)} aria-expanded={auditOpen}>
             {auditOpen ? 'Ẩn lịch sử thay đổi' : 'Xem lịch sử thay đổi'}

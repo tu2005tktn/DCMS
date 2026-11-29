@@ -335,6 +335,28 @@ public sealed class ReceptionQueryTests
         Assert.False((await env.Service().DetailAsync(env.Dentist, plain.Id, default)).CanBackdate);
     }
 
+    [Fact]
+    public async Task Detail_and_Queue_route_TreatmentContinuation_directly_to_treatment_sheet()
+    {
+        using var env = await NewEnv();
+        var dossierId = Guid.NewGuid();
+        var followUp = await env.Appt(Now.AddHours(1), "CheckedIn", patient: env.Mai.Id);
+        followUp.Kind = "FollowUp";
+        followUp.DossierId = dossierId;
+        await env.Db.SaveChangesAsync();
+        var visit = new Visit { AppointmentId = followUp.Id, BranchId = followUp.BranchId, PatientId = env.Mai.Id, DentistId = followUp.DentistId, ArrivalAt = Now.AddMinutes(-10), RecordedBy = env.Assistant, Purpose = AttendancePurposes.TreatmentContinuation };
+        env.Db.Visits.Add(visit);
+        await env.Db.SaveChangesAsync();
+
+        var detail = await env.Service().DetailAsync(env.Assistant, followUp.Id, default);
+        var expectedPath = $"/patients/{env.Mai.Id}?tab=treatment&dossierId={dossierId}&visitId={visit.Id}";
+        Assert.Equal(("FollowUp", dossierId, AttendancePurposes.TreatmentContinuation, expectedPath),
+            (detail.Appointment.Kind, detail.Appointment.DossierId, detail.Appointment.VisitPurpose, detail.Appointment.OpenVisitPath));
+        Assert.Equal(expectedPath, detail.Visit!.OpenVisitPath);
+        var queued = Assert.Single((await env.Service().QueueAsync(env.Assistant, env.Q(), default)).Items);
+        Assert.Equal(expectedPath, queued.OpenVisitPath);
+    }
+
     // ================= QueueAsync =================
     [Fact]
     public async Task Queue_UT_RCQ_23_lists_visits_by_arrival_with_waiting_minutes_only_while_queued()

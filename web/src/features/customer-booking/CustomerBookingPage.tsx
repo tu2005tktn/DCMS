@@ -7,6 +7,7 @@ import { clinicToday, useFamilyApi, validBirthDate, type FamilyMember } from '..
 import '../family-members/familyMembers.css';
 import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
+import BookingSlotPicker from '../appointments/BookingSlotPicker';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
 
 type Branch = { id: number; name: string };
@@ -64,6 +65,7 @@ function BookingForm() {
   const [step, setStep] = useState(0);
   const [relation, setRelation] = useState<'Self' | 'Relative'>('Self');
   const [branchId, setBranchId] = useState<number | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [dentistId, setDentistId] = useState<number | null>(null);
   const [date, setDate] = useState(tomorrow);
   const [reason, setReason] = useState('');
@@ -109,16 +111,12 @@ function BookingForm() {
 
   const services = useMemo(() => options?.services.filter(item => item.branchId === branchId) ?? [], [options, branchId]);
   const dentists = useMemo(() => options?.employees.filter(item => item.branchId === branchId && item.canDentist) ?? [], [options, branchId]);
-  const service = services[0];
+  const service = services.find(item => item.id === selectedServiceId) ?? services[0];
   const serviceId = service?.id ?? null;
   // 0 = "Bất kỳ bác sĩ": the dentist comes from the chosen slot (docs/specs/CHAIR-CAPACITY-ANY-DENTIST-BOOKING.vi.md).
   const dentist = dentists.find(item => item.id === (dentistId === 0 ? slot?.dentistId : dentistId));
   const dentistText = dentist?.name ?? (dentistId === 0 ? "Bất kỳ bác sĩ (ghế trống)" : undefined);
   const branch = options?.branches.find(item => item.id === branchId);
-  const slotGroups = useMemo(() => [
-    { label: 'Buổi sáng', items: slots.filter(item => Number(formatClock(item.start).slice(0, 2)) < 12) },
-    { label: 'Buổi chiều', items: slots.filter(item => Number(formatClock(item.start).slice(0, 2)) >= 12) },
-  ].filter(group => group.items.length > 0), [slots]);
   const hasContactErrors = Object.values(fieldErrors).some(Boolean);
 
   useEffect(() => {
@@ -243,9 +241,11 @@ function BookingForm() {
             <div className="customer-booking-fields">
               <div><label htmlFor="booking-branch">Chi nhánh</label><Select id="booking-branch" className="customer-field" value={branchId} placeholder="Chọn chi nhánh"
                 options={options?.branches.map(item => ({ value: item.id, label: item.name }))}
-                onChange={value => { setBranchId(value); setDentistId(null); }} /></div>
-              <div><label htmlFor="booking-service">Dịch vụ</label><Input id="booking-service" readOnly className="customer-field"
-                value={service ? `Khám · ${service.publicDurationMinutes} phút` : 'Chưa có dịch vụ Khám khả dụng tại chi nhánh này'} /></div>
+                onChange={value => { setBranchId(value); setSelectedServiceId(null); setDentistId(null); }} /></div>
+              <div><label htmlFor="booking-service">Dịch vụ</label><Select id="booking-service" className="customer-field" showSearch optionFilterProp="label"
+                value={serviceId} placeholder="Chưa có dịch vụ khả dụng tại chi nhánh này" disabled={!services.length}
+                options={services.map(item => ({ value: item.id, label: `${item.name} · ${item.publicDurationMinutes} phút` }))}
+                onChange={value => setSelectedServiceId(value)} /></div>
               <div><label htmlFor="booking-dentist">Bác sĩ</label><Select id="booking-dentist" className="customer-field" value={dentistId} placeholder="Chọn bác sĩ"
                 options={[{ value: 0, label: "Bất kỳ bác sĩ (ghế trống)" }, ...dentists.map(item => ({ value: item.id, label: item.name }))]} onChange={setDentistId} /></div>
               <div><label htmlFor="booking-date">Ngày khám</label><Input id="booking-date" className="customer-field" type="date" lang="vi-VN"
@@ -254,20 +254,16 @@ function BookingForm() {
             </div>
             {!options?.branches.length && <Empty description="Chưa có chi nhánh nhận đặt lịch" />}
           </section>
-          <section className="customer-schedule-times" aria-labelledby="customer-schedule-times-title">
-            <div className="customer-schedule-times-heading"><h3 id="customer-schedule-times-title">Chọn khung giờ khám</h3>
-              <span>Giờ Việt Nam</span></div>
-            <div aria-live="polite" className="customer-schedule-times-body">
-              {slotsBusy ? <div><Spin tip="Đang tìm khung giờ"><div className="customer-loading" /></Spin></div> : slotGroups.length ? slotGroups.map(group =>
-                <section className="customer-slot-group" key={group.label}><h4>{group.label}</h4>
-                  <div className="customer-slots" role="group" aria-label={`Khung giờ ${group.label.toLowerCase()}`}>
-                    {group.items.map(item => <Button key={`${item.start}-${item.chairId}`} type={slot === item ? 'primary' : 'default'}
-                      aria-pressed={slot === item} onClick={() => { setSlot(item); retryRef.current = null; }}>{formatClock(item.start)}–{formatClock(item.end)}</Button>)}
-                  </div></section>) : branchId && serviceId && dentistId != null ?
-                  <Empty description="Không có khung giờ phù hợp. Hãy chọn ngày hoặc bác sĩ khác." /> :
-                  <p>Chọn chi nhánh, bác sĩ và ngày để xem khung giờ khám.</p>}
-            </div>
-          </section>
+          <BookingSlotPicker
+            slots={slots}
+            selectedSlot={slot}
+            onSelect={item => { setSlot(item); retryRef.current = null; }}
+            loading={slotsBusy}
+            canQuery={Boolean(branchId && serviceId && dentistId != null)}
+            titleId="customer-schedule-times-title"
+            promptText="Chọn chi nhánh, bác sĩ và ngày để xem khung giờ khám."
+            emptyText="Không có khung giờ phù hợp. Hãy chọn ngày hoặc bác sĩ khác."
+          />
           <aside className="customer-schedule-summary" aria-label="Lịch đã chọn">
             <h3>Lịch đã chọn</h3>
             <dl>

@@ -46,7 +46,7 @@ The screen needs the permission to read working schedules. A dentist always sees
 | Button "Kiểm tra ảnh hưởng" | Lists the confirmed appointments the change would hit. |
 | Button "Lưu và công bố" | Checks the impact, then publishes if no appointment is hit. |
 | Button "Hủy thay đổi chưa lưu" | Restores the published schedule. Enabled when there is a change. |
-| Validation | The periods must be valid and in steps of 30 minutes ("Giờ làm và nghỉ phải theo bước 30 phút."); an exception needs a reason ("Nhập lý do ngoại lệ, kể cả ngày không làm việc."); the date must not be before today ("Ngày áp dụng phải từ hôm nay theo giờ phòng khám."). |
+| Validation | The periods must be valid and in steps of 30 minutes ("Giờ làm và nghỉ phải theo bước 30 phút."); an exception needs a reason ("Nhập lý do ngoại lệ, kể cả ngày không làm việc."); the date must not be before today ("Ngày áp dụng phải từ hôm nay theo giờ phòng khám."). Branch chair capacity (`MSG117`): for a dated `Exception`, checks `c.Date` against colleagues' effective schedules (including exceptions) on that date so single-day leave cover is allowed; for a recurring `Template`, checks its full effective window `[c.Date, nextOwnTemplateDate)` across all template epochs and colleagues' published dated exceptions while respecting pre-existing own exceptions, so a colleague's first-week day off or future-dated template cannot mask an ongoing chair overflow. |
 | **Impact** | |
 | Alert | "Có n lịch Confirmed bị ảnh hưởng. Giải quyết tại S12 trước khi công bố." or "Không có lịch Confirmed bị ảnh hưởng tại thời điểm kiểm tra." |
 | Table | Columns Mã lịch (a link to the appointment), Bắt đầu, Kết thúc, Người đến, Trạng thái. |

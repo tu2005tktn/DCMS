@@ -1,6 +1,8 @@
 # Đặt buổi hẹn kế tiếp theo kế hoạch điều trị — 03/11/2026
 
 > Cập nhật 18/11/2026: hướng dẫn tái khám (`FollowUpInstruction`, `/api/follow-up-instructions`) đã bị xóa. Lịch hẹn tiếp theo gắn với phiếu điều trị qua `APPOINTMENT.DossierId` (thay `FollowUpId`) và được gợi ý từ hạng mục kế hoạch gần nhất còn chờ của phiếu. Các phần bên dưới nói về hướng dẫn tái khám là lịch sử thiết kế. Xem [FOLLOW-UP-INSTRUCTION-REMOVAL.vi.md](FOLLOW-UP-INSTRUCTION-REMOVAL.vi.md).
+>
+> Cập nhật 29/11/2026: `GET /api/patients/{patientId}/next-visit-candidates` và luồng đặt lịch `UC-19` (`kind = "FollowUp"`, gắn `dossierId`, bắt buộc `patientConsentConfirmed = true`) được mở cho nhân viên có quyền `appointments.create` (gồm `ClinicAssistant`, `Dentist` và `ClinicOwner` trong phạm vi chi nhánh hoạt động), cả ở `NextVisitPanel` (tab Lịch hẹn của hồ sơ bệnh nhân) và tại quầy trong `BookingDrawer` (S11, chọn loại lịch **Tái khám** rồi chọn hồ sơ bệnh nhân có sẵn). Thao tác đồng bộ ngày dự kiến (`POST /api/dossiers/{id}/plan/planned-dates`) vẫn yêu cầu quyền `treatment.items.update` (và chỉ gọi `planned-date-preview` khi có quyền `treatment.read`).
 
 Tab **Lịch hẹn** của hồ sơ bệnh nhân lấy hạng mục trong **KẾ HOẠCH ĐIỀU TRỊ/DỊCH VỤ** có ngày dự kiến gần nhất mà chưa thực hiện để bác sĩ đặt buổi hẹn điều trị tiếp theo. Lịch hẹn phải nằm trong thời gian bác sĩ phụ trách có lịch làm. Giao diện ở [PATIENT-APPOINTMENTS-TAB.md](PATIENT-APPOINTMENTS-TAB.md).
 
@@ -27,7 +29,7 @@ Trong các phiếu không bị xóa của bệnh nhân thuộc chi nhánh nha s�
 
 Sắp xếp: `EstimatedStart` tăng dần, hạng mục không có ngày xếp cuối, rồi `PlannedOrder`. Phần tử đầu tiên chưa `Booked` là **hạng mục kế tiếp**.
 - **Bác sĩ phụ trách** = `ResponsibleDentistId` của hạng mục, nếu trống thì nha sĩ của phiếu.
-- **Thời lượng mặc định** = `EstimatedMinutes` (mặc định 30) làm tròn lên bội số 15 phút, trong 15–480. Khi đặt hẹn cấp hạng mục, nhân viên được sửa thời lượng riêng của lần hẹn theo hợp đồng bên dưới.
+- **Thời lượng mặc định** = `EstimatedMinutes` giữ nguyên giá trị (mặc định `30` khi trống, kẹp trong `1–480` phút) (cập nhật 28/11/2026: bỏ làm tròn lên bội số 15 phút để khớp với `GET /api/availability` và `POST /api/appointments` vốn đã nhận `1–480` phút). Khi đặt hẹn cấp hạng mục, nhân viên vẫn được sửa thời lượng riêng của lần hẹn theo hợp đồng bên dưới.
 - **Ngày muốn hẹn** = `max(EstimatedStart, hôm nay giờ Việt Nam)`.
 
 ## API (policy `TreatmentDentist`, người dùng phải là nha sĩ của chi nhánh)

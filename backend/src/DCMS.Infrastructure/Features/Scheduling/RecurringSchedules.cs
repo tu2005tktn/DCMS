@@ -103,35 +103,135 @@ public sealed partial class WorkingScheduleService
         foreach (var p in list.Where(p => p.Kind == "Break")) for (var m = Math.Max(0, p.Start); m < Math.Min(1440, p.End); m++) mask[m] = false;
         return mask;
     }
+    private static DateOnly FirstOnOrAfter(DateOnly from, int day)
+    {
+        var date = Monday(from).AddDays(day);
+        return date < from ? date.AddDays(7) : date;
+    }
+
     // A chair serves one appointment at a time, so more dentists on shift than active chairs cannot all be booked.
-    // Counts the other dentists' published schedules (on the first date this change applies to) against this branch's active chairs.
+    // For dated exceptions checks c.Date; for recurring templates checks all template epochs and colleagues' exceptions
+    // across [c.Date, nextOwnTemplateDate), so a single-day leave or a future-dated template cannot hide an overflow.
     private async Task<CapacityConflict[]> CapacityConflictsRecurring(RecurringCommand c, CancellationToken ct)
     {
         var result = new List<CapacityConflict>();
         var members = await ActiveMembers(ct);
-        foreach (var branch in c.Intervals.Select(p => p.BranchId).Distinct())
+        var branches = c.Intervals.Select(p => p.BranchId).Distinct().ToArray();
+        var branchData = new List<(int Branch, int Chairs, int[] Others)>();
+        foreach (var branch in branches)
         {
             var chairs = await db.SchedulingChairs.AsNoTracking().CountAsync(x => x.BranchId == branch && x.Active, ct);
             var others = members.Where(x => x.BranchId == branch && x.CanDentist && x.EmployeeId != c.DentistId).Select(x => x.EmployeeId).Distinct().ToArray();
-            if (chairs == 0 || others.Length + 1 <= chairs) continue;
+            if (chairs > 0 && others.Length + 1 > chairs) branchData.Add((branch, chairs, others));
+        }
+        if (branchData.Count == 0) return [];
+
+        var employeeIds = branchData.SelectMany(b => b.Others).Append(c.DentistId).Distinct().ToArray();
+        var revsByEmployee = (await db.Set<WorkingScheduleRevision>().AsNoTracking()
+                .Where(x => employeeIds.Contains(x.EmployeeId)).ToListAsync(ct))
+            .GroupBy(x => x.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var ownRevs = revsByEmployee.GetValueOrDefault(c.DentistId) ?? [];
+        var draft = Proposed(c, Head(ownRevs) + 1);
+        var ownWithDraft = ownRevs.Append(draft).ToList();
+        DateOnly? nextOwnTemplateDate = c.Kind == "Template"
+            ? ownRevs.Where(r => r.Kind == "Template" && r.Date > c.Date).Select(r => (DateOnly?)r.Date).Min()
+            : null;
+        var minWeekStart = Monday(c.Date);
+
+        foreach (var (branch, chairs, others) in branchData)
+        {
+            var legacyByKey = (await db.Set<WorkingWeek>().AsNoTracking()
+                    .Where(x => x.BranchId == branch && others.Contains(x.EmployeeId) && x.WeekStart >= minWeekStart).ToListAsync(ct))
+                .ToDictionary(x => (x.EmployeeId, x.WeekStart));
+
+            bool[] OtherWorkMask(int employeeId, DateOnly date, int day)
+            {
+                var rev = Effective(revsByEmployee.GetValueOrDefault(employeeId) ?? [], date);
+                if (rev != null)
+                    return WorkMask(rev.Periods.Where(p => p.BranchId == branch && p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)));
+                return legacyByKey.TryGetValue((employeeId, Monday(date)), out var legacy)
+                    ? WorkMask(legacy.Periods.Where(p => p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)))
+                    : new bool[1440];
+            }
+
             foreach (var day in c.Intervals.Where(p => p.BranchId == branch).Select(p => p.Day).Distinct())
             {
-                var date = c.Kind == "Exception" ? c.Date : Monday(c.Date).AddDays(day);
-                if (c.Kind == "Template" && date < c.Date) date = date.AddDays(7);
                 var mine = WorkMask(c.Intervals.Where(p => p.BranchId == branch && p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)));
-                var counts = new int[1440];
-                foreach (var employee in others)
+                if (!mine.Any(x => x)) continue;
+
+                var datesToCheck = new SortedSet<DateOnly>();
+                if (c.Kind == "Exception")
                 {
-                    var week = await Resolve(branch, employee, date, null, ct);
-                    if (week == null) continue;
-                    var theirs = WorkMask(week.Periods.Where(p => p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)));
-                    for (var m = 0; m < 1440; m++) if (theirs[m]) counts[m]++;
+                    datesToCheck.Add(c.Date);
                 }
+                else
+                {
+                    var firstDate = FirstOnOrAfter(c.Date, day);
+                    if (nextOwnTemplateDate.HasValue && firstDate >= nextOwnTemplateDate.Value) continue;
+
+                    bool InWindow(DateOnly d) => d >= firstDate && (!nextOwnTemplateDate.HasValue || d < nextOwnTemplateDate.Value);
+                    var specialDates = new HashSet<DateOnly>();
+                    foreach (var empId in others.Append(c.DentistId))
+                    {
+                        foreach (var r in (revsByEmployee.GetValueOrDefault(empId) ?? []).Where(r => r.Kind == "Exception" && r.Date.DayNumber - Monday(r.Date).DayNumber == day && InWindow(r.Date)))
+                            specialDates.Add(r.Date);
+                    }
+                    foreach (var key in legacyByKey.Keys)
+                    {
+                        var d = key.WeekStart.AddDays(day);
+                        if (InWindow(d)) specialDates.Add(d);
+                    }
+                    foreach (var d in specialDates)
+                    {
+                        if (Effective(ownWithDraft, d) == draft) datesToCheck.Add(d);
+                    }
+
+                    var epochStarts = new SortedSet<DateOnly> { firstDate };
+                    foreach (var empId in others)
+                    {
+                        foreach (var r in (revsByEmployee.GetValueOrDefault(empId) ?? []).Where(r => r.Kind == "Template" && r.Date > firstDate && (!nextOwnTemplateDate.HasValue || r.Date < nextOwnTemplateDate.Value)))
+                        {
+                            var aligned = FirstOnOrAfter(r.Date, day);
+                            if (!nextOwnTemplateDate.HasValue || aligned < nextOwnTemplateDate.Value) epochStarts.Add(aligned);
+                        }
+                    }
+
+                    var epochList = epochStarts.ToArray();
+                    for (var i = 0; i < epochList.Length; i++)
+                    {
+                        var epochEnd = i + 1 < epochList.Length ? epochList[i + 1] : nextOwnTemplateDate;
+                        var probe = epochList[i];
+                        while (specialDates.Contains(probe) && (!epochEnd.HasValue || probe < epochEnd.Value))
+                            probe = probe.AddDays(7);
+                        if (!epochEnd.HasValue || probe < epochEnd.Value)
+                            datesToCheck.Add(probe);
+                    }
+                }
+
+                var worstDoctors = new int[1440];
+                foreach (var date in datesToCheck)
+                {
+                    if (Effective(ownWithDraft, date) != draft) continue;
+                    var counts = new int[1440];
+                    foreach (var employee in others)
+                    {
+                        var theirs = OtherWorkMask(employee, date, day);
+                        for (var m = 0; m < 1440; m++) if (theirs[m]) counts[m]++;
+                    }
+                    for (var m = 0; m < 1440; m++)
+                    {
+                        if (mine[m] && counts[m] + 1 > chairs)
+                            worstDoctors[m] = Math.Max(worstDoctors[m], counts[m] + 1);
+                    }
+                }
+
                 int? start = null; var doctors = 0;
                 for (var m = 0; m <= 1440; m++)
                 {
-                    var over = m < 1440 && mine[m] && counts[m] + 1 > chairs;
-                    var now = m < 1440 ? counts[m] + 1 : 0;
+                    var over = m < 1440 && worstDoctors[m] > chairs;
+                    var now = m < 1440 ? worstDoctors[m] : 0;
                     if (over && start != null && now == doctors) continue;
                     if (start != null) { result.Add(new(branch, day, start.Value, m, doctors, chairs)); start = null; }
                     if (over) { start = m; doctors = now; }

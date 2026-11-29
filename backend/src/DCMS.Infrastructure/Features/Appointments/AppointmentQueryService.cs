@@ -88,8 +88,9 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
             .OrderBy(x => x.Name).ToArray();
         var chairs = await db.SchedulingChairs.AsNoTracking().Where(x => branchIds.Contains(x.BranchId) && x.Active)
             .OrderBy(x => x.Name).Select(x => new CalendarChair(x.Id, x.BranchId, x.Name)).ToArrayAsync(ct);
-        var services = await db.Set<SchedulingService>().AsNoTracking().Where(x => branchIds.Contains(x.BranchId) && x.Active && x.IsInitialExamination)
-            .OrderBy(x => x.Name).Select(x => new CalendarService(x.Id, x.BranchId, x.Name, x.PublicDurationMinutes)).ToArrayAsync(ct);
+        var services = await db.Set<SchedulingService>().AsNoTracking().Where(x => branchIds.Contains(x.BranchId) && x.Active && (x.PublicBookable || x.IsInitialExamination))
+            .OrderByDescending(x => x.IsInitialExamination).ThenBy(x => x.Name)
+            .Select(x => new CalendarService(x.Id, x.BranchId, x.IsInitialExamination ? "Khám" : x.Name, x.PublicDurationMinutes)).ToArrayAsync(ct);
         return new(branches, dentists, chairs, services, ownOnly.Count == branchIds.Length,
             dentists.Any(value => value.Id == employeeId) ? employeeId : null);
     }

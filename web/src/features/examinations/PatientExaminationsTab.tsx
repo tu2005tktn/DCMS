@@ -6,13 +6,14 @@ import './examinations.css';
 import { api } from '../../services/api';
 import { arrivalClock, visitLabels } from '../reception/types';
 import { diagnosisText, dispositionLabels, findingText, type ExaminationContent, type PatientExamination } from './types';
+import { formatMedicalFact } from './medicalFacts';
 
 function ClinicalSummary({ content: c }: { content: ExaminationContent }) {
   return <Descriptions size="small" bordered column={1} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} items={[
     { key: 'symptoms', label: 'Lý do khám / triệu chứng', children: c.symptoms || 'Chưa ghi' },
-    { key: 'medicalHistory', label: 'Tiền sử', children: c.medicalHistory?.detail || 'Chưa ghi' },
-    { key: 'allergies', label: 'Dị ứng', children: c.allergies?.detail || 'Chưa ghi' },
-    { key: 'medications', label: 'Thuốc đang dùng', children: c.medications?.detail || 'Chưa ghi' },
+    { key: 'medicalHistory', label: 'Tiền sử', children: formatMedicalFact(c.medicalHistory, 'medicalHistory') },
+    { key: 'allergies', label: 'Dị ứng', children: formatMedicalFact(c.allergies, 'allergies') },
+    { key: 'medications', label: 'Thuốc đang dùng', children: formatMedicalFact(c.medications, 'medications') },
     { key: 'findings', label: 'Kết quả khám', children: c.findings.length ? c.findings.map((f, i) => <div key={i}>
       {f.tooth ? `Răng ${f.tooth}` : f.region || 'Vùng chưa ghi'}{f.surfaces?.length ? ` (${f.surfaces.join(', ')})` : ''}: {findingText(f)}
     </div>) : 'Chưa ghi kết quả theo răng / vùng' },

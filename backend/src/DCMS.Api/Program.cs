@@ -142,6 +142,8 @@ if (args.Contains("--migrate") || args.Contains("--seed-demo"))
         Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
         await scope.ServiceProvider.GetRequiredService<DevelopmentPatientLinkSeeder>().SeedAsync();
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Scheduling.DevelopmentSchedulingSeeder>().SeedAsync();
+        // Access groups need the branch memberships seeded just above (docs/specs/PERMISSION-MATRIX-SEED.md).
+        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Appointments.DevelopmentAppointmentSeeder>().SeedAsync();
         Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Prescriptions.DevelopmentPrescriptionSeeder>().SeedAsync());
     }
@@ -153,6 +155,15 @@ if (args.Contains("--seed-clinic-medicines"))
     if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
     using var medicineScope = app.Services.CreateScope();
     Console.WriteLine(await medicineScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
+    return;
+}
+
+// Dynamic permissions from docs/specs/PERMISSION-MATRIX-SEED.md: one access group per staff role, demo staff assigned.
+if (args.Contains("--seed-access-groups"))
+{
+    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
+    using var accessScope = app.Services.CreateScope();
+    Console.WriteLine(await accessScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
     return;
 }
 

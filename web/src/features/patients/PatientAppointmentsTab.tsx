@@ -52,7 +52,7 @@ export default function PatientAppointmentsTab({ patientId, patientName, patient
           { title: 'Mã lịch hẹn', render: (_, a) => <Link to={`/appointments/${a.id}`}>{a.code}</Link> },
           { title: 'Thời gian', render: (_, a) => `${formatDate(localDate(a.startAt))} · ${formatClock(a.startAt)}–${formatClock(a.endAt)}` },
           { title: 'Trạng thái', render: (_, a) => <Tag color={statusView(a).color}>{statusView(a).label}</Tag> },
-          { title: 'Chi nhánh / ghế', render: (_, a) => `${a.branchName} · ${a.chairName}` },
+          { title: 'Chi nhánh', render: (_, a) => a.branchName },
           { title: 'Nha sĩ', dataIndex: 'dentistName' },
           { title: 'Dịch vụ', render: (_, a) => a.serviceName ?? '—' },
           ...(has('appointments.reschedule') || has('appointments.cancel') || has('appointments.no-show') || has('appointments.create') ? [{ title: 'Thao tác', key: 'actions', width: 240,

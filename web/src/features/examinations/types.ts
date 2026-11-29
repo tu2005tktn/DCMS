@@ -2,7 +2,14 @@ import type { ReferenceSnapshot } from './diagnosisReferences';
 import type { DocumentItem } from '../clinical-documents/types';
 import type { VisitResult } from '../reception/types';
 import type { Gender } from '../patients/types';
-export type MedicalFact = { state: 'Unknown' | 'None' | 'Present'; detail?: string | null; verified: boolean };
+export type AllergySeverity = 'Mild' | 'Moderate' | 'Severe';
+export type MedicalFact = {
+  state: 'Unknown' | 'None' | 'Present';
+  detail?: string | null;
+  verified: boolean;
+  items?: string[] | null;
+  severity?: AllergySeverity | null;
+};
 export type Finding = { tooth?: number | null; region?: string | null; condition: string; diagnoses?: string[] | null; surfaces?: string[] | null };
 export type ExaminationContent = { symptoms?: string | null; medicalHistory: MedicalFact; allergies: MedicalFact;
   medications: MedicalFact; findings: Finding[]; unscopedDiagnoses?: string[] | null; diagnosisReferences?: ReferenceSnapshot[] | null; diagnoses?: string[] | null; diagnosis?: string | null; notes?: string | null;

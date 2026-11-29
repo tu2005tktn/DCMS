@@ -29,7 +29,7 @@ export default function AppointmentDetailContent({ id, revision, onChanged }: { 
       <Descriptions column={1} bordered size="small" items={[
         { label: 'Trạng thái', children: <Tag color={statusView(a).color}>{statusView(a).label}</Tag> },
         { label: 'Thời gian', children: `${formatDate(localDate(a.startAt))} · ${formatClock(a.startAt)}–${formatClock(a.endAt)} (${a.durationMinutes} phút)` },
-        { label: 'Chi nhánh / ghế', children: `${a.branchName} · ${a.chairName}` },
+        { label: 'Chi nhánh', children: a.branchName },
         { label: 'Nha sĩ', children: a.dentistName },
         { label: 'Dịch vụ', children: a.serviceName ?? '—' },
         { label: 'Lý do', children: detail.reason ?? '—' },

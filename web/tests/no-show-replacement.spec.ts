@@ -55,13 +55,13 @@ test('xác nhận khách không tới rồi đặt khách khác vào thời gian
   await expect(form.getByLabel('Họ tên người khám', { exact: true })).toHaveValue('');
   await expect(form.getByLabel('Nha sĩ', { exact: true })).toBeDisabled(); await expect(form.getByLabel('Ngày', { exact: true })).toBeDisabled();
   await expect(form.getByLabel('Thời lượng (phút)', { exact: true })).toHaveValue('30');
-  await expect(form.getByRole('button', { name: /09:00 Ghế/ })).toHaveCount(0);
-  await expect(form.getByRole('button', { name: /10:15 Ghế/ })).toHaveCount(0);
+  await expect(form.getByRole('button', { name: '09:00', exact: true })).toHaveCount(0);
+  await expect(form.getByRole('button', { name: '10:15', exact: true })).toHaveCount(0);
   await form.getByLabel('Họ tên người đặt', { exact: true }).fill('Người đặt mới');
   await form.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0987654321');
   await form.getByLabel('Họ tên người khám', { exact: true }).fill('Khách mới');
   await form.getByLabel('Thời lượng (phút)', { exact: true }).fill('20');
-  await form.getByRole('button', { name: /09:15 Ghế/ }).click();
+  await form.getByRole('button', { name: '09:15', exact: true }).click();
   await expect(form.getByText('Đã chọn 09:15–09:35', { exact: false })).toBeVisible();
   await form.getByRole('button', { name: 'Xem lại', exact: true }).click();
   expect(state.commands).toHaveLength(1);

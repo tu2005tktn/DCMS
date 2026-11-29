@@ -12,7 +12,7 @@ export default function NextVisitPanel({ patient, active, revision, onBooked }: 
   patient: NextVisitPatient; active: boolean; revision: number; onBooked: () => void;
 }) {
   const has = usePermissions();
-  const canRead = has('treatment.read');
+  const canRead = has('treatment.read') || has('appointments.create');
   const [items, setItems] = useState<NextVisitCandidate[] | null>(null);
   const [error, setError] = useState<string | null>(null), [hidden, setHidden] = useState(false);
   const [retry, setRetry] = useState(0), [booking, setBooking] = useState<NextVisitCandidate | null>(null);
@@ -37,7 +37,7 @@ export default function NextVisitPanel({ patient, active, revision, onBooked }: 
           <div><strong>{line(next)}</strong>
             <div className="next-visit-meta">Phiếu {next.dossierCode} · Ngày dự kiến: {next.estimatedStart ? formatDate(next.estimatedStart) : 'chưa có'}
               {' '}· Bác sĩ {next.dentistName} · {next.durationMinutes} phút</div></div>
-          <Button type="primary" disabled={!has('appointments.create') || !has('treatment.progress.manage')} onClick={() => setBooking(next)}>Đặt lịch</Button></div></Card>
+          <Button type="primary" disabled={!has('appointments.create')} onClick={() => setBooking(next)}>Đặt lịch</Button></div></Card>
           : <Alert type="info" showIcon message={booked.length > 0 ? 'Mọi hạng mục chưa thực hiện đã có lịch hẹn.' : 'Chưa có hạng mục nào trong kế hoạch cần hẹn.'} />}
       </>}
     <NextVisitBookingDrawer open={!!booking} candidate={booking} patient={patient} onClose={() => setBooking(null)}

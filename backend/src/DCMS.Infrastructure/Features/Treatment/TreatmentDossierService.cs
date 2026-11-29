@@ -260,9 +260,58 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         existing.LastRequestKey = request.RequestKey;
         existing.LastFingerprint = fingerprint;
         existing.UpdatedAt = clock.GetUtcNow();
+        if (request.Kind == "Actual")
+            await ProgressTreatmentVisitsAsync(dossier, actorId, false, "Bắt đầu ghi nhận thực hiện điều trị", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return SheetDraftDto(existing);
+    }
+
+    private async Task ProgressTreatmentVisitsAsync(TreatmentDossier dossier, int actorId, bool complete, string reason, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var offset = TimeSpan.FromHours(7);
+        var today = DateOnly.FromDateTime(now.ToOffset(offset).DateTime);
+        var dayStart = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        var dayEnd = dayStart.AddDays(1);
+        var candidates = await (from v in db.Visits
+            join a in db.Appointments on v.AppointmentId equals a.Id
+            where v.PatientId == dossier.PatientId
+                && v.BranchId == dossier.BranchId
+                && v.Purpose == DCMS.Domain.Features.Visits.AttendancePurposes.TreatmentContinuation
+                && v.ArrivalAt >= dayStart && v.ArrivalAt < dayEnd
+                && (complete
+                    ? (v.Status == DCMS.Domain.Features.Visits.VisitStatuses.Queued || v.Status == DCMS.Domain.Features.Visits.VisitStatuses.InProgress)
+                    : v.Status == DCMS.Domain.Features.Visits.VisitStatuses.Queued)
+                && (a.DossierId == dossier.Id || (a.DossierId == null && v.DentistId == dossier.DentistId))
+            select new { Visit = v, Appointment = a }).ToListAsync(ct);
+        if (candidates.Count == 0) return;
+
+        var targetStatus = complete
+            ? DCMS.Domain.Features.Visits.VisitStatuses.Completed
+            : DCMS.Domain.Features.Visits.VisitStatuses.InProgress;
+        foreach (var entry in candidates)
+        {
+            var before = JsonSerializer.Serialize(new { VisitStatus = entry.Visit.Status, VisitVersion = entry.Visit.Version, AppointmentStatus = entry.Appointment.Status, AppointmentVersion = entry.Appointment.Version });
+            entry.Visit.Status = targetStatus;
+            entry.Visit.Version++;
+            if (entry.Appointment.Status is "Confirmed" or "CheckedIn" || (complete && entry.Appointment.Status == "InProgress"))
+            {
+                entry.Appointment.Status = targetStatus;
+                entry.Appointment.Version++;
+            }
+            db.Add(new DCMS.Domain.Features.Visits.VisitAudit
+            {
+                VisitId = entry.Visit.Id,
+                ActorAccountId = actorId,
+                DecidingDentistId = dossier.DentistId,
+                Action = complete ? "CompleteTreatmentVisit" : "StartTreatmentVisit",
+                Reason = reason,
+                OccurredAt = now,
+                BeforeJson = before,
+                AfterJson = JsonSerializer.Serialize(new { VisitStatus = entry.Visit.Status, VisitVersion = entry.Visit.Version, AppointmentStatus = entry.Appointment.Status, AppointmentVersion = entry.Appointment.Version, DossierId = dossier.Id })
+            });
+        }
     }
 
     public async Task DeleteSheetDraftAsync(int actorId, Guid dossierId, Guid rowId,
@@ -396,13 +445,19 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
             throw Error("MSG55", 409);
         if (request.Outcome == "CompletedAsAgreed" && !dossier.HasCommittedPlan()) throw Error("MSG58", 409);
         // An upcoming follow-up appointment of this dossier must be handled before closing it.
-        if (await db.Appointments.AsNoTracking().AnyAsync(x => x.DossierId == dossierId &&
-            (x.Status == "Confirmed" || x.Status == "CheckedIn"), ct)) throw Error("MSG55", 409);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+        var todayStart = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
+        var todayEnd = todayStart.AddDays(1);
+        if (await db.Appointments.AsNoTracking().AnyAsync(x => x.DossierId == dossierId && (x.Status == "Confirmed"
+            || (x.Status == "CheckedIn" && !db.Visits.Any(v => v.AppointmentId == x.Id
+                && v.Purpose == DCMS.Domain.Features.Visits.AttendancePurposes.TreatmentContinuation
+                && v.ArrivalAt >= todayStart && v.ArrivalAt < todayEnd))), ct)) throw Error("MSG55", 409);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         dossier.State = request.Outcome == "StoppedIncomplete" ? "Stopped" : "Completed";
         dossier.Version++;
         dossier.UpdatedAt = clock.GetUtcNow();
         Event(dossier, actorId, "DossierClosed", new { request.Outcome, reason });
+        await ProgressTreatmentVisitsAsync(dossier, actorId, true, "Đóng phiếu điều trị", ct);
         await db.SaveChangesAsync(ct);
         var result = new TreatmentChange(await DetailAsync(dossier, ct), SystemMessages.Get("MSG53", "kết thúc hồ sơ", value: dossier.Code));
         StoreReceipt(actorId, request.RequestKey, "Close", new { dossierId, request }, result);

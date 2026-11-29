@@ -77,7 +77,7 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
         var original = (await dentist.GetFromJsonAsync<BookingSettings>(path))!;
         Assert.Equal(15, original.SlotIntervalMinutes);
         var command = new SaveBookingSettings(original.Version, Guid.NewGuid(), 20,
-            [new(s.Service, "Exam 35", 35, true), new(0, "Treatment 95", 95, true, true, true)]);
+            [new(s.Service, "Exam 35", 35, true), new(0, "Treatment 95", 95, true, false, true), new(0, "Cạo vôi 40", 40, true, true, true)]);
         var savedResponse = await dentist.PutAsJsonAsync(path, command);
         Assert.Equal(HttpStatusCode.OK, savedResponse.StatusCode);
         var saved = (await savedResponse.Content.ReadFromJsonAsync<BookingSettings>())!;
@@ -87,16 +87,20 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
         Assert.Equal("Khám", saved.Services.Single(x => x.Id == s.Service).Name);
         var treatment = saved.Services.Single(x => x.Name == "Treatment 95");
         Assert.False(treatment.IsInitialExamination); Assert.False(treatment.PublicBookable);
+        var publicService = saved.Services.Single(x => x.Name == "Cạo vôi 40");
+        Assert.False(publicService.IsInitialExamination); Assert.True(publicService.PublicBookable);
         using var anonymous = fixture.CreateClient();
         var publicOptions = (await anonymous.GetFromJsonAsync<ScheduleOptions>($"/api/availability/options?branchId={s.Branch}"))!;
-        Assert.Equal(s.Service, Assert.Single(publicOptions.Services).Id);
+        Assert.Equal([s.Service, publicService.Id], publicOptions.Services.Select(x => x.Id).ToArray());
+        Assert.Equal("Cạo vôi 40", publicOptions.Services.Single(x => x.Id == publicService.Id).Name);
         await Message(await anonymous.GetAsync($"/api/availability?branchId={s.Branch}&dentistId={s.Dentist}&serviceId={treatment.Id}&date={s.Date:yyyy-MM-dd}&durationMinutes=95"), HttpStatusCode.BadRequest, "MSG40");
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/availability?branchId={s.Branch}&dentistId={s.Dentist}&serviceId={publicService.Id}&date={s.Date:yyyy-MM-dd}&durationMinutes=40")).StatusCode);
         var forged = new CreateAppointmentRequest(s.Branch, new("Synthetic booker", "0987654321", null), new(null, "Synthetic attendee", null),
             "Self", "Standard", "App", treatment.Id, null, s.Dentist, null, Start(s, 480), 95,
             null, null, Guid.NewGuid(), 1, null);
         await Message(await anonymous.PostAsJsonAsync("/api/appointments", forged), HttpStatusCode.BadRequest, "MSG40");
         var replay = (await (await dentist.PutAsJsonAsync(path, command)).Content.ReadFromJsonAsync<BookingSettings>())!;
-        Assert.Equal(saved.Version, replay.Version); Assert.Equal(2, replay.Services.Length);
+        Assert.Equal(saved.Version, replay.Version); Assert.Equal(3, replay.Services.Length);
         await Message(await dentist.PutAsJsonAsync(path, command with { RequestKey = Guid.NewGuid() }), HttpStatusCode.Conflict, "MSG41");
         await Message(await dentist.PutAsJsonAsync(path, command with { SlotIntervalMinutes = 30 }), HttpStatusCode.Conflict, "MSG41");
         await Message(await dentist.PutAsJsonAsync(path, new SaveBookingSettings(saved.Version, Guid.NewGuid(), 0, saved.Services)), HttpStatusCode.BadRequest, "MSG04");

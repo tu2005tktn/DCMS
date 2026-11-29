@@ -10,19 +10,30 @@ namespace DCMS.Infrastructure.Features.Treatment;
 // Next plan item to book for a patient. See docs/specs/TREATMENT-NEXT-VISIT-BOOKING.md.
 public sealed partial class TreatmentDossierService
 {
-    private static int RoundVisitMinutes(int? minutes) => Math.Clamp((int)Math.Ceiling((minutes ?? 30) / 15d) * 15, 15, 480);
+    private static int VisitMinutes(int? minutes) => Math.Clamp(minutes ?? 30, 1, 480);
 
     public async Task<NextVisitCandidates> NextVisitCandidatesAsync(int actorId, int patientId, CancellationToken ct)
     {
         if (!await db.Patients.AsNoTracking().AnyAsync(x => x.Id == patientId, ct)) throw Error("MSG42", 404);
         var account = await users.FindByIdAsync(actorId.ToString());
         var scope = await access.ResolveAsync(actorId, ct);
-        if (account is not { IsActive: true, AccountType: "Staff" }
-            || !scope.GrantDriven && !AccountRoles.Effective(await users.GetRolesAsync(account)).Contains(AccountRoles.Dentist)) throw Error("MSG05", 403);
-        var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct) ?? throw Error("MSG05", 403);
-        var branches = await db.SchedulingMembers.AsNoTracking().Where(x => x.EmployeeId == employee.Id && x.Active && (x.CanDentist || scope.GrantDriven))
-            .Select(x => x.BranchId).ToListAsync(ct);
-        if (scope.Assigned && !scope.Owner) branches = branches.Where(scope.BranchIds.Contains).ToList();
+        if (account is not { IsActive: true, AccountType: "Staff" }) throw Error("MSG05", 403);
+        var roles = AccountRoles.Effective(await users.GetRolesAsync(account));
+        if (!scope.GrantDriven && !scope.Owner && !roles.Contains(AccountRoles.Dentist) && !roles.Contains(AccountRoles.ClinicAssistant))
+            throw Error("MSG05", 403);
+        List<int> branches;
+        if (scope.Owner)
+        {
+            branches = await db.Set<SchedulingBranch>().AsNoTracking().Where(x => x.Active).Select(x => x.Id).ToListAsync(ct);
+        }
+        else
+        {
+            var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct) ?? throw Error("MSG05", 403);
+            branches = await db.SchedulingMembers.AsNoTracking()
+                .Where(x => x.EmployeeId == employee.Id && x.Active && (x.CanDentist || scope.GrantDriven || roles.Contains(AccountRoles.ClinicAssistant)))
+                .Select(x => x.BranchId).ToListAsync(ct);
+            if (scope.Assigned) branches = branches.Where(scope.BranchIds.Contains).ToList();
+        }
         var dossiers = await db.TreatmentDossiers.AsNoTracking().Include(x => x.Items).Where(x => x.PatientId == patientId
             && x.State == "Open" && x.Items.Any() && branches.Contains(x.BranchId)).ToListAsync(ct);
         if (dossiers.Count == 0) return new([]);
@@ -54,7 +65,7 @@ public sealed partial class TreatmentDossierService
                 var appointment = appointments.GetValueOrDefault(x.Dossier.Id);
                 var window = TreatmentItemRules.BookingWindow(x.Item, today);
                 return new NextVisitCandidate(x.Dossier.Id, x.Dossier.Code, x.Item.Id, x.Item.ServiceId, x.Item.ServiceName, x.Item.Region,
-                    x.Item.EstimatedStart, RoundVisitMinutes(x.Item.EstimatedMinutes), x.DentistId, names.GetValueOrDefault(x.DentistId) ?? "—",
+                    x.Item.EstimatedStart, VisitMinutes(x.Item.EstimatedMinutes), x.DentistId, names.GetValueOrDefault(x.DentistId) ?? "—",
                     x.Dossier.BranchId, appointment == null ? "Ready" : "Booked",
                     appointment == null ? null : new(appointment.Id, appointment.Code, appointment.StartAt),
                     TreatmentItemRules.PlannedTarget(x.Item), window?.From, window?.To);
@@ -106,6 +117,7 @@ public sealed partial class TreatmentDossierService
             }
             dossier.Version++; dossier.UpdatedAt = clock.GetUtcNow();
             Event(dossier, actorId, "ItemPlannedDatesChanged", new { changes = applied });
+            await ProgressTreatmentVisitsAsync(dossier, actorId, true, "Điều chỉnh ngày dự kiến cho buổi tiếp theo", ct);
             await db.SaveChangesAsync(ct);
             return new TreatmentChange(await DetailAsync(dossier, ct), SystemMessages.Get("MSG53", "ngày dự kiến", value: dossier.Code));
         }, ct);

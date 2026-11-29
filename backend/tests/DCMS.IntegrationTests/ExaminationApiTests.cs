@@ -701,4 +701,45 @@ public sealed class ExaminationApiTests(ExaminationFixture fixture) : IClassFixt
             using var anonymous=fixture.CreateClient(); Assert.Equal(HttpStatusCode.Unauthorized,(await anonymous.GetAsync(Exam(v.VisitId))).StatusCode);
         }
     }
+    [Fact] public async Task StructuredMedicalFactsPrefillFromIntakeHistoryValidateAndPersist()
+    {
+        var (_, v, c) = await Prepare();
+        using (c)
+        {
+            Guid entryId;
+            using (var scope = fixture.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+                var entry = new DCMS.Domain.Features.SystemSettings.ReferenceEntry { Kind = "intake-history", Name = "Tăng huyết áp", IsActive = true };
+                db.ReferenceEntries.Add(entry);
+                var patient = await db.Patients.SingleAsync(x => x.Id == v.PatientId);
+                patient.IntakeHistoryIds = [entry.Id];
+                patient.IntakeHistoryOther = "Thai 20 tuần";
+                await db.SaveChangesAsync();
+                entryId = entry.Id;
+            }
+            var initial = await Ok<ExaminationWorkspace>(await c.GetAsync(Exam(v.VisitId)));
+            Assert.Equal("Present", initial.InitialContent.MedicalHistory.State);
+            Assert.Equal(new[] { "Tăng huyết áp" }, initial.InitialContent.MedicalHistory.Items);
+            Assert.Equal("Thai 20 tuần", initial.InitialContent.MedicalHistory.Detail);
+
+            var invalidSeverity = Content(true) with { Allergies = new("Present", "Phù môi", false, ["Penicillin / Amoxicillin"], "Critical") };
+            Assert.Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync(Exam(v.VisitId), new SaveExamination(v.PatientId, v.VisitVersion, Guid.NewGuid(), invalidSeverity, false))).StatusCode);
+
+            var invalidState = Content(true) with { Medications = new("InvalidState") };
+            Assert.Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync(Exam(v.VisitId), new SaveExamination(v.PatientId, v.VisitVersion, Guid.NewGuid(), invalidState, false))).StatusCode);
+
+            var structured = Content(true) with
+            {
+                MedicalHistory = new("Present", "HA ổn định", false, ["Tăng huyết áp", "Đái tháo đường"]),
+                Allergies = new("Present", "Khó thở khi tiêm", false, ["Thuốc tê (Lidocaine / Articaine)"], "Severe"),
+                Medications = new("None", null, false, []),
+            };
+            var saved = await Ok<ExaminationWorkspace>(await c.PutAsJsonAsync(Exam(v.VisitId), new SaveExamination(v.PatientId, v.VisitVersion, Guid.NewGuid(), structured, true)));
+            Assert.Equal("Severe", saved.Examination!.Content.Allergies.Severity);
+            Assert.Equal(new[] { "Thuốc tê (Lidocaine / Articaine)" }, saved.Examination.Content.Allergies.Items);
+            Assert.Equal("None", saved.Examination.Content.Medications.State);
+            Assert.Equal(new[] { "Tăng huyết áp", "Đái tháo đường" }, saved.Examination.Content.MedicalHistory.Items);
+        }
+    }
 }

@@ -10,6 +10,8 @@ import DocumentList, { type DocumentFilters } from '../clinical-documents/Docume
 import { usePatientDocumentContexts } from '../clinical-documents/PatientDocumentsPage';
 import type { DocumentItem } from '../clinical-documents/types';
 import { dispositionLabels, selectedDiagnoses, unscopedDiagnoses, uniqueDiagnoses, findingText, diagnosisText, type ExaminationContent, type ExaminationVersion, type History, type Workspace, type Investigation, type InvestigationPage } from './types';
+import { effectiveFactState, formatMedicalFact } from './medicalFacts';
+import MedicalFactsSection from './MedicalFactsSection';
 import ToothChart from './ToothChart';
 import InvestigationsPanel from './InvestigationsPanel';
 import { surfaceOptions, surfaceText } from './odontogram';
@@ -171,7 +173,7 @@ export default function ExaminationPage() {
     finally { if (token === generation.current) setBusy(false); }
   }
   if (!w || !content) return error ? <Alert type="error" message={error} /> : <Spin />;
-  if(w.visit.purpose === 'TreatmentContinuation') return <Navigate replace to={`/patients/${w.visit.patientId}?tab=treatment`} />;
+  if(w.visit.purpose === 'TreatmentContinuation') return <Navigate replace to={w.visit.openVisitPath || `/patients/${w.visit.patientId}?tab=treatment`} />;
   const v = w.visit; const editable = w.allowedActions.includes('save') || amending; const handoff = w.allowedActions.includes('handoff');
   const findings = content.findings;
   function applyTeeth(teeth: number[], condition: string, surfaces: string[], diagnoses: string[], references: ReferenceSnapshot[]) {
@@ -211,10 +213,14 @@ export default function ExaminationPage() {
               ]} />
       <div className="clinical-alerts" aria-label="Cảnh báo y khoa">
         {(['allergies','medicalHistory','medications'] as const).map(name => {
-          const detail = content[name].detail?.trim();
-          return <div key={name} className={detail ? 'clinical-alert present' : 'clinical-alert'}>
+          const fact = content[name];
+          const state = effectiveFactState(fact);
+          const cls = state === 'Present'
+            ? (name === 'allergies' && fact.severity === 'Severe' ? 'clinical-alert present severe' : 'clinical-alert present')
+            : state === 'None' ? 'clinical-alert none' : 'clinical-alert';
+          return <div key={name} className={cls}>
             <strong>{{ allergies: 'Dị ứng', medicalHistory: 'Tiền sử', medications: 'Thuốc đang dùng' }[name]}</strong>
-            <span>{detail || 'Chưa ghi'}</span></div>;
+            <span>{formatMedicalFact(fact, name)}</span></div>;
         })}
       </div>
       {w.allowedActions.includes('start') && <Button aria-label="Bắt đầu khám" type="primary" disabled={busy} loading={busy} onClick={() => void command(true)}>Bắt đầu khám</Button>}
@@ -224,10 +230,7 @@ export default function ExaminationPage() {
         {w.examination?.confirmed && !amending && <Alert type="success" message="Đã hoàn tất khám" description="Kết quả đã được lưu. Xem tổng kết để chọn bước tiếp theo." />}
         <Form layout="vertical" disabled={!editable || busy}>
           <Form.Item label="Lý do khám / triệu chứng" required><Input.TextArea id="exam-symptoms" aria-label="Lý do khám / triệu chứng" value={content.symptoms ?? ''} maxLength={4000} onChange={e => change({ symptoms: e.target.value })} /></Form.Item>
-          <div className="clinical-facts">{(['medicalHistory','allergies','medications'] as const).map((name,i) => <Card size="small" key={name} title={['Tiền sử','Dị ứng','Thuốc đang dùng'][i]} className="clinical-fact">
-            <Input.TextArea aria-label={['Tiền sử','Dị ứng','Thuốc đang dùng'][i]} placeholder="Có thông tin thì ghi vào, không có thì để trống" rows={2} value={content[name].detail ?? ''} maxLength={4000}
-              onChange={e => change({ [name]: { detail: e.target.value, state: e.target.value.trim() ? 'Present' : 'Unknown', verified: false } })} />
-          </Card>)}</div>
+          <MedicalFactsSection content={content} disabled={!editable || busy} onChange={change} />
           {diagnosisOptionsError && <Alert type="error" message="Không tải được danh mục chẩn đoán" description={diagnosisOptionsError} action={<Button onClick={reloadDiagnosisOptions}>Thử lại</Button>} />}
           <div className="exam-workspace">
           <div className="exam-chart-column">
@@ -308,7 +311,7 @@ export default function ExaminationPage() {
           <details><summary>Xem toàn bộ nội dung phiên bản</summary><Descriptions column={1} size="small" items={[
             { label: 'Lý do khám / triệu chứng', children: version.content.symptoms ?? 'Chưa ghi' },
             ...(['medicalHistory', 'allergies', 'medications'] as const).map((name, i) => ({ label: ['Tiền sử', 'Dị ứng', 'Thuốc đang dùng'][i],
-              children: version.content[name].detail?.trim() ? version.content[name].detail : 'Chưa ghi' })),
+              children: formatMedicalFact(version.content[name], name) })),
             { label: 'Kết quả khám', children: version.content.findings.map((f, i) => <div key={i}>{f.tooth ? `Răng ${f.tooth}` : f.region || 'Chưa chọn vùng'}: {findingText(f) || 'Chưa ghi tình trạng'} {surfaceText(f.surfaces) && `(${surfaceText(f.surfaces)})`}</div>) },
             { label: 'Dặn dò / lời khuyên', children: version.content.advice ?? 'Chưa ghi' },
             { label: 'Hướng xử trí', children: dispositionLabels[version.content.disposition ?? ''] ?? 'Chưa ghi' },
