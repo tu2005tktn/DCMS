@@ -75,6 +75,30 @@ jobs:
       - name: Log in to ghcr.io (read-only, this run only)
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
+      # GitHub secret FIREBASE_SERVICE_ACCOUNT_JSON (optional) -> file mounted read-only into the API at /run/dcms-secrets.
+      # Written under the runner user's home (owned by it); the file stays on the server, never in an image or log.
+      - name: Write Firebase service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          dir="$HOME/dcms-secrets"
+          echo "DCMS_SECRETS_DIR=$dir" >> "$GITHUB_ENV"
+          mkdir -p "$dir" && chmod 711 "$dir"
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            tmp="$dir/.firebase.tmp"
+            printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$tmp"
+            if ! grep -q '"service_account"' "$tmp" || ! grep -q '"project_id"' "$tmp" || ! grep -q '"private_key"' "$tmp"; then
+              rm -f "$tmp"; echo "FIREBASE_SERVICE_ACCOUNT_JSON is not a service account JSON"; exit 1
+            fi
+            chmod 644 "$tmp" && mv -f "$tmp" "$dir/firebase-service-account.json"
+          fi
+          if [ -f "$dir/firebase-service-account.json" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT_PATH=/run/dcms-secrets/firebase-service-account.json" >> "$GITHUB_ENV"
+            echo "Firebase push enabled."
+          else
+            echo "Firebase push disabled (no FIREBASE_SERVICE_ACCOUNT_JSON secret)."
+          fi
+
       - name: Pull images
         run: |
           $COMPOSE pull api web
