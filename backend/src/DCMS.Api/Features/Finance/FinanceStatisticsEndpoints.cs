@@ -1,6 +1,7 @@
 using DCMS.Application.Common;
 using System.Text.Json;
 using DCMS.Application.Features.Authentication;
+using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Infrastructure.Persistence;
@@ -75,6 +76,9 @@ public sealed class FinanceLegacyEntryRow
 
 public static class FinanceStatisticsEndpoints
 {
+    private static readonly JsonSerializerOptions SnapshotJson = new(JsonSerializerDefaults.Web);
+    private sealed record ActivitySheetSnapshot(Guid ActivityId, int SheetVersion, ActivityDto Activity);
+
     public static void MapFinanceStatisticsEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/finance/statistics", async (HttpContext context, DateOnly? from, DateOnly? to, int? branchId,
@@ -297,25 +301,96 @@ public static class FinanceStatisticsEndpoints
                 """).ToArrayAsync(ct);
             var received = receipts.ToDictionary(x => x.DossierId);
 
-            var activities = await db.ClinicalActivities.AsNoTracking()
-                .Where(x => ids.Contains(x.DossierId))
-                .Select(x => new { x.Id, x.DossierId, x.ItemId, x.ServiceNameSnapshot, x.Quantity, x.PriceSnapshotVnd,
-                    x.DiscountSnapshotVnd }).ToArrayAsync(ct);
-            var postedIds = activities.Select(x => x.Id).ToArray();
-            var completedQuantity = activities
-                .Where(x => x.ItemId.HasValue)
-                .GroupBy(x => x.ItemId!.Value).ToDictionary(x => x.Key, x => x.Sum(y => y.Quantity));
-            var items = await db.TreatmentItems.AsNoTracking()
+            var rawActivities = await db.ClinicalActivities.AsNoTracking()
                 .Where(x => ids.Contains(x.DossierId))
                 .ToArrayAsync(ct);
-            var labs = await (
-                from x in db.LabOrders.AsNoTracking()
-                join a in db.ClinicalActivities.AsNoTracking() on x.ActivityId equals a.Id
-                where ids.Contains(a.DossierId) && postedIds.Contains(x.ActivityId)
-                select new { x.Id, a.DossierId, x.WorkName, x.TotalFeeVnd }
-            ).ToArrayAsync(ct);
+            // Apply latest sheet edit/delete events so finance totals match TreatmentSheet, DossierPaymentModal, and WorkStatistics.
+            var activityEvents = await db.TreatmentEvents.AsNoTracking()
+                .Where(e => ids.Contains(e.DossierId) &&
+                    (e.Kind == "SheetActivityEdited" || e.Kind == "SheetActivityDeleted"))
+                .OrderBy(e => e.DossierVersion)
+                .ToArrayAsync(ct);
+            var activityOverrides = new Dictionary<Guid, ActivityDto>();
+            foreach (var ev in activityEvents)
+            {
+                if (JsonSerializer.Deserialize<ActivitySheetSnapshot>(ev.PayloadJson, SnapshotJson) is { } snap)
+                    activityOverrides[snap.ActivityId] = snap.Activity;
+            }
+            var resolvedActivities = rawActivities
+                .Select(x => activityOverrides.TryGetValue(x.Id, out var o) ? o : ActivityDto.From(x))
+                .ToArray();
+            var activities = resolvedActivities.Where(x => !x.SheetDeleted).ToArray();
+            var postedIds = activities.Select(x => x.Id).ToArray();
+            var labs = postedIds.Length == 0
+                ? []
+                : await (
+                    from x in db.LabOrders.AsNoTracking()
+                    join a in db.ClinicalActivities.AsNoTracking() on x.ActivityId equals a.Id
+                    where ids.Contains(a.DossierId) && postedIds.Contains(x.ActivityId) && x.TotalFeeVnd > 0
+                    select new { x.Id, a.DossierId, x.WorkName, x.TotalFeeVnd }
+                ).ToArrayAsync(ct);
 
-            var activityNames = activities.ToDictionary(x => x.Id, x => x.ServiceNameSnapshot ?? "Dịch vụ điều trị");
+            // Per-activity and per-labo paid totals, matching TreatmentPaymentEndpoints.ContextAsync and WorkStatisticsService.
+            var paidByActivityRows = await db.Database.SqlQuery<TreatmentPaidRow>($"""
+                WITH d AS (
+                    SELECT "Id"::text AS id, "PatientId" AS patient_id, "BranchId" AS branch_id
+                    FROM "TREATMENT_DOSSIER" WHERE "Id" = ANY({ids})
+                ), archive AS (
+                    SELECT a."Target" AS source, item.row
+                    FROM "AUDIT_LOG" a CROSS JOIN LATERAL jsonb_array_elements(a."PayloadJson"->'rows') item(row)
+                    WHERE a."AuditType" = 'FinanceLegacyArchive'
+                      AND a."Target" IN ('TREATMENT_DOSSIER_PAYMENT', 'TREATMENT_DOSSIER_PAYMENT_LINE',
+                          'PAYMENT_RECEIPT', 'PAYMENT_ALLOCATION', 'FINANCE_CHARGE',
+                          'FINANCE_ADVANCE_ALLOCATION', 'FINANCE_INVOICE_LINE')
+                ), sources AS (
+                    SELECT (l.row->>'ActivityId')::uuid AS activity_id, (l.row->>'AmountVnd')::bigint AS amount
+                    FROM archive l JOIN archive p ON p.source = 'TREATMENT_DOSSIER_PAYMENT'
+                        AND p.row->>'Id' = l.row->>'PaymentId'
+                    JOIN d ON d.id = p.row->>'DossierId' AND (p.row->>'PatientId')::integer = d.patient_id
+                        AND (p.row->>'BranchId')::integer = d.branch_id
+                    WHERE l.source = 'TREATMENT_DOSSIER_PAYMENT_LINE'
+                    UNION ALL
+                    SELECT (c.row->>'ActivityId')::uuid, (a.row->>'AmountVnd')::bigint
+                    FROM archive a JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = a.row->>'ChargeId'
+                    JOIN archive r ON r.source = 'PAYMENT_RECEIPT' AND r.row->>'Id' = a.row->>'PaymentId'
+                    JOIN d ON d.id = c.row->>'DossierId' AND (r.row->>'PatientId')::integer = d.patient_id
+                    WHERE a.source = 'PAYMENT_ALLOCATION' AND r.row->>'State' = 'Posted'
+                    UNION ALL
+                    SELECT (c.row->>'ActivityId')::uuid, (a.row->>'AmountVnd')::bigint
+                    FROM archive a JOIN archive i ON i.source = 'FINANCE_INVOICE_LINE' AND i.row->>'Id' = a.row->>'InvoiceLineId'
+                    JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = i.row->>'ChargeId'
+                    JOIN d ON d.id = c.row->>'DossierId'
+                    WHERE a.source = 'FINANCE_ADVANCE_ALLOCATION'
+                    UNION ALL
+                    SELECT (line.row->>'activityId')::uuid, (line.row->>'amountVnd')::bigint
+                      - COALESCE((SELECT sum((priority.row->>'amountVnd')::bigint)
+                          FROM jsonb_array_elements(COALESCE(entry."PayloadJson"->'labPriority', '[]'::jsonb)) priority(row)
+                          JOIN "LAB_ORDER" lab ON lab."Id" = (priority.row->>'labOrderId')::uuid
+                          WHERE lab."ActivityId" = (line.row->>'activityId')::uuid), 0)
+                    FROM "AUDIT_LOG" entry
+                    JOIN d ON d.id = entry."Target" AND entry."PatientId" = d.patient_id AND entry."BranchId" = d.branch_id
+                    CROSS JOIN LATERAL jsonb_array_elements(entry."PayloadJson"->'lines') line(row)
+                    WHERE entry."AuditType" = 'FinanceLedger'
+                      AND entry."Action" IN ('TreatmentCashPayment', 'TreatmentTransferPayment', 'AdvanceApplied')
+                )
+                SELECT activity_id AS "ActivityId", sum(amount)::bigint AS "PaidVnd"
+                FROM sources WHERE activity_id IS NOT NULL GROUP BY activity_id
+                """).ToArrayAsync(ct);
+            var paidByActivity = paidByActivityRows.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
+
+            var paidByLabRows = labs.Length == 0
+                ? []
+                : await db.Database.SqlQuery<TreatmentPaidRow>($"""
+                    SELECT (item.row->>'labOrderId')::uuid AS "ActivityId", sum((item.row->>'amountVnd')::bigint)::bigint AS "PaidVnd"
+                    FROM "AUDIT_LOG" ledger
+                    CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ledger."PayloadJson"->'labPriority', '[]'::jsonb)
+                        || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) item(row)
+                    WHERE ledger."AuditType" = 'FinanceLedger' AND ledger."Target" = ANY({idStrings})
+                    GROUP BY (item.row->>'labOrderId')::uuid
+                    """).ToArrayAsync(ct);
+            var paidByLabOrder = paidByLabRows.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
+
+            var activityNames = resolvedActivities.ToDictionary(x => x.Id, x => x.ServiceNameSnapshot ?? "Dịch vụ điều trị");
             var labNames = labs.ToDictionary(x => x.Id, x => $"Labo: {x.WorkName}");
             var dossierById = dossiers.ToDictionary(x => x.Id);
 
@@ -498,50 +573,54 @@ public static class FinanceStatisticsEndpoints
 
             foreach (var dossier in dossiers)
             {
-                var posted = activities.Where(x => x.DossierId == dossier.Id).Sum(x =>
-                    Math.Max(0, TreatmentPlanRules.Gross(x.Quantity,
-                        checked((long)x.PriceSnapshotVnd)) - x.DiscountSnapshotVnd));
-                var dossierItems = items.Where(x => x.DossierId == dossier.Id).ToArray();
-                var planned = dossierItems.Sum(item =>
+                var dossierActivities = activities.Where(x => x.DossierId == dossier.Id).ToArray();
+                var dossierLabs = labs.Where(x => x.DossierId == dossier.Id).ToArray();
+                long posted = 0;
+                long activityPaid = 0;
+                foreach (var a in dossierActivities)
                 {
-                    var remaining = Math.Max(0, item.Quantity - completedQuantity.GetValueOrDefault(item.Id));
-                    if (remaining == 0) return 0L;
-                    var gross = TreatmentPlanRules.Gross(remaining, item.AgreedUnitPriceVnd);
-                    if (item.DiscountType is not ("Fixed" or "Percent") || item.DiscountValue is not > 0)
-                        return gross;
-                    var fullGross = TreatmentPlanRules.Gross(item.Quantity, item.AgreedUnitPriceVnd);
-                    var fullDiscount = TreatmentPlanRules.Discount(fullGross, item.DiscountType, item.DiscountValue.Value);
-                    var remainingDiscount = (long)decimal.Round(fullDiscount * remaining / item.Quantity, 0,
-                        MidpointRounding.AwayFromZero);
-                    return Math.Max(0, gross - remainingDiscount);
-                });
-                var labCost = labs.Where(x => x.DossierId == dossier.Id).Sum(x => x.TotalFeeVnd);
-                var originalBilled = checked(posted + planned + labCost);
+                    var gross = checked((long)Math.Round(a.Quantity * a.PriceSnapshotVnd, MidpointRounding.AwayFromZero));
+                    var cost = Math.Max(0, gross - Math.Min(gross, a.DiscountSnapshotVnd));
+                    var linePaid = Math.Clamp(paidByActivity.GetValueOrDefault(a.Id), 0, cost);
+                    posted = checked(posted + cost);
+                    activityPaid = checked(activityPaid + linePaid);
+                }
+                long labCost = 0;
+                long labPaid = 0;
+                foreach (var l in dossierLabs)
+                {
+                    var lPaid = Math.Clamp(paidByLabOrder.GetValueOrDefault(l.Id), 0, l.TotalFeeVnd);
+                    labCost = checked(labCost + l.TotalFeeVnd);
+                    labPaid = checked(labPaid + lPaid);
+                }
+                var originalBilled = checked(posted + labCost);
+                var paidVnd = checked(activityPaid + labPaid);
                 var payment = received.GetValueOrDefault(dossier.Id);
                 var advanceReceived = payment?.AdvanceVnd ?? 0;
                 var treatmentReceived = payment?.TreatmentVnd ?? 0;
                 var allocated = payment?.AllocatedVnd ?? 0;
                 // A cancelled sheet keeps its collected payments, but the unpaid part is written off.
-                var billed = dossier.State == "Cancelled" ? Math.Min(originalBilled, Math.Max(0, allocated)) : originalBilled;
+                var billed = dossier.State == "Cancelled" ? Math.Min(originalBilled, paidVnd) : originalBilled;
+                var due = dossier.State == "Cancelled" ? 0 : Math.Max(0, billed - paidVnd);
                 result.ServiceAmountVnd = checked(result.ServiceAmountVnd + billed);
                 result.ActualReceivedVnd = checked(result.ActualReceivedVnd + treatmentReceived);
                 result.AdvanceReceivedVnd = checked(result.AdvanceReceivedVnd + advanceReceived);
-                var due = dossier.State == "Cancelled" ? 0 : Math.Max(0, billed - allocated);
                 result.RemainingReceivableVnd = checked(result.RemainingReceivableVnd + due);
                 patients.TryGetValue(dossier.PatientId, out var patient);
                 if (billed > 0)
                 {
                     result.ServiceDossiers.Add(new FinanceServiceDossier(dossier.Id, dossier.Code,
                         dossier.PatientId, patient.FullName ?? "", patient.PatientCode ?? "",
-                        dossier.StartedOn, billed, Math.Min(billed, allocated), due, dossier.State));
+                        dossier.StartedOn, billed, Math.Min(billed, paidVnd), due, dossier.State));
                 }
-                if (due > 0)
+                var canForfeitDeposit = dossier.State == "Open" && posted == 0 && labCost == 0 && allocated == 0
+                    && treatmentReceived == advanceReceived && advanceReceived > 0;
+                if (due > 0 || canForfeitDeposit)
                 {
                     result.OutstandingDossiers.Add(new FinanceOutstandingDossier(dossier.Id, dossier.Code,
                         dossier.PatientId, patient.FullName ?? "", patient.PatientCode ?? "",
-                        dossier.StartedOn, billed, Math.Min(billed, allocated), due, dossier.Version,
-                        dossier.State == "Open" && posted == 0 && labCost == 0 && allocated == 0
-                            && treatmentReceived == advanceReceived && advanceReceived > 0));
+                        dossier.StartedOn, billed, Math.Min(billed, paidVnd), due, dossier.Version,
+                        canForfeitDeposit));
                 }
             }
             if (purchaseTotal > 0)
