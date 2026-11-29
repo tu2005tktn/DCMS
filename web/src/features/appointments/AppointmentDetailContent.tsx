@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { formatClock, formatDate, kindLabels, localDate, sourceLabels, statusView, type StaffAppointmentDetail } from './types';
 import StaffAppointmentActions from './StaffAppointmentActions';
+import { errorMessage } from '../../services/errors';
 
 export default function AppointmentDetailContent({ id, revision, onChanged }: { id: string; revision: number; onChanged?: () => void }) {
   const [detail, setDetail] = useState<StaffAppointmentDetail | null>(null);
@@ -16,7 +17,7 @@ export default function AppointmentDetailContent({ id, revision, onChanged }: { 
     setDetail(null); setError(null);
     api<StaffAppointmentDetail>(`/api/appointments/${id}`)
       .then(result => { if (active) setDetail(result); })
-      .catch(failure => { if (active) setError((failure as Error).message); });
+      .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
   }, [id, revision, retry]);
 

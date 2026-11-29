@@ -14,6 +14,7 @@ import { auditActionLabels, genderLabels, type PatientAuditEntry, type PatientCh
 import DossierList from '../treatment/DossierList';
 import '../treatment/treatment.css';
 import './patientTreatment.css';
+import { errorMessage } from '../../services/errors';
 
 const unknown = <Typography.Text type="secondary">Chưa rõ</Typography.Text>;
 const empty = <Typography.Text type="secondary">—</Typography.Text>;
@@ -73,7 +74,7 @@ export default function PatientProfilePage() {
     setAudit(null); setAuditError(null);
     api<PatientAuditEntry[]>(`/api/patients/${id}/audit`)
       .then(result => { if (active) setAudit(result); })
-      .catch(error => { if (active) setAuditError((error as Error).message); });
+      .catch(error => { if (active) setAuditError(errorMessage(error)); });
     return () => { active = false; };
   }, [auditOpen, id, revision]);
 
@@ -218,7 +219,7 @@ function ArchiveModal({ patient, open, onClose, onSaved }: {
     try {
       onSaved(await api<PatientChange>(`/api/patients/${patient.id}/${restoring ? 'restore' : 'archive'}`,
         { method: 'POST', body: JSON.stringify({ version: patient.version, reason }) }));
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
 

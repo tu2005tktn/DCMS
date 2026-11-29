@@ -290,7 +290,7 @@ test.describe('UC-05 Manage Staff Accounts', () => {
     await dlg.getByLabel('Lý do', { exact: true }).fill('Quay lại làm việc (system test)');
     await dlg.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(dlg).not.toBeVisible(); await expect(row).toContainText('Hoạt động');
-    await row.getByRole('button', { name: 'Audit', exact: true }).click();
+    await row.getByRole('button', { name: 'Lịch sử', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('Quay lại làm việc (system test)');
     await expect(page.getByRole('dialog')).toContainText('Khóa để kiểm thử mở khóa');
     await shot(page, 'TC-AA-026'); note('Unlocked -> Hoạt động; audit lists lock and unlock with reasons');

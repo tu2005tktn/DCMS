@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../../services/api';
 import { useFamilyApi } from './types';
 import type { RecordPage } from './recordTypes';
+import { errorMessage } from '../../services/errors';
 
 type Booking = { code: string; startAt: string; status: string; branchName: string; dentistName: string };
 const appointmentLabels: Record<string, string> = { Confirmed: 'Đã đặt', CheckedIn: 'Đã đến khám', Queued: 'Chờ khám', ExaminationConfirmed: 'Đã xác nhận phiếu khám', InProgress: 'Đang khám', Completed: 'Đã hoàn thành', Cancelled: 'Đã hủy', NoShow: 'Không đến' };
@@ -23,7 +24,7 @@ export default function FamilyBookings({ memberId, denied }: { memberId: string;
   useEffect(() => {
     let active = true; const controller = new AbortController(); setBusy(true); setError(''); setData(null);
     void request<RecordPage<Booking>>(`/${memberId}/appointments?page=${page}&pageSize=10`, { signal: controller.signal }).then(value => { if (active) setData(value); })
-      .catch(failure => { if (active) { setError((failure as Error).message); if (failure instanceof ApiError && [403, 404].includes(failure.status)) deniedRef.current(); } })
+      .catch(failure => { if (active) { setError(errorMessage(failure)); if (failure instanceof ApiError && [403, 404].includes(failure.status)) deniedRef.current(); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
   }, [memberId, request, page, revision]);

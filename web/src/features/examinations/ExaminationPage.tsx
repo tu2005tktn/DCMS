@@ -61,11 +61,11 @@ export default function ExaminationPage() {
     setAmending(false); setAmendReason(''); setEnding(false); setBusy(false);setValidationAttempt(0); setHistory([]); setVersions([]); setTab('exam'); pendingCommand.current = undefined;
     api<Workspace>(`/api/visits/${visitId}/examination`).then(value => {
       if (active) { setW(value); setContent(value.examination?.content ?? value.initialContent); }
-    }).catch(e => { if (active) setError((e as Error).message); }); return () => { active = false; };
+    }).catch(e => { if (active) setError(errorMessage(e)); }); return () => { active = false; };
   }, [visitId]);
   useEffect(() => { if (!w) return; let active = true;
     Promise.all([api<History[]>(`/api/visits/${visitId}/clinical-history`), api<ExaminationVersion[]>(`/api/visits/${visitId}/examination/versions`)])
-      .then(([h, v]) => { if (active) { setHistory(h); setVersions(v); } }).catch(e => { if (active) setError((e as Error).message); });
+      .then(([h, v]) => { if (active) { setHistory(h); setVersions(v); } }).catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, [w, visitId]);
   useEffect(() => {
@@ -124,7 +124,7 @@ export default function ExaminationPage() {
       }) }); if (token !== generation.current) return;
       setW(result); setContent(result.examination?.content ?? result.initialContent); setDirty(false); setValidationAttempt(0); setAmending(false); setAmendReason(''); pendingCommand.current = undefined;
       if (confirm) setTab('summary');
-    } catch (e) { if (token === generation.current) setError((e as ApiError).code === 'MSG41' ? 'Lượt đã thay đổi. Bản nhập vẫn còn; tải lại phiên bản trước khi lưu tiếp.' : (e as Error).message); }
+    } catch (e) { if (token === generation.current) setError((e as ApiError).code === 'MSG41' ? 'Lượt đã thay đổi. Bản nhập vẫn còn; tải lại phiên bản trước khi lưu tiếp.' : errorMessage(e)); }
     finally { if (token === generation.current) setBusy(false); }
   }
   async function investigationsChanged(page: InvestigationPage, mutation: boolean) {
@@ -149,13 +149,13 @@ export default function ExaminationPage() {
     if (busy) return; const token = generation.current; setBusy(true);
     try { const latest = await api<Workspace>(`/api/visits/${visitId}/examination`); if (token !== generation.current) return; setW(latest);
       if (!dirty) setContent(latest.examination?.content ?? latest.initialContent); pendingCommand.current = undefined; setError(undefined);
-    } catch (e) { if (token === generation.current) setError((e as Error).message); } finally { if (token === generation.current) setBusy(false); }
+    } catch (e) { if (token === generation.current) setError(errorMessage(e)); } finally { if (token === generation.current) setBusy(false); }
   }
   async function review(doc: DocumentItem) {
     setError(undefined);
     try { await api(`/api/clinical-documents/${doc.documentId}/review`, { method: 'POST', body: JSON.stringify({ patientId: w!.visit.patientId,
       visitId, expectedVersion: doc.version, requestKey: crypto.randomUUID() }) }); }
-    catch (e) { setError((e as Error).message); throw e; }
+    catch (e) { setError(errorMessage(e)); throw e; }
   }
   async function completeVisit() {
     if (!w || busy || !workReviewed) return;
@@ -169,7 +169,7 @@ export default function ExaminationPage() {
       const result = await api<Workspace>(`/api/visits/${visitId}/complete`, { method: 'POST', body: JSON.stringify({ ...payload, requestKey: pendingCommand.current.key }) });
       if (token !== generation.current) return;
       setW(result); setEnding(false); setWorkReviewed(false); pendingCommand.current = undefined;
-    } catch (e) { if (token === generation.current) setError((e as Error).message); }
+    } catch (e) { if (token === generation.current) setError(errorMessage(e)); }
     finally { if (token === generation.current) setBusy(false); }
   }
   if (!w || !content) return error ? <Alert type="error" message={error} /> : <Spin />;
@@ -335,3 +335,4 @@ export default function ExaminationPage() {
   </>;
 }
 import { usePermissions } from '../authentication/usePermissions';
+import { errorMessage } from '../../services/errors';

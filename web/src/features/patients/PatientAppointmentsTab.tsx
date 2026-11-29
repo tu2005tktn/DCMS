@@ -6,6 +6,7 @@ import { formatClock, formatDate, localDate, statusView, type AppointmentListIte
 import NextVisitPanel from './NextVisitPanel';
 import StaffAppointmentActions from '../appointments/StaffAppointmentActions';
 import { usePermissions } from '../authentication/usePermissions';
+import { errorMessage } from '../../services/errors';
 
 type AppointmentPage = { items: AppointmentListItem[]; total: number; page: number; pageSize: number };
 
@@ -29,7 +30,7 @@ export default function PatientAppointmentsTab({ patientId, patientName, patient
     const query = new URLSearchParams({ scope, page: String(page), pageSize: String(pageSize) });
     api<AppointmentPage>(`/api/patients/${patientId}/appointments?${query}`)
       .then(value => { if (current) setResult(value); })
-      .catch(failure => { if (current) setError((failure as Error).message); })
+      .catch(failure => { if (current) setError(errorMessage(failure)); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [patientId, active, revision, scope, page, pageSize, retry, reload]);

@@ -107,7 +107,7 @@ test('lỗi mạng giữ bản nhập và retry cùng requestKey', async ({ page
   const calls = await mock(page, { existing: true, error: true }); await open(page);
   await page.locator('.item-plan-table').getByRole('button', { name: 'Sửa', exact: true }).click(); const row = page.getByRole('row', { name: 'Sửa hạng mục' });
   await row.getByLabel('Ghi chú', { exact: true }).fill('Giữ bản nhập'); await row.getByRole('button', { name: 'Đồng ý', exact: true }).click();
-  await expect(page.getByText('Lưu chưa thành công.')).toBeVisible(); await expect(row.getByLabel('Ghi chú', { exact: true })).toHaveValue('Giữ bản nhập');
+  await expect(page.getByText('Lưu chưa thành công.', { exact: true })).toBeVisible(); await expect(row.getByLabel('Ghi chú', { exact: true })).toHaveValue('Giữ bản nhập');
   await row.getByRole('button', { name: 'Đồng ý', exact: true }).click(); await expect(row).not.toBeVisible(); expect(calls[0].body.requestKey).toBe(calls[1].body.requestKey);
 });
 test('MSG41 đọc so sánh rồi giữ bản nhập với version mới', async ({ page }) => {

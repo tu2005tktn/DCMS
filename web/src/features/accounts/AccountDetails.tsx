@@ -2,6 +2,7 @@ import { Alert, Button, Descriptions, Drawer, Space, Tag, Typography } from 'ant
 import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { type Account, formatAccountTime, roleLabels } from './types';
+import { errorMessage } from '../../services/errors';
 
 export default function AccountDetails({ id, onClose, onEdit }: {
   id: number; onClose: () => void; onEdit: (account: Account) => void;
@@ -14,7 +15,7 @@ export default function AccountDetails({ id, onClose, onEdit }: {
     let active = true;
     setAccount(null); setBusy(true); setError(null);
     void api<Account>(`/api/accounts/${id}`).then(value => { if (active) setAccount(value); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [id, revision]);
@@ -40,7 +41,7 @@ export default function AccountDetails({ id, onClose, onEdit }: {
         {account.accountType === 'Staff' && <Button type="primary" onClick={() => onEdit(account)}>Sửa tài khoản</Button>}
         <Button disabled>Hỗ trợ khôi phục (chưa sẵn sàng)</Button>
       </Space>
-      <Typography.Paragraph type="secondary">Hoãn khôi phục đến khi có quy trình xác minh. Không đặt lại mật khẩu qua màn hình này.</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">Hoãn khôi phục đến khi có quy trình xác minh danh tính. Không đặt lại mật khẩu qua màn hình này.</Typography.Paragraph>
     </>}
   </Drawer>;
 }

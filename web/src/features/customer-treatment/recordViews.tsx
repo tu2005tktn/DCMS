@@ -8,6 +8,7 @@ import { dispositionLabels } from '../examinations/types';
 import { genderText } from '../prescriptions/PrescriptionSheet';
 import { visitLabels } from '../reception/types';
 import './customerRecords.css';
+import { errorMessage } from '../../services/errors';
 
 export type RecordPatient = { patientCode: string; fullName: string; birthDate?: string; gender?: string; phone?: string; address?: string;
   guardianName?: string; guardianRelationship?: string; guardianPhone?: string };
@@ -122,7 +123,7 @@ export function VisitsTab({ visits, loadDetail, onError }:
       try {
         const detail = await loadDetail(id);
         setDetails(old => ({ ...old, [id]: detail }));
-      } catch (failure) { onError((failure as Error).message); return; }
+      } catch (failure) { onError(errorMessage(failure)); return; }
       finally { setLoading(old => old.filter(x => x !== id)); }
     }
     setOpenIds(old => [...old, id]);

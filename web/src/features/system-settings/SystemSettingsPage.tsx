@@ -14,6 +14,7 @@ import AccessGroupsPanel from './AccessGroupsPanel';
 import BranchesPanel from './BranchesPanel';
 import type { SettingsCapabilities } from './generalSettings';
 import './systemSettings.css';
+import { errorMessage } from '../../services/errors';
 
 type Kind = 'materials' | 'material-categories';
 type Row = { id: string; name: string; version: number; categoryId?: string; categoryName?: string; itemCount?: number; usageUnit?: string | null };
@@ -52,7 +53,7 @@ export default function SystemSettingsPage() {
     setError(undefined);
     void api<SettingsCapabilities>('/api/system-settings/settings/capabilities')
       .then(v => { if (live) setCapabilities(v); })
-      .catch(e => { if (live) setError((e as Error).message); });
+      .catch(e => { if (live) setError(errorMessage(e)); });
     return () => { live = false; };
   }, [revision]);
 
@@ -240,7 +241,7 @@ function MaterialCatalog() {
     setExportError(undefined);
     const params = new URLSearchParams({ q: query }); if (categoryId) params.set('categoryId', categoryId);
     try { await downloadExport(`${base}/materials/export?${params}`, 'danh-muc-vat-lieu.xlsx'); }
-    catch (e) { setExportError((e as Error).message); }
+    catch (e) { setExportError(errorMessage(e)); }
   }
   function open(row?: Row) {
     pending.current = null; setFormError(undefined); form.resetFields();
@@ -256,7 +257,7 @@ function MaterialCatalog() {
     try {
       await api(path, { method: isEdit ? 'PUT' : 'POST', body: JSON.stringify({ ...values, requestKey: pending.current.key, expectedVersion: dialog?.row?.version ?? 0 }) });
       setDialog(null); setRevision(v => v + 1);
-    } catch (e) { setFormError((e as Error).message); }
+    } catch (e) { setFormError(errorMessage(e)); }
     finally { guard.current = false; setBusy(false); }
   }
   async function remove() {
@@ -267,7 +268,7 @@ function MaterialCatalog() {
     try {
       await api(`${base}/${deleting.kind}/${deleting.row.id}`, { method: 'DELETE', body: JSON.stringify({ requestKey: deletePending.current.key, expectedVersion: deleting.row.version }) });
       setDeleting(null); setRevision(v => v + 1);
-    } catch (e) { setDeleteError((e as Error).message); }
+    } catch (e) { setDeleteError(errorMessage(e)); }
     finally { guard.current = false; setBusy(false); }
   }
   if (!allowed) return <Result status="403" title="Bạn không có quyền xem danh mục này." />;

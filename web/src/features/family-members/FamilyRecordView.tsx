@@ -8,6 +8,7 @@ import { BasicTab, date, ImagesTab, PrescriptionsTab, RecordHero, TreatmentTab, 
   type RecordPrescription, type RecordStat, type RecordVisit, type RecordVisitDetail } from '../customer-treatment/recordViews';
 import { useFamilyApi } from './types';
 import type { RecordHeader, RecordPage } from './recordTypes';
+import { errorMessage } from '../../services/errors';
 
 type Examination = Omit<RecordVisit, 'diagnosisSummary'> & RecordVisitDetail['examination'] & { investigations: RecordVisitDetail['investigations'] };
 type Treatment = { id: string; code: string; diagnosis: string; state: string; startedOn: string;
@@ -58,7 +59,7 @@ export default function FamilyRecordView({ memberId, header, reload, denied, sta
       read<Prescription>('Prescriptions', 'prescriptions'), read<RecordFile>('Documents', 'documents')])
       .then(([examinations, treatment, prescriptions, documents]) => { if (active) setData({ examinations, treatment, prescriptions, documents }); })
       .catch(failure => {
-        if (!active) return; setError((failure as Error).message);
+        if (!active) return; setError(errorMessage(failure));
         if (failure instanceof ApiError && [403, 404].includes(failure.status)) deniedRef.current();
       });
     return () => { active = false; controller.abort(); };
@@ -82,7 +83,7 @@ export default function FamilyRecordView({ memberId, header, reload, denied, sta
       if (show) { setPreview({ url, name: fileName }); return; }
       try { const anchor = window.document.createElement('a'); anchor.href = url; anchor.download = fileName; anchor.click(); }
       finally { URL.revokeObjectURL(url); }
-    } catch (failure) { if (!controller.signal.aborted) setError((failure as Error).message); }
+    } catch (failure) { if (!controller.signal.aborted) setError(errorMessage(failure)); }
     finally { if (!controller.signal.aborted) setOpening(null); }
   }
 

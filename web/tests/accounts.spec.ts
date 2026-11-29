@@ -69,7 +69,7 @@ test('admin creates, edits roles, locks, unlocks, searches and reads audit throu
   await editor.getByLabel('Lý do', { exact: true }).fill('Kiểm thử UI mở khóa');
   await editor.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(editor).not.toBeVisible(); await expect(row).toContainText('Hoạt động');
-  await row.getByRole('button', { name: 'Audit', exact: true }).click();
+  await row.getByRole('button', { name: 'Lịch sử', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Kiểm thử UI nhiều vai trò');
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await search.fill(`does-not-exist-${suffix}`); await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();

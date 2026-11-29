@@ -8,6 +8,7 @@ import { accessLabels, type FamilyAccess, type FamilyAccessOverview, type Record
 import FamilyBookings from './FamilyRecordSection';
 import FamilyRecordView from './FamilyRecordView';
 import './familyRecords.css';
+import { errorMessage } from '../../services/errors';
 
 export type RecordMember = Pick<FamilyMember, 'id' | 'fullName'> & Partial<Pick<FamilyMember, 'relationship' | 'birthDate'>>;
 
@@ -40,7 +41,7 @@ export default function FamilyRecordContent({ member }: { member: RecordMember }
       if (value.current?.status !== 'Verified') { setHeader(null); return; }
       const record = await request<RecordHeader>(`${base}/record`, { signal: controller.signal });
       if (active) setHeader(record);
-    }).catch(failure => { if (active) { setHeader(null); setError((failure as Error).message); } }).finally(() => { if (active) setBusy(false); });
+    }).catch(failure => { if (active) { setHeader(null); setError(errorMessage(failure)); } }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
   }, [base, request, revision]);
   const denied = () => { setHeader(null); setRevision(v => v + 1); };
@@ -52,7 +53,7 @@ export default function FamilyRecordContent({ member }: { member: RecordMember }
     try {
       await request(`${base}/record-access/requests${action === 'withdraw' ? `/${current!.id}/withdraw` : ''}`, { method: 'POST', body: JSON.stringify({ ...payload, requestKey: pending.current.key }) });
       pending.current = null; setHeader(null); setRevision(v => v + 1);
-    } catch (failure) { setError((failure as Error).message); if (failure instanceof ApiError && [403, 404].includes(failure.status)) denied(); }
+    } catch (failure) { setError(errorMessage(failure)); if (failure instanceof ApiError && [403, 404].includes(failure.status)) denied(); }
     finally { sending.current = false; setSaving(false); }
   }
   const current = overview?.current;

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import BookingDrawer, { type BookingPrefill } from './BookingDrawer';
 import { localDate, localMinute, type AppointmentListItem, type AppointmentOptions, type AvailabilitySlot } from './types';
+import { errorMessage } from '../../services/errors';
 
 export default function ReplacementBooking({ source, onClose, onBooked }: {
   source: AppointmentListItem; onClose: () => void; onBooked: (message: string) => void;
@@ -23,7 +24,7 @@ export default function ReplacementBooking({ source, onClose, onBooked }: {
       const remaining = Math.floor((Date.parse(source.endAt) - Date.parse(first.start)) / 60000);
       setData({ options, prefill: { branchId: source.branchId, dentistId: source.dentistId, date: localDate(source.startAt), minute: localMinute(first.start),
         kind: 'WalkIn', source: 'InPerson', serviceId: service.id, durationMinutes: Math.min(service.publicDurationMinutes, remaining) } });
-    })().catch(failure => { if (active) setError((failure as Error).message); });
+    })().catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; controller.abort(); };
   }, [source.id, revision]);
   if (data) return <BookingDrawer open prefill={data.prefill} options={data.options} replacement={source} onClose={onClose} onBooked={result => onBooked(`${result.notification.message} Mã lịch mới: ${result.code}`)} />;

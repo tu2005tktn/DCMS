@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api';
 import { customerCareApi } from './customerCare.api';
 import { clinicParts, customerCode, statusLabels, toDueAt, type CareBranch, type CareOptions, type CarePatient, type CareStatus, type CareWorklistItem } from './types';
+import { errorMessage } from '../../services/errors';
 
 // S60 "Thêm chăm sóc" (docs/specs/S60-CUSTOMER-CARE-WEB.vi.md §4). Edit keeps patient and type fixed.
 // `branches` are the branches the user may write in; a branch field appears only when there are two or more.
@@ -51,7 +52,7 @@ export default function CareTaskModal({ open, options, branches, initialBranchId
     timer.current = window.setTimeout(() => {
       const order = ++searchOrder.current; setSearching(true); setSearchError(undefined);
       customerCareApi.patients(branch.id, term.trim()).then(rows => { if (order === searchOrder.current) setPatients(rows); })
-        .catch(e => { if (order === searchOrder.current) { setPatients([]); setSearchError((e as Error).message); } })
+        .catch(e => { if (order === searchOrder.current) { setPatients([]); setSearchError(errorMessage(e)); } })
         .finally(() => { if (order === searchOrder.current) setSearching(false); });
     }, 300);
   }

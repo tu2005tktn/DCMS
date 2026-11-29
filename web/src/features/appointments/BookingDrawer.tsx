@@ -9,6 +9,7 @@ import {
   type AppointmentListItem, type AppointmentOptions, type AppointmentResult, type AvailabilitySlot,
 } from './types';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
+import { errorMessage } from '../../services/errors';
 
 export type BookingPrefill = { branchId: number; dentistId?: number; date: string; minute?: number;
   kind?: 'Standard' | 'WalkIn' | 'FollowUp'; source?: string; serviceId?: number; durationMinutes?: number };
@@ -129,7 +130,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
     } catch (failure) {
       if (revision === candidateRevision.current) {
         setCandidates(null);
-        setCandidatesError((failure as Error).message);
+        setCandidatesError(errorMessage(failure));
       }
     } finally {
       if (revision === candidateRevision.current) setLoadingCandidates(false);
@@ -170,7 +171,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
         setSlot(available.find(s => localMinute(s.start) === wanted) ?? null);
         wantedMinute.current = undefined;
       }
-    } catch (failure) { if (revision === slotRevision.current) { setSlots(null); setSlotsError((failure as Error).message); } }
+    } catch (failure) { if (revision === slotRevision.current) { setSlots(null); setSlotsError(errorMessage(failure)); } }
     finally { if (revision === slotRevision.current) setLoadingSlots(false); }
   }
 

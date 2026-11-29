@@ -5,6 +5,7 @@ import { api, ApiError } from '../../services/api';
 import { codeExample, type PatientFormPolicy } from '../system-settings/generalSettings';
 import { formatDate } from '../patient-links/types';
 import { genderLabels, type DuplicateCandidate, type Gender, type PatientChange, type PatientDetail } from './types';
+import { errorMessage } from '../../services/errors';
 
 type Values = {
   patientCode?: string; fullName: string; birthDate?: string; gender?: Gender; phone?: string; address?: string;
@@ -50,14 +51,14 @@ export default function PatientFormDrawer({ open, patient, prefill, onClose, onS
       const kinds: CatalogKind[] = ['patient-sources', 'customer-groups', 'occupations', 'intake-history'];
       const loaded = await Promise.all(kinds.map(kind => api<Option[]>(`/api/system-settings/reference-options?kind=${kind}`)));
       setCatalogs(Object.fromEntries(kinds.map((kind, i) => [kind, loaded[i]])));
-    } catch (failure) { setCatalogError((failure as Error).message); }
+    } catch (failure) { setCatalogError(errorMessage(failure)); }
   }
 
   // S58: required fields and code mode come from the clinic policy; the server rechecks the same version at save.
   async function loadPolicy() {
     setPolicyError(null);
     try { setPolicy(await api<PatientFormPolicy>('/api/patients/form-policy')); }
-    catch (failure) { setPolicy(null); setPolicyError((failure as Error).message); }
+    catch (failure) { setPolicy(null); setPolicyError(errorMessage(failure)); }
   }
 
   // Parents may build `prefill` inline and re-render every second (session countdown). Reset the form only when the

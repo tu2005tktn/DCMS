@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
+import { errorMessage } from '../../services/errors';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
 import { BasicTab, date, ImagesTab, PrescriptionsTab, RecordHero, TreatmentTab, VisitsTab, type RecordDossier as Dossier,
   type RecordImage as Document, type RecordPatient as Patient, type RecordPrescription as Prescription, type RecordVisit as Visit,
@@ -46,7 +47,7 @@ export default function CustomerTreatmentRecordsPage() {
       if (failure instanceof ApiError && failure.status === 401) { expire(); return; }
       const forbidden = failure instanceof ApiError && failure.status === 403;
       setUnlinked(forbidden);
-      setError(forbidden ? 'Hãy xác minh liên kết hồ sơ để xem bệnh án.' : (failure as Error).message);
+      setError(forbidden ? 'Hãy xác minh liên kết hồ sơ để xem bệnh án.' : errorMessage(failure));
     });
     return () => { active = false; };
   }, [token, revision, expire]);
@@ -59,7 +60,7 @@ export default function CustomerTreatmentRecordsPage() {
         { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (!response.ok) throw new Error('Không mở được hình ảnh.');
       setPreview({ url: URL.createObjectURL(await response.blob()), name: item.fileName });
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
   }
   function closePreview() { if (preview) URL.revokeObjectURL(preview.url); setPreview(null); }
 
