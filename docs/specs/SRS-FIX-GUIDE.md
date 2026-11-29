@@ -171,6 +171,8 @@ Bảng 44 UC **khớp** với phần II mới. Không cần sửa. (Xóa nếu c
 | Thêm | `Google Sign-In` (xác thực token Google), `SMTP e-mail service` (mã khôi phục). |
 
 ### 3.3 Permission Matrix (4.4)
+> **Đã thay bằng [`PERMISSION-MATRIX.md`](PERMISSION-MATRIX.md)** (cập nhật 2026-11-29, gồm phân quyền động theo nhóm quyền). Bảng dưới đây giữ lại để tham khảo lịch sử.
+
 Thay các dòng sau. Ký hiệu như bảng cũ. Cột: Admin | Dentist | Assistant | Patient | Guest | Owner (Owner = Dentist + quyền riêng).
 
 | Entity / Action | Admin | Dentist | Assistant | Patient | Guest | Owner | Ghi chú / căn cứ |

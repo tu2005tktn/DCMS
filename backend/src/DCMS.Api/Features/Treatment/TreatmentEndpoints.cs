@@ -37,7 +37,7 @@ public static class TreatmentEndpoints
         });
         endpoints.MapGet("/api/patients/{patientId:int}/next-visit-candidates", async (HttpContext context, int patientId,
             ITreatmentDossierService service, CancellationToken ct) => Results.Ok(await service.NextVisitCandidatesAsync(
-                AuthenticationEndpoints.AccountId(context.User), patientId, ct))).RequireAuthorization(DentistPolicy)
+                AuthenticationEndpoints.AccountId(context.User), patientId, ct))).RequireAuthorization()
             .WithTags("Next plan item to book");
 
         var dossier = endpoints.MapGroup("/api/dossiers/{dossierId:guid}")

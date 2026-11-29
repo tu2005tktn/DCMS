@@ -49,12 +49,13 @@ test('real check-in appears once in queue and assigned dentist opens the identic
   await page.getByRole('button', { name: 'Xác nhận Check-in', exact: true }).dblclick(); const saved = await (await savedResponse).json();
   expect(saved.status).toBe('Queued'); expect(saved.patientId).toBe(p.id); expect(saved.appointmentId).toBe(booked.appointmentId);
   await page.getByRole('link', { name: 'Xem hàng chờ', exact: true }).click(); await page.getByRole('tab', { name: 'Hàng chờ và lượt khám' }).click();
-  const row = page.getByRole('row').filter({ hasText: p.patientCode }); await expect(row).toHaveCount(1); await expect(row).toContainText('Chờ khám');
-  await row.getByRole('link', { name: 'Mở lượt khám' }).click(); await expect(page).toHaveURL(new RegExp(`/visits/${saved.visitId}$`));
-  await expect(page.getByRole('heading', { name: `${p.patientCode} · ${p.fullName}` })).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: p.patientCode }); await expect(row).toHaveCount(1); await expect(row).toContainText('Chờ điều trị');
+  await row.getByRole('link', { name: 'Mở phiếu điều trị' }).click(); await expect(page).toHaveURL(new RegExp(`/patients/${p.id}\\?tab=treatment`));
+  await expect(page.getByText(`${p.patientCode}`, { exact: false }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('visit-handoff.png'), fullPage: true });
   const doctorContext = await browser.newContext(); const doctor = await doctorContext.newPage(); await login(doctor, 'dentist.demo');
-  await doctor.goto(`/visits/${saved.visitId}`); await expect(doctor.getByRole('heading', { name: `${p.patientCode} · ${p.fullName}` })).toBeVisible();
+  await doctor.goto(`/visits/${saved.visitId}`); await expect(doctor).toHaveURL(new RegExp(`/patients/${p.id}\\?tab=treatment`));
+  await expect(doctor.getByText(`${p.patientCode}`, { exact: false }).first()).toBeVisible();
   const repeated = await request.post(`${apiUrl}/api/reception/appointments/${booked.appointmentId}/check-in`, { headers: c.headers, data: {
     patientId: p.id, expectedVersion: booked.version, requestKey: crypto.randomUUID(), identityConfirmed: true, purpose: 'TreatmentContinuation',
   } }); expect(repeated.ok()).toBeTruthy(); expect((await repeated.json()).visitId).toBe(saved.visitId);

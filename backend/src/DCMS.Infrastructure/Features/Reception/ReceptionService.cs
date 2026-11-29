@@ -131,6 +131,13 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         : ClinicDate(a.StartAt) != ClinicDate(now) ? "Chỉ tiếp nhận lịch trong ngày hiện tại của phòng khám."
         : a.EndAt <= now ? "Khoảng đặt lịch đã kết thúc. Vui lòng xếp lại lịch hợp lệ trước khi tiếp nhận." : null;
 
+    private static string OpenPathFor(Visit v, Appointment a) =>
+        v.Purpose == AttendancePurposes.TreatmentContinuation
+            ? a.DossierId.HasValue
+                ? $"/patients/{v.PatientId}?tab=treatment&dossierId={a.DossierId}&visitId={v.Id}"
+                : $"/patients/{v.PatientId}?tab=treatment&visitId={v.Id}"
+            : $"/visits/{v.Id}";
+
     private async Task<ReceptionAppointment[]> AppointmentDtosAsync(Appointment[] rows, bool assistant, CancellationToken ct)
     {
         var ids = rows.Select(x => x.Id).ToArray(); var patientsIds = rows.Where(x => x.PatientId.HasValue).Select(x => x.PatientId!.Value).ToArray();
@@ -139,17 +146,19 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var dentists = await db.Employees.AsNoTracking().Where(x => dentistIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
         var branches = await db.Set<SchedulingBranch>().AsNoTracking().Where(x => branchIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var chairs = await db.SchedulingChairs.AsNoTracking().Where(x => chairIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
-        var visits = await db.Visits.AsNoTracking().Where(x => ids.Contains(x.AppointmentId)).ToDictionaryAsync(x => x.AppointmentId, x => x.Id, ct);
+        var visits = await db.Visits.AsNoTracking().Where(x => ids.Contains(x.AppointmentId)).ToDictionaryAsync(x => x.AppointmentId, ct);
         var now = clock.GetUtcNow();
         var undoable = await MissedAppointments.UndoableAsync(db, rows, now, ct);
         return rows.Select(a =>
         {
             var patient = a.PatientId.HasValue ? patients.GetValueOrDefault(a.PatientId.Value) : null;
-            Guid? visitId = visits.TryGetValue(a.Id, out var id) ? id : null; var reason = Ineligible(a, now);
+            var visit = visits.GetValueOrDefault(a.Id);
+            Guid? visitId = visit?.Id; var reason = Ineligible(a, now);
             return new ReceptionAppointment(a.Id, a.Code, a.BranchId, branches[a.BranchId], a.DentistId, dentists[a.DentistId], a.ChairId,
                 chairs[a.ChairId], a.StartAt, a.EndAt, a.Status, a.Version, a.PatientId, patient?.PatientCode, patient?.FullName,
                 a.BookingInfo.BookerName, a.BookingInfo.Phone(), a.BookingInfo.Email(), a.AttendeeName, a.BookingInfo.AttendeeBirthDate, a.BookingInfo.AttendeeRelation, visitId,
-                assistant && visitId == null && reason == null, reason, undoable.Contains(a.Id));
+                assistant && visitId == null && reason == null, reason, undoable.Contains(a.Id),
+                a.Kind, a.DossierId, visit?.Purpose, visit != null ? OpenPathFor(visit, a) : null);
         }).ToArray();
     }
 
@@ -195,7 +204,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         return new VisitResult(v.Id, p.Id, p.PatientCode, p.FullName, a.Id, a.Code, v.BranchId, branches[v.BranchId], v.DentistId, dentists[v.DentistId],
             a.ChairId, a.StartAt, v.ArrivalAt, v.Status, a.Status, v.Version, a.Version,
             v.Purpose, v.Note, v.ArrivalReason, v.Status == VisitStatuses.Queued ? Math.Max(0, (int)(now - v.ArrivalAt).TotalMinutes) : 0,
-            replayed, $"/visits/{v.Id}"); }).ToArray();
+            replayed, OpenPathFor(v, a)); }).ToArray();
     }
 
     public async Task<VisitResult> CheckInAsync(int actorId, Guid appointmentId, CheckInRequest request, CancellationToken ct)
@@ -251,7 +260,165 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         db.AppointmentChanges.Add(new AppointmentChange { AppointmentId = a.Id, ActorAccountId = actorId, ActorKind = "STAFF", Action = "CHECK_IN",
             OldStart = a.StartAt, OldEnd = a.EndAt, OldDentistId = a.DentistId, OldChairId = a.ChairId,
             Reason = "Đã đối chiếu đúng người đến khám", RequestKey = request.RequestKey, OccurredAt = now });
+        await AutoLinkBookerAccountAsync(a, patient, visit, actor, actorId, now, ct);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return await ResultAsync(visit, false, ct);
+    }
+
+    private async Task AutoLinkBookerAccountAsync(Appointment a, DCMS.Domain.Features.Patients.PatientProfile patient,
+        Visit visit, Actor actor, int actorId, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!a.BookerAccountId.HasValue) return;
+        var booker = await users.FindByIdAsync(a.BookerAccountId.Value.ToString());
+        if (booker is not { IsActive: true, AccountType: "Public" }) return;
+
+        var normalizedPatientName = PatientLinkSupport.NormalizeName(patient.FullName);
+
+        if (!a.FamilyMemberId.HasValue && a.BookingInfo.AttendeeRelation == "Self")
+        {
+            var otherSelf = await db.Appointments
+                .Where(x => x.Id != a.Id && x.BookerAccountId == booker.Id && x.PatientId == null
+                    && x.FamilyMemberId == null && x.Status == "Confirmed")
+                .ToListAsync(ct);
+            foreach (var other in otherSelf)
+            {
+                if (other.BookingInfo.AttendeeRelation == "Self"
+                    && PatientLinkSupport.NormalizeName(other.AttendeeName) == normalizedPatientName
+                    && (!other.BookingInfo.AttendeeBirthDate.HasValue || other.BookingInfo.AttendeeBirthDate == patient.BirthDate))
+                {
+                    other.PatientId = patient.Id;
+                    other.Version++;
+                }
+            }
+
+            var hasVerified = await db.PatientAccountLinks.AsNoTracking().AnyAsync(x =>
+                (x.AccountId == booker.Id || x.PatientId == patient.Id)
+                && x.Status == DCMS.Domain.Features.PatientLinks.PatientLinkStatus.Verified, ct);
+            var wasRevoked = await db.PatientAccountLinks.AsNoTracking().AnyAsync(x =>
+                x.AccountId == booker.Id && x.PatientId == patient.Id
+                && x.Status == DCMS.Domain.Features.PatientLinks.PatientLinkStatus.Revoked, ct);
+            if (!hasVerified && !wasRevoked)
+            {
+                var pending = await db.PatientAccountLinks.SingleOrDefaultAsync(x =>
+                    x.AccountId == booker.Id && x.Status == DCMS.Domain.Features.PatientLinks.PatientLinkStatus.Pending, ct);
+                var note = $"Đã đối chiếu danh tính trực tiếp tại quầy khi tiếp nhận lịch {a.Code}.";
+                if (pending != null)
+                {
+                    var matchesPending = PatientLinkSupport.NormalizeName(pending.DeclaredFullName) == normalizedPatientName
+                        && (pending.DeclaredBirthDate == null || patient.BirthDate == null || pending.DeclaredBirthDate == patient.BirthDate)
+                        && (pending.DeclaredPatientCode == null || string.Equals(pending.DeclaredPatientCode, patient.PatientCode, StringComparison.OrdinalIgnoreCase));
+                    if (matchesPending)
+                    {
+                        var before = PatientLinkSupport.Snapshot(pending);
+                        pending.Status = DCMS.Domain.Features.PatientLinks.PatientLinkStatus.Verified;
+                        pending.PatientId = patient.Id;
+                        pending.ReviewingEmployeeId = actor.EmployeeId;
+                        pending.VerificationNote = note;
+                        pending.ReviewedAt = now;
+                        pending.Version++;
+                        PatientLinkSupport.AddAudit(db, pending, actorId, "VerifyAtCheckIn", $"Tiếp nhận lịch {a.Code}", before, now);
+                    }
+                    else
+                    {
+                        var beforePending = PatientLinkSupport.Snapshot(pending);
+                        pending.Status = DCMS.Domain.Features.PatientLinks.PatientLinkStatus.Withdrawn;
+                        pending.WithdrawnAt = now;
+                        pending.Version++;
+                        PatientLinkSupport.AddAudit(db, pending, actorId, "WithdrawAtCheckIn",
+                            $"Thay bằng hồ sơ đối chiếu trực tiếp tại quầy ({patient.PatientCode})", beforePending, now);
+                        await db.SaveChangesAsync(ct);
+                        pending = null;
+                    }
+                }
+                if (pending == null)
+                {
+                    var link = new DCMS.Domain.Features.PatientLinks.PatientAccountLink
+                    {
+                        RequestCode = PatientLinkSupport.NewRequestCode(now),
+                        AccountId = booker.Id,
+                        PatientId = patient.Id,
+                        Status = DCMS.Domain.Features.PatientLinks.PatientLinkStatus.Verified,
+                        RequestedAt = now,
+                        DeclaredFullName = patient.FullName,
+                        DeclaredBirthDate = patient.BirthDate,
+                        DeclaredPatientCode = patient.PatientCode,
+                        RequestNote = $"Liên kết trực tiếp tại quầy từ lịch {a.Code}.",
+                        ReviewingEmployeeId = actor.EmployeeId,
+                        VerificationNote = note,
+                        ReviewedAt = now
+                    };
+                    db.PatientAccountLinks.Add(link);
+                    PatientLinkSupport.AddAudit(db, link, actorId, "VerifyAtCheckIn", $"Tiếp nhận lịch {a.Code}", null, now);
+                }
+                if (!await users.IsInRoleAsync(booker, AccountRoles.Patient))
+                    await users.AddToRoleAsync(booker, AccountRoles.Patient);
+            }
+            return;
+        }
+
+        if (a.FamilyMemberId.HasValue)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(90121, {booker.Id})", ct);
+            var member = await db.Set<DCMS.Domain.Features.FamilyMembers.FamilyMember>().AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Id == a.FamilyMemberId.Value && x.OwnerAccountId == booker.Id && x.DeletedAt == null, ct);
+            if (member == null) return;
+
+            var otherFamily = await db.Appointments
+                .Where(x => x.Id != a.Id && x.BookerAccountId == booker.Id && x.FamilyMemberId == member.Id
+                    && x.PatientId == null && x.Status == "Confirmed")
+                .ToListAsync(ct);
+            foreach (var other in otherFamily)
+            {
+                if (PatientLinkSupport.NormalizeName(other.AttendeeName) == normalizedPatientName
+                    && (!other.BookingInfo.AttendeeBirthDate.HasValue || other.BookingInfo.AttendeeBirthDate == patient.BirthDate))
+                {
+                    other.PatientId = patient.Id;
+                    other.Version++;
+                }
+            }
+
+            var history = await db.Set<DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess>()
+                .Where(x => x.FamilyMemberId == member.Id && x.OwnerAccountId == booker.Id)
+                .ToArrayAsync(ct);
+            if (history.Any(x => x.Status != "Pending")) return;
+            if (PatientLinkSupport.NormalizeName(member.FullName) != normalizedPatientName
+                || (member.BirthDate.HasValue && member.BirthDate != patient.BirthDate)) return;
+
+            var pendingAccess = history.SingleOrDefault();
+            if (pendingAccess != null && (pendingAccess.DeclaredFullName != member.FullName
+                || pendingAccess.DeclaredBirthDate != member.BirthDate
+                || (pendingAccess.DeclaredPatientCode != null && !pendingAccess.DeclaredPatientCode.Equals(patient.PatientCode, StringComparison.OrdinalIgnoreCase))))
+                return;
+
+            var row = pendingAccess ?? new DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess
+            {
+                FamilyMemberId = member.Id,
+                OwnerAccountId = booker.Id,
+                Code = "FA-" + Guid.NewGuid().ToString("N").ToUpperInvariant(),
+                DeclaredFullName = member.FullName,
+                DeclaredBirthDate = member.BirthDate,
+                Relationship = member.Relationship,
+                RequestedAt = now
+            };
+            if (pendingAccess == null) db.Add(row); else row.Version++;
+            row.PatientId = patient.Id;
+            row.BranchId = a.BranchId;
+            row.Status = "Verified";
+            row.Scopes = [.. DCMS.Domain.Features.FamilyMembers.FamilyRecordScopes.All];
+            row.ExpiresAt = now.AddDays(365);
+            row.DecidedAt = now;
+            row.DecidedBy = actorId;
+            row.SharingBasis = "DefaultFamilyBooking";
+            row.VerificationNote = $"Liên kết mặc định từ lịch đặt hộ {a.Id} và lượt tiếp nhận {visit.Id}; không ghi nhận xác minh đồng ý riêng.";
+            row.PublicNote = "Bạn được xem hồ sơ người thân mặc định từ lịch đặt hộ đã được phòng khám tiếp nhận.";
+            db.Add(new DCMS.Domain.Features.FamilyMembers.FamilyRecordAudit
+            {
+                AccessId = row.Id,
+                ActorAccountId = actorId,
+                Action = "DefaultGranted",
+                Reason = $"Appointment:{a.Id}; Visit:{visit.Id}; Patient:{patient.Id}; Branch:{a.BranchId}",
+                OccurredAt = now
+            });
+        }
     }
 }

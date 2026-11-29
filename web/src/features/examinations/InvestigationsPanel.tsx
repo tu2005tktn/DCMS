@@ -120,7 +120,8 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
       </Form>
     </Modal>
     <UploadDrawer key={upload ?? 'none'} open={!!upload} patientId={workspace.visit.patientId} contexts={contexts} initialContext={{ visitId, investigationId: upload, investigationLabel: orders.find(order => order.id === upload)?.name, documentType: orders.find(order => order.id === upload)?.kind === 'XRay' ? 'XRay' : ['Lab', 'Pathology'].includes(orders.find(order => order.id === upload)?.kind ?? '') ? 'LabResult' : 'Other' }} constraints={defaultConstraints}
-      lockedVisitId={visitId} onClose={() => setUpload(undefined)} onUploaded={() => { polls.current = 0; void load(true); }} />
+      lockedVisitId={visitId} onClose={() => setUpload(undefined)} onUploaded={() => { polls.current = 0; void load(true); }}
+      onViewDocument={docId => { setUpload(undefined); polls.current = 0; void load(true); setDocumentId(docId); }} />
     <DocumentDetailDrawer documentId={documentId} onClose={() => setDocumentId(null)} />
   </section>;
 }

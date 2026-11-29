@@ -84,7 +84,15 @@ test('real queue to separate examination: draft, documents, conclusion, explicit
   await page.getByRole('tab',{name:'Khám & sơ đồ răng',exact:true}).click();
   await expect(page.getByRole('checkbox',{name:/Đã xác minh/})).toHaveCount(0);
   await expect(page.getByRole('combobox',{name:/Tình trạng tiền sử|Tình trạng dị ứng|Tình trạng thuốc/})).toHaveCount(0);
+  const historyCard = page.locator('.clinical-fact').filter({hasText:'Tiền sử'});
+  await historyCard.locator('.ant-select-selector').click();
+  await page.locator('.ant-select-dropdown:visible').getByText('Khác',{exact:true}).click();
+  await page.keyboard.press('Escape');
   await page.getByLabel('Tiền sử',{exact:true}).fill('SYNTHETIC ghi chú tiền sử');
+  const medsCard = page.locator('.clinical-fact').filter({hasText:'Thuốc đang dùng'});
+  await medsCard.locator('.ant-select-selector').click();
+  await page.locator('.ant-select-dropdown:visible').getByText('Khác',{exact:true}).click();
+  await page.keyboard.press('Escape');
   await page.getByLabel('Thuốc đang dùng',{exact:true}).fill('SYNTHETIC thuốc đang dùng');
   await page.getByRole('button',{name:'Lưu nháp',exact:true}).click(); await expect(page.getByRole('button',{name:'Lưu nháp',exact:true})).toBeEnabled();
   await page.reload();
@@ -94,7 +102,6 @@ test('real queue to separate examination: draft, documents, conclusion, explicit
   await page.getByRole('tab',{name:'Ảnh & tài liệu',exact:true}).click(); await page.getByRole('button',{name:'Tải tài liệu lên',exact:true}).click();
   const drawer = page.getByRole('dialog');
   await drawer.locator('input[type=file]').setInputFiles({name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF')});
-  await drawer.getByRole('button',{name:/Tải lên|Bắt đầu tải|Gửi/}).click();
   await expect(drawer.getByText('Đang kiểm tra an toàn',{exact:true})).toBeVisible();
   await drawer.getByRole('button',{name:'Close',exact:true}).click();
   await expect(drawer).not.toBeVisible();
@@ -124,7 +131,7 @@ test('real queue to separate examination: draft, documents, conclusion, explicit
   await expect(page.getByRole('combobox',{name:'Chẩn đoán',exact:true})).toBeDisabled();
   await page.getByRole('tab',{name:'Khám & sơ đồ răng',exact:true}).click();
   await expect(page.getByLabel('Tiền sử',{exact:true})).toHaveValue('SYNTHETIC ghi chú tiền sử');
-  await expect(page.getByLabel('Dị ứng',{exact:true})).toHaveValue('');
+  await expect(page.getByLabel('Dị ứng',{exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Thuốc đang dùng',{exact:true})).toHaveValue('SYNTHETIC thuốc đang dùng');
   await chart.getByText('Răng sữa',{exact:true}).click();
   await expect(chart.getByRole('button',{name:'Răng 55',exact:true})).toBeDisabled();
@@ -458,7 +465,7 @@ test('investigations preserve the examination draft through order, result, physi
   await dialog.getByLabel('Lý do hủy chỉ định',{exact:true}).fill('SYNTHETIC đã kiểm tra, không còn cần');await dialog.getByRole('button',{name:'Xác nhận hủy chỉ định',exact:true}).click();await expect(dialog).not.toBeVisible();await expect(accidental).toContainText('Đã hủy');
   await order.getByRole('button',{name:'Tải tệp kết quả',exact:true}).click();const upload=page.getByRole('dialog');
   await upload.locator('input[type=file]').setInputFiles({name:'synthetic-investigation.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF')});
-  await upload.getByRole('button',{name:/Tải lên|Bắt đầu tải|Gửi/}).click();await expect(upload.getByText('Đang kiểm tra an toàn',{exact:true})).toBeVisible();
+  await expect(upload.getByText('Đang kiểm tra an toàn',{exact:true})).toBeVisible();
   await upload.getByRole('button',{name:'Close',exact:true}).click();await expect(upload).not.toBeVisible();
   await expect(order).toContainText('synthetic-investigation.pdf');
   await order.getByRole('button',{name:'Nhận kết quả',exact:true}).click();dialog=page.getByRole('dialog');

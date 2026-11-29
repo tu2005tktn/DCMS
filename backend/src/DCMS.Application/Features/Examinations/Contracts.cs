@@ -2,7 +2,8 @@ using DCMS.Application.Features.Reception;
 
 namespace DCMS.Application.Features.Examinations;
 
-public sealed record MedicalFact(string State = "Unknown", string? Detail = null, bool Verified = false);
+public sealed record MedicalFact(string State = "Unknown", string? Detail = null, bool Verified = false,
+    IReadOnlyList<string>? Items = null, string? Severity = null);
 public sealed record ToothFinding(int? Tooth, string? Region, string Condition, IReadOnlyList<string>? Surfaces = null, IReadOnlyList<string>? Diagnoses = null);
 public sealed record ExaminationContent(string? Symptoms, MedicalFact MedicalHistory, MedicalFact Allergies,
     MedicalFact Medications, IReadOnlyList<ToothFinding> Findings, string? Diagnosis, string? Notes,

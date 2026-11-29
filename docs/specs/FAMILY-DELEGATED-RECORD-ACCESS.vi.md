@@ -1,5 +1,7 @@
 # Đặt lịch và xem hồ sơ bệnh nhân cho người thân — 09/11/2026
 
+> Cập nhật 28/11/2026: Khi nhân viên tiếp nhận Check-in lịch đặt hộ tại quầy (`FamilyMemberId != null`), hệ thống chủ động tạo quyền `Verified` mặc định (`SharingBasis = "DefaultFamilyBooking"`) ngay trong transaction tiếp nhận (khi chưa có quyết định trước đó và khớp danh tính), đồng thời hiển thị danh sách tài khoản được ủy quyền trong `PatientDetail.Link.DelegatedLinks` ở S06. Xem [S17-S18-RECEPTION.md](S17-S18-RECEPTION.md).
+
 ## Phạm vi triển khai
 
 Theo yêu cầu triển khai ngày 09/11/2026, thực hiện trên **web khách hàng trước**, gồm API, database và màn nhân viên xác minh; mobile là lượt riêng. Tài liệu này thay thế bản đề xuất ngày 07/11. B có thể không có tài khoản; Account A, FamilyMember do A khai và Patient B vẫn là ba đối tượng riêng.

@@ -28,7 +28,31 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
             where visit.PatientId == v.PatientId && visit.BranchId == v.BranchId && visit.Id != v.Id && VisitStatuses.HasConfirmedExamination.Contains(visit.Status)
             orderby e.UpdatedAt descending select e).FirstOrDefaultAsync(ct);
         var prior = previous == null ? null : Dto(previous, VisitStatuses.Completed).Content;
-        var initial = new ExaminationContent(v.ArrivalReason ?? v.Note, prior == null ? new() : prior.MedicalHistory with { Verified = false },
+        var patient = await db.Patients.AsNoTracking().Where(p => p.Id == v.PatientId)
+            .Select(p => new { p.Id, p.PatientCode, p.FullName, p.BirthDate, p.Gender, p.Details }).SingleAsync(ct);
+        MedicalFact initialHistory;
+        if (prior != null)
+        {
+            initialHistory = prior.MedicalHistory with { Verified = false };
+        }
+        else if (patient.Details.IntakeHistoryIds.Length > 0 || !string.IsNullOrWhiteSpace(patient.Details.IntakeHistoryOther))
+        {
+            var intakeNames = patient.Details.IntakeHistoryIds.Length > 0
+                ? await db.ReferenceEntries.AsNoTracking()
+                    .Where(x => patient.Details.IntakeHistoryIds.Contains(x.Id))
+                    .OrderBy(x => x.Name)
+                    .Select(x => x.Name)
+                    .ToArrayAsync(ct)
+                : null;
+            initialHistory = new MedicalFact("Present",
+                string.IsNullOrWhiteSpace(patient.Details.IntakeHistoryOther) ? null : patient.Details.IntakeHistoryOther.Trim(),
+                false, intakeNames is { Length: > 0 } ? intakeNames : null);
+        }
+        else
+        {
+            initialHistory = new MedicalFact();
+        }
+        var initial = new ExaminationContent(v.ArrivalReason ?? v.Note, initialHistory,
             prior == null ? new() : prior.Allergies with { Verified = false }, prior == null ? new() : prior.Medications with { Verified = false }, [], null, null);
         var own = await db.Employees.AnyAsync(x => x.Id == v.DentistId && x.AccountId == actorId, ct);
         var responsible = own && await access.BranchAsync(actorId, v.BranchId, false, ct) || !own && await access.ActsForAsync(actorId, v, ct);
@@ -39,8 +63,6 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
             : row != null && v.Status == VisitStatuses.ExaminationConfirmed ? ["amend", "complete"]
             : row != null && v.Status == VisitStatuses.Completed ? (Dto(row, v.Status).Content.Disposition == "ProceedToTreatment" ? ["handoff", "amend"] : ["amend"]) : [] : [];
         var visitResult = await reception.VisitAsync(actorId, visitId, ct, clinical: true);
-        var patient = await db.Patients.AsNoTracking().Where(p => p.Id == v.PatientId)
-            .Select(p => new { p.Id, p.PatientCode, p.FullName, p.BirthDate, p.Gender }).SingleAsync(ct);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
         int? age = null;
         if (patient.BirthDate is { } birth && birth <= today) {
@@ -197,7 +219,11 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
         ValidateDiagnosisList(c.Diagnoses);
         ValidateDiagnosisList(c.UnscopedDiagnoses);
         foreach (var fact in new[] { c.MedicalHistory, c.Allergies, c.Medications })
-            if (fact == null || fact.Detail?.Length > 4000) throw Error("MSG04");
+            if (fact == null || fact.Detail?.Length > 4000
+                || (!string.IsNullOrEmpty(fact.State) && fact.State is not ("Unknown" or "None" or "Present"))
+                || (fact.Items != null && (fact.Items.Count > 50 || fact.Items.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 200)))
+                || (fact.Severity != null && fact.Severity is not ("Mild" or "Moderate" or "Severe")))
+                throw Error("MSG04");
         for (var index=0;index<c.Findings.Count;index++) {
             var f=c.Findings[index];
             if (f == null || f.Tooth is { } tooth && !(tooth / 10 is >= 1 and <= 4 && tooth % 10 is >= 1 and <= 8 || tooth / 10 is >= 5 and <= 8 && tooth % 10 is >= 1 and <= 5)

@@ -200,7 +200,7 @@ public sealed partial class TreatmentDossierService
             where member.BranchId == dossier.BranchId && member.Active
             select new SheetMember(staff.Id, staff.FullName, member.CanDentist)).ToListAsync(ct);
         var visits = await db.Visits.AsNoTracking().Where(x => x.PatientId == dossier.PatientId && x.BranchId == dossier.BranchId
-            && x.Status == "InProgress" && x.DentistId == employee)
+            && (x.Status == "InProgress" || x.Status == "Queued" && x.Purpose == "TreatmentContinuation") && x.DentistId == employee)
             .OrderByDescending(x => x.ArrivalAt)
             .Select(x => new SheetVisit(x.Id, x.Version, x.ArrivalAt, x.DentistId)).ToListAsync(ct);
         var actions = new List<string>();

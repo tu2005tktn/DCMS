@@ -92,9 +92,12 @@ export default function DocumentList({ patientId, contexts, filters, onFiltersCh
           { title: 'Bác sĩ xem kết quả', render: (_, d) => d.reviews?.some(r => r.visitId === lockedVisitId)
             ? <Tag color="green">Đã review trong lượt này</Tag> : <Space><Tag>Chưa review</Tag>{review && has('documents.review') && <Button size="small" disabled={d.fileState !== 'Ready'}
               onClick={e => { e.stopPropagation(); void review(d).then(reload).catch(() => {}); }}>Xác nhận đã xem</Button>}</Space> },
+          { title: '', width: 72, render: (_, d) => <Button size="small" type="link" disabled={d.fileState !== 'Ready'}
+              onClick={e => { e.stopPropagation(); setSelected(d.documentId); }}>Xem</Button> },
         ]} />}
     <DocumentDetailDrawer documentId={selected} onClose={() => setSelected(null)} />
     <UploadDrawer open={uploading} patientId={patientId} contexts={contexts} initialContext={{ ...uploadContext, visitId: uploadContext.visitId ?? filters.visitId }}
-      lockedVisitId={lockedVisitId} constraints={data?.constraints ?? defaultConstraints} onClose={() => { setUploading(false); reload(); }} onUploaded={reload} />
+      lockedVisitId={lockedVisitId} constraints={data?.constraints ?? defaultConstraints} onClose={() => { setUploading(false); reload(); }} onUploaded={reload}
+      onViewDocument={docId => { setUploading(false); reload(); setSelected(docId); }} />
   </>;
 }

@@ -25,8 +25,8 @@ const blank = (value?: string | null) => value?.trim() ? value.trim() : null;
 const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
 // Shared S05 create / S06 edit form (UC-38, UC-09). Possible duplicates must be reviewed; nothing is merged.
-export default function PatientFormDrawer({ open, patient, onClose, onSaved }: {
-  open: boolean; patient: PatientDetail | null; onClose: () => void; onSaved: (change: PatientChange) => void;
+export default function PatientFormDrawer({ open, patient, prefill, onClose, onSaved }: {
+  open: boolean; patient: PatientDetail | null; prefill?: Partial<Values>; onClose: () => void; onSaved: (change: PatientChange) => void;
 }) {
   const [form] = Form.useForm<Values>();
   const [modal, modalContext] = Modal.useModal();
@@ -70,10 +70,10 @@ export default function PatientFormDrawer({ open, patient, onClose, onSaved }: {
       note: patient.note ?? undefined, profileDate: patient.profileDate ?? undefined, sourceId: patient.source?.id,
       customerGroupId: patient.customerGroup?.id, occupationId: patient.occupation?.id, intakeHistoryIds: patient.intakeHistory.map(x => x.id),
       intakeHistoryOther: patient.intakeHistoryOther ?? undefined,
-    } : { profileDate: today() });
+    } : { profileDate: today(), ...prefill });
     setError(null); setDuplicates(null); setReviewed(false);
     void loadPolicy(); void loadCatalogs();
-  }, [open, patient]);
+  }, [open, patient, prefill]);
 
   function close() {
     if (!form.isFieldsTouched()) { onClose(); return; }

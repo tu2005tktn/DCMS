@@ -103,6 +103,7 @@ public static class DependencyInjection
         services.AddScoped<Features.SystemSettings.DevelopmentLabSeeder>();
         services.AddScoped<Features.SystemSettings.DevelopmentMedicineSeeder>();
         services.AddScoped<Features.Prescriptions.DevelopmentPrescriptionSeeder>();
+        services.AddScoped<Features.Settings.DevelopmentAccessGroupSeeder>();
         services.AddScoped<IAppointmentNotificationDispatcher, AppointmentNotificationDispatcher>();
         services.AddScoped<IExternalNotificationAdapter, FirebasePushAdapter>();
         // S03 recovery delivery: a configured SMTP server sends real email in any environment; otherwise

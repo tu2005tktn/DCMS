@@ -156,6 +156,15 @@ if (args.Contains("--seed-clinic-medicines"))
     return;
 }
 
+// Dynamic permissions from docs/specs/PERMISSION-MATRIX-SEED.md: one access group per staff role, demo staff assigned.
+if (args.Contains("--seed-access-groups"))
+{
+    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
+    using var accessScope = app.Services.CreateScope();
+    Console.WriteLine(await accessScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
+    return;
+}
+
 if (args.Contains("--seed-clinic-catalog"))
 {
     if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");

@@ -1,0 +1,290 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Appointment Booking, Reminders &amp; No-Show Handling" id="d">
+    <mxGraphModel dx="1400" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="&lt;b&gt;DCMS – Appointment Booking, Reminders &amp; No-Show Handling&lt;/b&gt;" style="text;html=1;fontSize=18;fontColor=#000000;align=left;verticalAlign=middle;" parent="1" vertex="1">
+          <mxGeometry x="0" y="0" width="2118" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_PT" value="Patient&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(incl. Guest online)&lt;/span&gt;" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
+          <mxGeometry x="0" y="50" width="2118" height="265.0" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_CA" value="Clinic Assistant&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(Reception / Assistant)&lt;/span&gt;" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
+          <mxGeometry x="0" y="315.0" width="2118" height="390.0" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_SY" value="DCMS System&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(incl. System Timer)&lt;/span&gt;" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
+          <mxGeometry x="0" y="705.0" width="2118" height="252.0" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_NS" value="Notification Service&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(Push / In-app)&lt;/span&gt;" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
+          <mxGeometry x="0" y="957.0" width="2118" height="140.0" as="geometry" />
+        </mxCell>
+        <mxCell id="s_kham" value="Need new exam /&lt;br&gt;periodic recall" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=1.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_PT" vertex="1">
+          <mxGeometry x="118.0" y="51.0" width="38" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="tu_dat" value="Book online via&lt;br&gt;app / web?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_PT" vertex="1">
+          <mxGeometry x="257.0" y="32.0" width="122" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="dat_online" value="Book online exam (self / relative, branch, dentist / any, slot)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_PT" vertex="1">
+          <mxGeometry x="433.0" y="32.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="s_tiep" value="Need next visit&lt;br&gt;(from 02, DE / CA)" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=1.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_CA" vertex="1">
+          <mxGeometry x="118.0" y="176.0" width="38" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="xep_lich" value="Book at desk / walk-in (Initial Exam service)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="241.0" y="32.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="dat_tiep" value="Book next visit (FollowUp on Open sheet, tick consent)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="241.0" y="157.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="lin_rebook" value="1" style="ellipse;shape=doubleEllipse;fontStyle=1;fontSize=13;strokeColor=#000000;html=1;fillColor=#ffffff;fontColor=#000000;" parent="lane_SY" vertex="1">
+          <mxGeometry x="302.0" y="54.0" width="32" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="xac_nhan" value="Check schedule, chair &amp; dentist; save Confirmed, plan 24h / 2h reminders" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_SY" vertex="1">
+          <mxGeometry x="433.0" y="32.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="co_doi_huy" value="Change / cancel&lt;br&gt;before visit?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="641.0" y="32.0" width="122" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="moc_12h" value="At least 12h&lt;br&gt;before start?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_PT" vertex="1">
+          <mxGeometry x="641.0" y="157.0" width="122" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="tu_thao_tac" value="Self reschedule or cancel on web / app" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_PT" vertex="1">
+          <mxGeometry x="817.0" y="32.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="gui_yc" value="Send support request (or withdraw pending)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_PT" vertex="1">
+          <mxGeometry x="817.0" y="157.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="xu_ly_yc" value="Support inbox: approve change/cancel or reject (1-step)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="817.0" y="157.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="nv_doi_huy" value="Clinic-initiated reschedule or cancel (with reason)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="625.0" y="157.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="cap_nhat" value="Update slot / chair or set Cancelled; supersede old reminders" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_SY" vertex="1">
+          <mxGeometry x="1009.0" y="32.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="con_hieu_luc" value="Appointment&lt;br&gt;still active?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_SY" vertex="1">
+          <mxGeometry x="1217.0" y="32.0" width="122" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="end_huy" value="Cancelled" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_SY" vertex="1">
+          <mxGeometry x="1451.0" y="51.0" width="38" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="gui_tb" value="Deliver booking / change notice &amp; 24h / 2h reminders" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_NS" vertex="1">
+          <mxGeometry x="1009.0" y="32.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="xem_tb" value="Receive status notice &amp; 24h / 2h reminders (app / web)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_PT" vertex="1">
+          <mxGeometry x="1201.0" y="32.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="end_tb" value="Notification&lt;br&gt;received" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_PT" vertex="1">
+          <mxGeometry x="1451.0" y="51.0" width="38" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="den_gio" value="Patient arrived&lt;br&gt;on time?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1217.0" y="32.0" width="122" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="end_checkin" value="To 01: Check-in for&lt;br&gt;exam / treatment" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1451.0" y="51.0" width="38" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="no_show" value="Mark appointment as No-show" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1201.0" y="157.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="thay_the" value="Book walk-in replacement in freed slot" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1393.0" y="157.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="end_tt" value="Replacement -&gt; Check-&lt;br&gt;in (01)" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1636.0" y="176.0" width="38" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="ct" value="Hourly job creates MissedAppointment CareTask" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_SY" vertex="1">
+          <mxGeometry x="1201.0" y="144.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="goi" value="Call patient &amp; log contact attempt" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1393.0" y="282.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="dat_lai" value="Rebook new&lt;br&gt;appointment?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1594.0" y="282.0" width="122" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="dat_moi" value="Book new appointment (Standard / FollowUp) &amp; close CareTask" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1763.0" y="157.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="lout_rebook" value="1" style="ellipse;shape=doubleEllipse;fontStyle=1;fontSize=13;strokeColor=#000000;html=1;fillColor=#000000;fontColor=#ffffff;" parent="lane_CA" vertex="1">
+          <mxGeometry x="2005.0" y="179.0" width="32" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="dong_ct" value="Close CareTask (no rebook)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
+          <mxGeometry x="1763.0" y="282.0" width="154" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="end_ns" value="CareTask closed" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_CA" vertex="1">
+          <mxGeometry x="2002.0" y="301.0" width="38" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="s_kham" target="tu_dat" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="Yes" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="tu_dat" target="dat_online" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e2" value="No / walk-in" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="tu_dat" target="xep_lich" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="s_tiep" target="dat_tiep" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="lin_rebook" target="xac_nhan" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="dat_online" target="xac_nhan" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" parent="1" source="xep_lich" target="xac_nhan" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="471.5" y="385.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" parent="1" source="dat_tiep" target="xac_nhan" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="356.5" y="756.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="xac_nhan" target="co_doi_huy" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="616" y="775.0" />
+              <mxPoint x="616" y="385.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" value="Patient" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" parent="1" source="co_doi_huy" target="moc_12h" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e10" value="Clinic staff" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="co_doi_huy" target="nv_doi_huy" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e11" value="No" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="co_doi_huy" target="den_gio" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e12" value="&gt;= 12h" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="moc_12h" target="tu_thao_tac" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4">
+            <Array as="points">
+              <mxPoint x="702.0" y="120.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" value="&lt; 12h" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="moc_12h" target="gui_yc" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e14" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" parent="1" source="tu_thao_tac" target="cap_nhat" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1047.5" y="120.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="gui_yc" target="xu_ly_yc" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="xu_ly_yc" target="cap_nhat" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="932.5" y="775.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e17" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" parent="1" source="nv_doi_huy" target="cap_nhat" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="740.5" y="756.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="cap_nhat" target="con_hieu_luc" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="Cancelled" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="con_hieu_luc" target="end_huy" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e20" value="Yes" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="den_gio" target="end_checkin" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e21" value="No-show" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="den_gio" target="no_show" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e22" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="no_show" target="ct" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1192" y="510.0" />
+              <mxPoint x="1192" y="887.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e23" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="ct" target="goi" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1384" y="887.0" />
+              <mxPoint x="1384" y="635.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e24" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="goi" target="dat_lai" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" value="No" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="dat_lai" target="dong_ct" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        </mxCell>
+        <mxCell id="e26" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="dong_ct" target="end_ns" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e27" value="Yes" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="dat_lai" target="dat_moi" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4">
+            <Array as="points">
+              <mxPoint x="1655.0" y="570.0" />
+              <mxPoint x="1754" y="570.0" />
+              <mxPoint x="1754" y="510.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e28" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="dat_moi" target="lout_rebook" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e29" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="thay_the" target="end_tt" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="xem_tb" target="end_tb" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e31" value="Rescheduled / Rejected" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;" parent="1" source="con_hieu_luc" target="den_gio" edge="1">
+          <mxGeometry relative="1" as="geometry" x="-0.4">
+            <Array as="points">
+              <mxPoint x="1278.0" y="570.0" />
+              <mxPoint x="1364" y="570.0" />
+              <mxPoint x="1364" y="338.0" />
+              <mxPoint x="1278.0" y="338.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e32" value="Outbox &amp; 24h/2h schedule" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;dashed=1;" parent="1" source="xac_nhan" target="gui_tb" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="548.5" y="1027.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e33" value="Status update" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;" parent="1" source="cap_nhat" target="gui_tb" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e34" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;dashed=1;" parent="1" source="gui_tb" target="xem_tb" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1182" y="1027.0" />
+              <mxPoint x="1182" y="120.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e35" value="Slot time left" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;dashed=1;" parent="1" source="no_show" target="thay_the" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

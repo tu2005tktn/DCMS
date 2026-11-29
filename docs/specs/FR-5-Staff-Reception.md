@@ -25,7 +25,7 @@ This screen (`/reception`, title "Tiếp nhận hôm nay" or "Tiếp nhận dd/m
 | Trạng thái | Filter by status. Hidden on the tab "Quá giờ chưa xử lý". |
 | Tìm người đến khám | Search by name, appointment code or patient code ("Tên, mã lịch hoặc mã bệnh nhân"). |
 | **Tab "Lịch hẹn"** | |
-| Table | Columns Lịch, Người khám ("Chưa gắn hồ sơ" when no record is linked), Người đặt, Bác sĩ, Ghế, Trạng thái, Thao tác. |
+| Table | Columns Lịch, Người khám ("Chưa gắn hồ sơ" when no record is linked), Người đặt, Bác sĩ, Trạng thái, Thao tác. |
 | Row order | By work still to do, then by start time (earliest first) inside each group: (1) "Trễ hẹn" and "Chờ xử lý"; (2) upcoming "Đã xác nhận"; (3) "Đã tiếp nhận" and "Đang khám"; (4) "Hoàn thành", "Khách không tới" and "Đã hủy", shown dimmed. The order applies across pages. |
 | Action "Tiếp nhận" | Opens Check-in (5.2). |
 | Action "Xem điều kiện tiếp nhận" | Opens 5.2 to show why the appointment cannot be checked in yet. |
@@ -55,7 +55,7 @@ This screen (`/reception/appointments/:appointmentId`, title "Tiếp nhận bệ
 | Người khám trên lịch | Read-only. |
 | Ngày sinh trên lịch | Read-only; "Chưa có thông tin" when unknown. |
 | Người đặt | Read-only; "Chưa có liên hệ" when unknown. |
-| Lịch hẹn, Chi nhánh, Bác sĩ / ghế | Read-only. |
+| Lịch hẹn, Chi nhánh, Bác sĩ | Read-only. |
 | **Result** | |
 | Region "Kết quả tiếp nhận" | Shows a load error with "Tải lại lịch". |
 | Alert "Đã tiếp nhận — mở lượt khám hiện có" | Status "Chờ khám"; buttons "Mở lượt khám" and "Xem hàng chờ". |

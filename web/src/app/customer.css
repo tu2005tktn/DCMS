@@ -165,18 +165,18 @@
 .customer-booking .customer-field { margin-top: 7px; }
 .customer-booking label { font-weight: 600; }
 .customer-schedule-layout { display: grid; grid-template-columns: minmax(280px, .88fr) minmax(0, 1.12fr); grid-template-areas: 'filters times' 'summary times'; align-items: start; gap: 16px 20px; }
-.customer-schedule-filters, .customer-schedule-times, .customer-schedule-summary { min-width: 0; padding: 22px; border: 1px solid var(--customer-line); border-radius: 16px; background: #fff; }
+.customer-schedule-filters, .customer-schedule-times, .customer-schedule-summary { min-width: 0; padding: 22px; border: 1px solid var(--customer-line, #eaecf0); border-radius: 16px; background: #fff; }
 .customer-schedule-filters { grid-area: filters; background: #fff; }
 .customer-schedule-filters .customer-booking-fields { grid-template-columns: 1fr; gap: 14px; }
 .customer-schedule-filters .customer-booking-fields > div { min-width: 0; }
 .customer-schedule-filters .customer-field, .customer-schedule-filters .ant-input { width: 100%; }
-.customer-booking-date-hint { display: block; margin-top: 6px; color: var(--customer-muted); font-size: 13px; }
+.customer-booking-date-hint { display: block; margin-top: 6px; color: var(--customer-muted, #475467); font-size: 13px; }
 .customer-schedule-times { grid-area: times; min-height: 100%; }
-.customer-schedule-times-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--customer-line); }
-.customer-schedule-times-heading h3, .customer-schedule-summary h3 { margin: 0; font-size: 19px; }
-.customer-schedule-times-heading span { color: var(--customer-muted); font-size: 13px; font-weight: 600; }
+.customer-schedule-times-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--customer-line, #eaecf0); }
+.customer-schedule-times-heading h3, .customer-schedule-summary h3 { margin: 0; color: var(--customer-ink, #101828); font-size: 19px; }
+.customer-schedule-times-heading span { color: var(--customer-muted, #475467); font-size: 13px; font-weight: 600; }
 .customer-schedule-times-body { min-height: 145px; }
-.customer-schedule-times-body > p { margin: 22px 0 0; }
+.customer-schedule-times-body > p { margin: 22px 0 0; color: var(--customer-muted, #475467); }
 .customer-schedule-times-body .ant-empty { padding: 20px 0; }
 .customer-schedule-summary { grid-area: summary; background: var(--customer-tint); }
 .customer-schedule-summary dl { display: grid; gap: 10px; margin: 16px 0 0; }
@@ -191,13 +191,13 @@
 .customer-booking-reason > label { display: block; padding: 0 16px 6px; }
 .customer-booking-reason .ant-input { display: block; width: calc(100% - 32px); margin: 0 16px 16px; }
 .customer-slot-group { margin-top: 17px; }
-.customer-slot-group h3, .customer-slot-group h4 { font-size: 16px; margin: 0 0 10px; }
-.customer-schedule-times .customer-slot-group + .customer-slot-group { padding-top: 18px; border-top: 1px solid var(--customer-line); }
+.customer-slot-group h3, .customer-slot-group h4 { font-size: 16px; margin: 0 0 10px; color: var(--customer-ink, #101828); }
+.customer-schedule-times .customer-slot-group + .customer-slot-group { padding-top: 18px; border-top: 1px solid var(--customer-line, #eaecf0); }
 .customer-slots { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 0; }
 .customer-slots .ant-btn { min-width: 88px; min-height: 44px; border-radius: 10px; }
-/* The reschedule dialog is rendered outside .customer-portal, so these need a fallback colour. */
+/* The reschedule dialog and staff counter modal render outside .customer-portal, so these use fallback colors. */
 .customer-slots .ant-btn-primary { background: var(--customer-blue, #175cd3); border-color: var(--customer-blue, #175cd3); color: #fff; }
-.customer-schedule-times .customer-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.customer-schedule-times .customer-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-height: none; overflow: visible; }
 .customer-schedule-times .customer-slots .ant-btn { width: 100%; min-height: 48px; font-size: 16px; font-weight: 700; }
 .customer-slots .ant-btn[aria-pressed='true'] { outline: 2px solid var(--customer-blue, #175cd3); outline-offset: 2px; }
 .customer-booking-selection { display: grid; gap: 2px; padding: 14px 17px; border-left: 4px solid var(--customer-blue); border-radius: 0 10px 10px 0; background: var(--customer-tint); }
@@ -461,3 +461,15 @@ html:has(.customer-auth-page), body:has(.customer-auth-page) { background: radia
 .customer-booking-notice .ant-alert-message { margin: 0 0 2px; color: var(--customer-ink); font-size: 15px; font-weight: 700; }
 .customer-booking-notice .ant-alert-description { color: var(--customer-muted); font-size: 14px; line-height: 1.5; }
 .customer-booking-header > p { margin: 0 0 8px; }
+
+/* Staff counter booking reuses BookingSlotPicker inside a 760px Ant Design modal. */
+.staff-schedule-times { margin-top: 12px; padding: 16px; border-radius: 12px; }
+.staff-schedule-times .customer-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.staff-schedule-times.staff-schedule-times-wide .customer-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.staff-schedule-times .customer-slots .ant-btn { min-height: 44px; font-size: 14px; }
+.customer-schedule-times .customer-slots .ant-btn.booking-slot-has-sublabel { flex-direction: column; gap: 2px; height: auto; padding-block: 8px; line-height: 1.25; }
+.booking-slot-sublabel { display: block; font-size: 12px; font-weight: 500; color: var(--customer-muted, #475467); }
+.ant-btn-primary .booking-slot-sublabel { color: rgba(255, 255, 255, 0.9); }
+@media (max-width: 640px) {
+  .staff-schedule-times .customer-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

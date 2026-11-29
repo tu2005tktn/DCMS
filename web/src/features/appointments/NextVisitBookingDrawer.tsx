@@ -116,7 +116,7 @@ export default function NextVisitBookingDrawer({ open, candidate, patient, onClo
     setPatientConsent(false);
     setDurationMinutes(candidate.durationMinutes);
     return () => { generation.current++; };
-  }, [open, candidate?.dossierId, candidate?.itemId]);
+  }, [open, candidate?.dossierId, candidate?.itemId, candidate?.durationMinutes]);
 
   useEffect(() => {
     if (!open || !candidate || !durationValid) return;
@@ -132,7 +132,7 @@ export default function NextVisitBookingDrawer({ open, candidate, patient, onClo
 
   const needsException = !!slot && Date.parse(slot.start) < Date.now() + 60 * 60_000;
   const contactValid = cleanPhone(bookerContact) || cleanEmail(bookerContact);
-  const canConfirm = durationValid && !loading && patientConsent && has('appointments.create') && has('treatment.progress.manage') && !!slot && !busy && bookerName.trim().length > 0 && bookerName.trim().length <= 100 && contactValid
+  const canConfirm = durationValid && !loading && patientConsent && has('appointments.create') && !!slot && !busy && bookerName.trim().length > 0 && bookerName.trim().length <= 100 && contactValid
     && (!needsException || exceptionReason.trim().length > 0);
 
   async function confirm() {
@@ -154,9 +154,11 @@ export default function NextVisitBookingDrawer({ open, candidate, patient, onClo
       requestKeys.current.appointment = null;
       // The appointment is saved. Offer to move the planned date(s) to match it; failing to do so never undoes the booking.
       let preview: PlannedDatePreview | null = null;
-      try {
-        preview = await api<PlannedDatePreview>(`/api/dossiers/${candidate.dossierId}/plan/items/${candidate.itemId}/planned-date-preview?plannedOn=${date}`);
-      } catch { preview = null; }
+      if (has('treatment.read')) {
+        try {
+          preview = await api<PlannedDatePreview>(`/api/dossiers/${candidate.dossierId}/plan/items/${candidate.itemId}/planned-date-preview?plannedOn=${date}`);
+        } catch { preview = null; }
+      }
       if (preview && (preview.items ?? []).length > 0) { setPicked(preview.items.map(x => x.itemId)); setSyncError(null); setAfter({ result, preview }); }
       else onBooked(result);
     } catch (failure) {

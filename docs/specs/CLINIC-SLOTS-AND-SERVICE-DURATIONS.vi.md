@@ -67,3 +67,9 @@ Ví dụ để thảo luận, không phải thời lượng lâm sàng mặc đ�
 - Web và mobile hiển thị khoảng bắt đầu–kết thúc và thời lượng nhất quán; phân biệt tra cứu không còn slot với lỗi kết nối.
 
 Quyết định ở đầu tài liệu là hợp đồng triển khai; các câu hỏi ở trên lưu bối cảnh lựa chọn ban đầu.
+
+## Mở đặt lịch trực tuyến theo `PublicBookable` (28/11/2026)
+
+- Thay cho giới hạn chỉ dịch vụ `IsInitialExamination = true` (`Khám`), trường `SCHEDULING_SERVICE.PublicBookable` quyết định những dịch vụ đang hoạt động nào được phép cho khách tự đặt lịch trực tuyến và đặt lịch Standard/WalkIn tại quầy (ví dụ: `Khám`, `Cạo vôi răng, đánh bóng`, `Tẩy trắng răng tại ghế`, `Tẩy trắng răng tại nhà`, `Bôi fluor`, `Trám bít hố rãnh`, `Đính đá lên răng`).
+- `IsInitialExamination` vẫn là cờ hệ thống duy nhất cho một dịch vụ `Khám` mỗi chi nhánh (tên cố định `"Khám"` và luôn `PublicBookable = true`); các dịch vụ khác không tự chuyển thành `IsInitialExamination`, nhưng có thể bật/tắt `PublicBookable` trong màn Cài đặt đặt lịch (`/api/booking-settings/{branchId}`).
+- `GET /api/availability/options` và `GET /api/appointments/options` trả về tất cả dịch vụ `Active` thỏa điều kiện (`PublicBookable` cho public, `PublicBookable || IsInitialExamination` cho quầy), ưu tiên `Khám` trước rồi sắp xếp theo tên. `GET /api/availability` và `POST /api/appointments` (`kind != FollowUp`) kiểm tra `PublicBookable` (hoặc `IsInitialExamination`) và giữ nguyên ràng buộc `PublicDurationMinutes` của dịch vụ được chọn.

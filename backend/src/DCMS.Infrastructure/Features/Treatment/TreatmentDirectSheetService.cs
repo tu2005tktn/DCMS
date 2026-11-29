@@ -106,6 +106,7 @@ public sealed partial class TreatmentDossierService
             item.DisplayCompleted = true;
             dossier.Version++; dossier.UpdatedAt = clock.GetUtcNow();
             Event(dossier, actorId, "SheetItemPerformed", new { itemId, activity.Id });
+            await ProgressTreatmentVisitsAsync(dossier, actorId, true, "Đã ghi nhận hạng mục điều trị thực hiện", ct);
             await db.SaveChangesAsync(ct);
             return new ConfirmSheetActualResult(await DetailAsync(dossier, ct), activity);
         }, ct);
@@ -169,6 +170,7 @@ public sealed partial class TreatmentDossierService
         await db.SaveChangesAsync(ct);
         await DCMS.Infrastructure.Features.SystemSettings.MaterialStock.ReplaceAsync(db, activity.Id,
             activity.PerformedAt, actorId, input?.Materials, ct);
+        await ProgressTreatmentVisitsAsync(dossier, actorId, true, "Đã ghi nhận hạng mục điều trị thực hiện", ct);
         await db.SaveChangesAsync(ct);
         return await clinicalWork.PostWithinTransactionAsync(actorId, activity.Id,
             new PostActivityRequest(activity.Version, key), ct,

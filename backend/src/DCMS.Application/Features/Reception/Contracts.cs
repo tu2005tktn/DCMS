@@ -14,7 +14,8 @@ public sealed record ReceptionAppointment(Guid AppointmentId, string Code, int B
     DateTimeOffset StartAt, DateTimeOffset EndAt, string Status, int Version, int? PatientId,
     string? PatientCode, string? PatientName, string BookerName, string? BookerPhone, string? BookerEmail,
     string AttendeeName, DateOnly? AttendeeBirthDate, string AttendeeRelation, Guid? VisitId,
-    bool CanCheckIn, string? IneligibleReason, bool CanUndoNoShow = false);
+    bool CanCheckIn, string? IneligibleReason, bool CanUndoNoShow = false,
+    string Kind = "Standard", Guid? DossierId = null, string? VisitPurpose = null, string? OpenVisitPath = null);
 public sealed record ReceptionDetail(ReceptionAppointment Appointment, VisitResult? Visit,
     DateOnly ClinicDate, DateTimeOffset ServerNow, bool CanBackdate);
 public sealed record VisitResult(Guid VisitId, int PatientId, string PatientCode, string PatientName,

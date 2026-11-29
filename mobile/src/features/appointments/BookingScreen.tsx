@@ -35,6 +35,7 @@ export default function BookingScreen() {
   const [step, setStep] = useState(0);
   const [relation, setRelation] = useState<Relation>('Self');
   const [branchId, setBranchId] = useState<number | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [dentistId, setDentistId] = useState<number | null>(null);
   const [date, setDate] = useState(nextDate());
   const [reason, setReason] = useState('');
@@ -77,7 +78,7 @@ export default function BookingScreen() {
 
   const services = useMemo(() => options?.services.filter(x => x.branchId === branchId) ?? [], [options, branchId]);
   const dentists = useMemo(() => options?.employees.filter(x => x.branchId === branchId && x.canDentist) ?? [], [options, branchId]);
-  const service = services[0];
+  const service = services.find(x => x.id === selectedServiceId) ?? services[0];
   const serviceId = service?.id ?? null;
   const dentist = dentists.find(x => x.id === dentistId);
   const branch = options?.branches.find(x => x.id === branchId);
@@ -173,10 +174,12 @@ export default function BookingScreen() {
         {usesFamilyMember && familyToken && <FamilyMemberPicker token={familyToken} selected={member} onSelect={chooseMember} />}
         <Text style={styles.label}>Chi nhánh</Text>
         <View style={styles.choices}>{options?.branches.map(x => <Choice key={x.id} label={x.name} selected={branchId === x.id}
-          onPress={() => { setBranchId(x.id); setDentistId(null); }} />)}</View>
+          onPress={() => { setBranchId(x.id); setSelectedServiceId(null); setDentistId(null); }} />)}</View>
         {!options?.branches.length && <Text>Chưa có chi nhánh nhận đặt lịch.</Text>}
         <Text style={styles.label}>Dịch vụ</Text>
-        <Text style={styles.muted}>{service ? `Khám · ${service.publicDurationMinutes} phút` : 'Chi nhánh chưa có dịch vụ Khám khả dụng.'}</Text>
+        {services.length > 0 ? <View style={styles.choices}>{services.map(x => <Choice key={x.id} label={`${x.name} · ${x.publicDurationMinutes} phút`} selected={serviceId === x.id}
+          onPress={() => setSelectedServiceId(x.id)} />)}</View>
+          : <Text style={styles.muted}>{branchId ? 'Chi nhánh chưa có dịch vụ khả dụng.' : 'Chọn chi nhánh để xem dịch vụ.'}</Text>}
         <Field label="Lý do khám (không bắt buộc)" value={reason} onChangeText={setReason} multiline />
         <Text style={styles.label}>Nha sĩ</Text>
         <View style={styles.choices}>{dentists.map(x => <Choice key={x.id} label={x.name} selected={dentistId === x.id}
@@ -210,7 +213,7 @@ export default function BookingScreen() {
         <Text style={styles.section}>Kiểm tra lịch hẹn</Text>
         <View style={styles.summary}>
           <Summary label="Chi nhánh" value={branch?.name} /><Summary label="Nha sĩ" value={dentist?.name} />
-          <Summary label="Dịch vụ" value={service?.name} /><Summary label="Thời gian" value={slot ? formatTime(slot.start) : undefined} />
+          <Summary label="Dịch vụ" value={service ? `${service.name} · ${service.publicDurationMinutes} phút` : undefined} /><Summary label="Thời gian" value={slot ? formatTime(slot.start) : undefined} />
           <Summary label="Người đặt" value={`${bookerName} · ${contact}`} />
           <Summary label="Người khám" value={`${attendeeName} (${relation === 'Self' ? 'Bản thân' : 'Người thân'})`} />
         </View>
