@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
+import { errorMessage } from '../../services/errors';
 
 type LinkStatus = 'NOT_LINKED' | 'PENDING' | 'VERIFIED' | 'REJECTED' | 'REVOKED' | 'WITHDRAWN';
 type LinkRequest = { id: number; requestCode: string; status: Exclude<LinkStatus, 'NOT_LINKED'>;
@@ -33,7 +34,7 @@ export default function CustomerPatientLinkPage() {
     if (failure instanceof ApiError && failure.status === 401) {
       setOverview(null); setRecord(null); expire(); return;
     }
-    setError((failure as Error).message);
+    setError(errorMessage(failure));
   }, [expire]);
 
   const load = useCallback(async () => {

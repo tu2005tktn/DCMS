@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
+import { errorMessage } from '../../services/errors';
 
 type Patient = { patientCode: string; fullName: string; birthDate?: string; gender?: string; phone?: string; address?: string; guardianName?: string };
 type Visit = { visitId: string; arrivalAt: string; branchName: string; dentistName: string; visitStatus: string; diagnosisSummary?: string };
@@ -50,7 +51,7 @@ export default function CustomerTreatmentRecordsPage() {
     }).catch((failure: unknown) => {
       if (!active) return;
       if (failure instanceof ApiError && failure.status === 401) expire();
-      else setError(failure instanceof ApiError && failure.status === 403 ? 'Hãy xác minh liên kết hồ sơ để xem bệnh án.' : (failure as Error).message);
+      else setError(failure instanceof ApiError && failure.status === 403 ? 'Hãy xác minh liên kết hồ sơ để xem bệnh án.' : errorMessage(failure));
     });
     return () => { active = false; };
   }, [token, revision, expire]);
@@ -64,14 +65,14 @@ export default function CustomerTreatmentRecordsPage() {
       if (!response.ok) throw new Error('Không mở được hình ảnh.');
       const url = URL.createObjectURL(await response.blob());
       setPreviewUrl(url);
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
   }
   async function openVisit(id: string) {
     if (!token || visitDetails[id]) return;
     try {
       const detail = await customerApi<VisitDetail>(`/api/patients/me/visits/${encodeURIComponent(id)}`, {}, token);
       setVisitDetails(previous => ({ ...previous, [id]: detail }));
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
   }
 
   return <section className="customer-page" style={{ maxWidth: 'none', margin: 0, padding: 0 }}>

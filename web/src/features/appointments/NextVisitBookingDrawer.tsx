@@ -90,7 +90,7 @@ export default function NextVisitBookingDrawer({ open, candidate, patient, onClo
       setNotice(windowed
         ? `${candidate.dentistName} chưa có lịch làm còn trống trong khoảng ${formatDate(minDate)} – ${formatDate(end)} (tối đa 4 ngày sớm hoặc trễ so với ngày dự kiến). Liên hệ quản lý lịch làm việc hoặc đổi ngày dự kiến của hạng mục trong kế hoạch.`
         : `${candidate.dentistName} chưa có lịch làm còn trống trong ${scanDays} ngày kể từ ${formatDate(anchor)}. Liên hệ quản lý lịch làm việc hoặc chọn ngày khác.`);
-    } catch (failure) { if (run === generation.current) { setSlots(null); setError((failure as Error).message); } }
+    } catch (failure) { if (run === generation.current) { setSlots(null); setError(errorMessage(failure)); } }
     finally { if (run === generation.current) setLoading(false); }
   }
 
@@ -103,7 +103,7 @@ export default function NextVisitBookingDrawer({ open, candidate, patient, onClo
       if (run !== generation.current) return;
       setSlots(result);
       if (result.length === 0) setNotice(`${candidate.dentistName} không có lịch làm còn trống ngày ${formatDate(day)}. Chọn ngày khác.`);
-    } catch (failure) { if (run === generation.current) { setSlots(null); setError((failure as Error).message); } }
+    } catch (failure) { if (run === generation.current) { setSlots(null); setError(errorMessage(failure)); } }
     finally { if (run === generation.current) setLoading(false); }
   }
 
@@ -178,7 +178,7 @@ export default function NextVisitBookingDrawer({ open, candidate, patient, onClo
         expectedVersion: after.preview.dossierVersion, requestKey: requestKeys.current.sync,
         changes: after.preview.items.filter(x => picked.includes(x.itemId)).map(x => ({ itemId: x.itemId, plannedOn: x.proposedPlannedOn })) }) });
       onBooked(after.result);
-    } catch (failure) { setSyncError((failure as Error).message); }
+    } catch (failure) { setSyncError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
 
@@ -259,3 +259,4 @@ export default function NextVisitBookingDrawer({ open, candidate, patient, onClo
   </Drawer>;
 }
 import { usePermissions } from '../authentication/usePermissions';
+import { errorMessage } from '../../services/errors';

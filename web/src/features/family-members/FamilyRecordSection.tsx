@@ -5,6 +5,7 @@ import { ApiError } from '../../services/api';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
 import { familyDate, useFamilyApi } from './types';
 import { recordDateTime, type RecordPage } from './recordTypes';
+import { errorMessage } from '../../services/errors';
 
 type Visit = { visitId: string; arrivalAt: string; dentistName: string; branchName: string; symptoms: string | null; diagnoses: string[]; conclusion: string | null; advice: string | null };
 type Treatment = { id: string; code: string; diagnosis: string; state: string; startedOn: string; items: { serviceName: string; region: string | null; progress: string; estimatedStart: string | null; estimatedEnd: string | null }[] };
@@ -26,7 +27,7 @@ export default function FamilyRecordSection({ memberId, section, denied }: { mem
   useEffect(() => {
     let active = true; const controller = new AbortController(); setBusy(true); setError(''); setData(null);
     void request<RecordPage<unknown>>(`${base}?page=${page}&pageSize=10`, { signal: controller.signal }).then(value => { if (active) setData(value); })
-      .catch(failure => { if (active) { setError((failure as Error).message); if (failure instanceof ApiError && [403, 404].includes(failure.status)) deniedRef.current(); } })
+      .catch(failure => { if (active) { setError(errorMessage(failure)); if (failure instanceof ApiError && [403, 404].includes(failure.status)) deniedRef.current(); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
   }, [base, request, page, revision]);
@@ -47,7 +48,7 @@ export default function FamilyRecordSection({ memberId, section, denied }: { mem
       const url = URL.createObjectURL(blob);
       try { const anchor = window.document.createElement('a'); anchor.href = url; anchor.download = document.fileName; anchor.click(); }
       finally { URL.revokeObjectURL(url); }
-    } catch (failure) { if (!controller.signal.aborted) setError((failure as Error).message); }
+    } catch (failure) { if (!controller.signal.aborted) setError(errorMessage(failure)); }
     finally { if (!controller.signal.aborted) setDownload(null); }
   }
   if (busy) return <Spin />;

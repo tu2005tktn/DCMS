@@ -70,7 +70,7 @@ test('S10 lưới 15 phút: card có mã/nguồn/trạng thái, không lộ lý 
 
   // Bấm ô trống trong giờ làm → mở S11 đã điền sẵn (dòng 7).
   await page.getByTitle('Đặt lịch 09:15').click();
-  await expect(page.getByText('Đặt lịch tại quầy (S11)')).toBeVisible();
+  await expect(page.getByText('Đặt lịch tại quầy')).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Bấm lịch hẹn → mở drawer tại lưới, vẫn có đường tới trang chi tiết đầy đủ.
@@ -118,7 +118,7 @@ test('S11 đặt lịch Bất kỳ nha sĩ: slot gộp theo ghế trống, gửi
   await signIn(page);
   await page.evaluate(path => { history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); }, '/appointments');
   await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy (S11)' });
+  const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
   await expect(drawer).toBeVisible();
   await drawer.getByLabel('Họ tên người đặt').fill('Người đặt thử');
   await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0901234567');
@@ -186,7 +186,7 @@ test('S11 đặt lịch tái khám theo phiếu điều trị tại quầy cho t
   await signIn(page);
   await page.evaluate(path => { history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); }, '/appointments');
   await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy (S11)' });
+  const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
   await expect(drawer).toBeVisible();
 
   await drawer.getByRole('radio', { name: 'Tái khám', exact: true }).click();

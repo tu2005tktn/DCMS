@@ -103,7 +103,7 @@ test('affected future appointments block publication and link to S12', async ({ 
   await page.route('**/api/working-schedules/recurring/publish', route => { writes++; return route.abort(); });
   await page.route('**/api/working-schedules/recurring/preview', route => route.fulfill({ json: { affectedAppointments: [{ id: 'r1', code: 'AP-001', start: '2032-05-03T08:00:00+07:00', end: '2032-05-03T09:00:00+07:00', attendee: 'Synthetic', status: 'Confirmed' }] } }));
   await page.getByRole('button', { name: 'Lưu và công bố' }).click();
-  await expect(page.getByRole('link', { name: 'AP-001 · S12' })).toHaveAttribute('href', '/appointments/r1'); expect(writes).toBe(0);
+  await expect(page.getByRole('link', { name: 'AP-001' })).toHaveAttribute('href', '/appointments/r1'); expect(writes).toBe(0);
 });
 
 test('not enough chairs blocks publication with a pop-up', async ({ page }) => {

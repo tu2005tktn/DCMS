@@ -7,6 +7,7 @@ import { customerApi } from '../../services/customerApi';
 import { clinicDate, formatTime, statusView, type AppointmentCard, type AppointmentPage } from '../customer-appointments/types';
 import { useCustomerAuth } from './CustomerAuthContext';
 import './customerDashboard.css';
+import { errorMessage } from '../../services/errors';
 
 type Nearest = { upcoming?: AppointmentCard; past?: AppointmentCard };
 
@@ -35,7 +36,7 @@ function NearestAppointment() {
       .catch(failure => {
         if (!active) return;
         if (failure instanceof ApiError && failure.status === 401) expire();
-        else setError((failure as Error).message);
+        else setError(errorMessage(failure));
       }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
   }, [token, revision, expire]);

@@ -4,6 +4,7 @@ import { ApiError } from '../../services/api';
 import { familyDate, useFamilyApi } from './types';
 import { accessLabels, recordDateTime, scopeLabels, type FamilyAccess, type FamilyAccessOverview, type RecordHeader } from './recordTypes';
 import FamilyRecordSection from './FamilyRecordSection';
+import { errorMessage } from '../../services/errors';
 
 export default function FamilyRecordContent({ member }: { member: { id: string; fullName: string } }) {
   const request = useFamilyApi();
@@ -29,7 +30,7 @@ export default function FamilyRecordContent({ member }: { member: { id: string; 
       if (value.current?.status !== 'Verified') { setHeader(null); return; }
       const record = await request<RecordHeader>(`${base}/record`, { signal: controller.signal });
       if (active) setHeader(record);
-    }).catch(failure => { if (active) { setHeader(null); setError((failure as Error).message); } }).finally(() => { if (active) setBusy(false); });
+    }).catch(failure => { if (active) { setHeader(null); setError(errorMessage(failure)); } }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
   }, [base, request, revision]);
   const denied = () => { setHeader(null); setRevision(v => v + 1); };
@@ -41,7 +42,7 @@ export default function FamilyRecordContent({ member }: { member: { id: string; 
     try {
       await request(`${base}/record-access/requests${action === 'withdraw' ? `/${current!.id}/withdraw` : ''}`, { method: 'POST', body: JSON.stringify({ ...payload, requestKey: pending.current.key }) });
       pending.current = null; setHeader(null); setRevision(v => v + 1);
-    } catch (failure) { setError((failure as Error).message); if (failure instanceof ApiError && [403, 404].includes(failure.status)) denied(); }
+    } catch (failure) { setError(errorMessage(failure)); if (failure instanceof ApiError && [403, 404].includes(failure.status)) denied(); }
     finally { sending.current = false; setSaving(false); }
   }
   const current = overview?.current;

@@ -6,6 +6,7 @@ import { api, type ApiError } from '../../services/api';
 import { useAuth } from '../authentication/AuthContext';
 import type { AppointmentOptions, DossierListItem, DossierPage, TreatmentChange, TreatmentDossier } from './types';
 import TreatmentSheet from './TreatmentSheet';
+import { errorMessage } from '../../services/errors';
 
 
 const displayTime = (value: string) => new Intl.DateTimeFormat('vi-VN', {
@@ -85,7 +86,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
     setOptionsError(null);
     api<AppointmentOptions>('/api/appointments/options')
       .then(value => { if (active) setOptions(value); })
-      .catch(failure => { if (active) setOptionsError((failure as Error).message); });
+      .catch(failure => { if (active) setOptionsError(errorMessage(failure)); });
     return () => { active = false; };
   }, [canUse, revision]);
 
@@ -106,7 +107,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       const result=await api<TreatmentChange>(`/api/patients/${patientId}/dossiers/quick`,{method:'POST',body:JSON.stringify({...body,requestKey:createKey.current})});
       created.current={...result.dossier}; setPage(current=>({items:[created.current!,...(current?.items ?? []).filter(x=>x.id!==result.dossier.id)],total:(current?.total ?? 0)+1,page:1,pageSize:20})); setUnsaved(false);setSelected(result.dossier);setActiveId(result.dossier.id);setPageNumber(1);setRevision(v=>v+1);
       createKey.current=crypto.randomUUID();createPayload.current='';
-    } catch(e){setSaveError((e as Error).message);}finally{sending.current=false;setBusy(false);}
+    } catch(e){setSaveError(errorMessage(e));}finally{sending.current=false;setBusy(false);}
   }
   useEffect(()=>{if(activeId && (created.current?.id===activeId || initialDossierId===activeId) && page?.items.some(x=>x.id===activeId))document.getElementById(`treatment-sheet-${activeId}`)?.scrollIntoView({behavior:'smooth',block:'start'});},[activeId,page,initialDossierId]);
   async function deleteDossier() {
@@ -120,7 +121,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       if(created.current?.id===deleteTarget.id)created.current=null;
       setDeleteTarget(null); setSelected(null); setRevision(value => value + 1);
       deleteKey.current = crypto.randomUUID();
-    } catch (failure) { setDeleteError((failure as Error).message); }
+    } catch (failure) { setDeleteError(errorMessage(failure)); }
     finally { setDeleteBusy(false); }
   }
 
@@ -136,7 +137,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
         method: 'POST', body: JSON.stringify(payload),
       });
       setRevision(v => v + 1);
-    } catch (failure) { setStatusError({ id: item.id, message: (failure as Error).message }); }
+    } catch (failure) { setStatusError({ id: item.id, message: errorMessage(failure) }); }
     finally { setStatusBusyId(null); }
   }
 
@@ -151,7 +152,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       });
       setRevision(v => v + 1);
     } catch (failure) {
-      setStatusError({ id: item.id, message: (failure as Error).message });
+      setStatusError({ id: item.id, message: errorMessage(failure) });
     } finally {
       setStatusBusyId(null);
     }

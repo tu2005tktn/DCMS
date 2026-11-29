@@ -9,6 +9,7 @@ import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
 import BookingSlotPicker from '../appointments/BookingSlotPicker';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
+import { errorMessage } from '../../services/errors';
 
 type Branch = { id: number; name: string };
 type Dentist = { id: number; branchId: number; name: string; canDentist: boolean };
@@ -89,7 +90,7 @@ function BookingForm() {
     setSelectedMember(null); setAttendeeName(''); setAttendeeBirthDate('');
     void familyRequest<FamilyMember>(`/${encodeURIComponent(linkedMemberId)}`, { signal: controller.signal })
       .then(member => { if (active && selection === familySelection.current) { setSelectedMember(member); setAttendeeName(member.fullName); setAttendeeBirthDate(member.birthDate ?? ''); } })
-      .catch(failure => { if (active && selection === familySelection.current) setFamilyError(failure instanceof ApiError && failure.status === 404 ? 'Người thân đã xóa hoặc không còn khả dụng. Hãy chọn lại người thân đã lưu.' : (failure as Error).message); })
+      .catch(failure => { if (active && selection === familySelection.current) setFamilyError(failure instanceof ApiError && failure.status === 404 ? 'Người thân đã xóa hoặc không còn khả dụng. Hãy chọn lại người thân đã lưu.' : errorMessage(failure)); })
       .finally(() => { if (active && selection === familySelection.current) setFamilyLoading(false); });
     return () => { active = false; controller.abort(); };
   }, [linkedMemberId, account?.id, familyRequest, familyRevision]);
@@ -129,7 +130,7 @@ function BookingForm() {
     setOptionsBusy(true);
     customerApi<Options>('/api/availability/options', {}, token)
       .then(value => { if (active) setOptions(value); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setOptionsBusy(false); });
     return () => { active = false; };
   }, [state.status, token]);
@@ -143,7 +144,7 @@ function BookingForm() {
       serviceId: String(service.id), date, durationMinutes: String(service.publicDurationMinutes) });
     customerApi<{ slots: Slot[] }>(`/api/availability?${query}`, {}, token)
       .then(value => { if (active) setSlots(value.slots); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setSlotsBusy(false); });
     return () => { active = false; };
   }, [branchId, dentistId, serviceId, date, service?.publicDurationMinutes, token]);
@@ -189,8 +190,8 @@ function BookingForm() {
       } else {
         const code = failure instanceof ApiError ? failure.code : '';
         // One open booking per person: shown as a pop-up so the customer cannot miss it.
-        if (code === 'MSG118') setNotice((failure as Error).message);
-        else setError(`${code ? `${code}: ` : ''}${(failure as Error).message}`);
+        if (code === 'MSG118') setNotice(errorMessage(failure));
+        else setError(errorMessage(failure));
         if (['MSG19', 'MSG20', 'MSG21', 'MSG22', 'MSG23', 'MSG41'].includes(code)) {
           setSlot(null); setStep(1); retryRef.current = null;
           const query = new URLSearchParams({ branchId: String(branchId), dentistId: String(dentistId),

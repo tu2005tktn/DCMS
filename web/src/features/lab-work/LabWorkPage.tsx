@@ -84,13 +84,13 @@ export default function LabWorkPage() {
   const counts = data?.counts;
 
   const columns: ColumnType<Item>[] = [
-    { title: 'Mã phiếu', dataIndex: 'code', render: (_v, r) => r.code ?? '—' },
+    { title: 'Mã phiếu', dataIndex: 'code', className: 'table-nowrap', render: (_v, r) => r.code ?? '—' },
     { title: 'Bệnh nhân', render: (_v, r) => <><strong>{r.patientName}</strong><div className="lab-work-sub">{r.patientCode}</div></> },
     { title: 'Công việc', render: (_v, r) => <><strong>{r.workName}</strong><div className="lab-work-sub">SL {r.quantity}{r.material ? ` · ${r.material}` : ''}</div></> },
     { title: 'Công ty labo', render: (_v, r) => r.labName ?? '—' },
-    { title: 'Hẹn', render: (_v, r) => <span className={r.overdue ? 'lab-work-overdue' : undefined}>{day(r.dueOn)}{r.overdue ? ' (quá hạn)' : ''}</span> },
+    { title: 'Hẹn', className: 'table-nowrap', render: (_v, r) => <span className={r.overdue ? 'lab-work-overdue' : undefined}>{day(r.dueOn)}{r.overdue ? ' (quá hạn)' : ''}</span> },
     { title: 'Bệnh nhân thanh toán', render: (_v, r) => patientPayment(r) },
-    { title: 'Đã trả xưởng labo', render: (_v, r) => vnd(r.paidVnd) },
+    { title: 'Đã trả xưởng labo', align: 'right', className: 'table-number table-nowrap', render: (_v, r) => vnd(r.paidVnd) },
     { title: 'Trạng thái', render: (_v, r) => <Tag color={colors[r.status]}>{labels[r.status]}</Tag> },
   ];
 

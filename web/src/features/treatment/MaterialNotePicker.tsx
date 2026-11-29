@@ -3,6 +3,7 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import './materialNotePicker.css';
+import { errorMessage } from '../../services/errors';
 
 type Material = { id: string; name: string; categoryId: string; categoryName: string; version: number; usageUnit?: string | null; stock?: number };
 export type MaterialUse = { materialId: string; quantity: number };
@@ -36,7 +37,7 @@ function MaterialSelect({ value, disabledIds, index, onChange }: {
       if (generation.current !== token) return;
       setItems(previous => [...new Map([...(nextPage === 1 ? [] : previous), ...result.items].map(m => [m.id,m])).values()]);
       setPage(result.page); setTotal(result.total);
-    } catch (e) { if (generation.current === token) { setFailedPage(nextPage); setError((e as Error).message); } }
+    } catch (e) { if (generation.current === token) { setFailedPage(nextPage); setError(errorMessage(e)); } }
     finally { if (generation.current === token) { inFlight.current = false; setLoading(false); } }
   }
   useEffect(() => {

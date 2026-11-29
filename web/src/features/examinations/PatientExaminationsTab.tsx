@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { arrivalClock, visitLabels } from '../reception/types';
 import { diagnosisText, dispositionLabels, findingText, type ExaminationContent, type PatientExamination } from './types';
 import { formatMedicalFact } from './medicalFacts';
+import { errorMessage } from '../../services/errors';
 
 function ClinicalSummary({ content: c }: { content: ExaminationContent }) {
   return <Descriptions size="small" bordered column={1} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} items={[
@@ -45,7 +46,7 @@ export default function PatientExaminationsTab({ patientId, active, refreshKey =
     if (!active) return;
     let current = true;
     api<PatientExamination[]>(`/api/patients/${patientId}/examinations`).then(value => { if (current) setRows(value); })
-      .catch(e => { if (current) setError((e as Error).message); });
+      .catch(e => { if (current) setError(errorMessage(e)); });
     return () => { current = false; };
   }, [patientId, active, revision, refreshKey]);
   const visible = rows?.filter(r => (!state || (state === 'completed' ? r.visitStatus === 'Completed' && r.examination?.confirmed

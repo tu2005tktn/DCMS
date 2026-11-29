@@ -3,6 +3,7 @@ import { Alert, Button, Card, Form, Input, Typography } from 'antd';
 import { useState } from 'react';
 import { Navigate, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { errorMessage } from '../../services/errors';
 
 export default function SignInPage() {
   const auth = useAuth();
@@ -13,7 +14,7 @@ export default function SignInPage() {
   async function submit(values: { userName: string; password: string }) {
     setBusy(true); setError(null);
     try { await auth.signIn(values.userName, values.password); navigate('/', { replace: true }); }
-    catch (failure) { setError((failure as Error).message); }
+    catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
   return <main className="page"><div className="content login-content">
