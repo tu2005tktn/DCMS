@@ -75,7 +75,7 @@ public sealed class MiscLogicTests
     [InlineData("UT-MSC-11 Quyền vật liệu cho Bác sĩ", "materials.stock.read", new[] { AccountRoles.Dentist }, true)]
     [InlineData("UT-MSC-12 Quyền vật liệu cho Trợ lý bị chặn", "materials.stock.read", new[] { AccountRoles.ClinicAssistant }, false)]
     [InlineData("UT-MSC-13 Cấu hình chung cho Admin", "settings.general.manage", new[] { AccountRoles.Admin }, true)]
-    [InlineData("UT-MSC-14 Danh mục thuốc chỉ Owner/Admin", "catalog.medicines.create", new[] { AccountRoles.Dentist }, false)]
+    [InlineData("UT-MSC-14 Danh mục thuốc: bác sĩ được quản lý (891bd9c)", "catalog.medicines.create", new[] { AccountRoles.Dentist }, true)]
     [InlineData("UT-MSC-15 Danh mục vật liệu cho Bác sĩ", "catalog.materials.create", new[] { AccountRoles.Dentist }, true)]
     [InlineData("UT-MSC-16 Đọc tài liệu lâm sàng chỉ Bác sĩ", "documents.review", new[] { AccountRoles.ClinicAssistant }, false)]
     [InlineData("UT-MSC-17 Tải tài liệu cho Trợ lý", "documents.upload", new[] { AccountRoles.ClinicAssistant }, true)]
@@ -106,13 +106,13 @@ public sealed class MiscLogicTests
         Assert.True(SettingsGrants.IsSettings("catalog.materials.read"));
         Assert.False(SettingsGrants.IsSettings("patients.read"));
         Assert.True(ScreenGrants.LegacySettings("catalog.providers.read", [AccountRoles.Dentist]));
-        Assert.False(ScreenGrants.LegacySettings("catalog.medicines.read", [AccountRoles.Dentist]));
+        Assert.True(ScreenGrants.LegacySettings("catalog.medicines.read", [AccountRoles.Dentist]));
 
         var ownerLegacy = SettingsGrants.Legacy([AccountRoles.ClinicOwner]);
         Assert.Contains("finance.costs.read", ownerLegacy);
         var dentistLegacy = SettingsGrants.Legacy([AccountRoles.Dentist]);
         Assert.Contains("catalog.materials.read", dentistLegacy);
-        Assert.DoesNotContain("catalog.medicines.read", dentistLegacy);
+        Assert.Contains("catalog.medicines.read", dentistLegacy); // dentists manage the medicine catalog since 891bd9c
         Assert.DoesNotContain("finance.costs.read", dentistLegacy);
     }
 
@@ -205,7 +205,7 @@ public sealed class MiscLogicTests
     {
         var unconfigured = new GoogleTokenVerifier(new StubFactory(new StubHandler((_, _) => throw new NotImplementedException())), new ConfigurationBuilder().Build());
         var e503 = await CreateTestKit.ErrorOf(() => unconfigured.VerifyAsync("tok", CancellationToken.None));
-        Assert.Equal((503, "GOOGLE_NOT_CONFIGURED"), (e503.Status, e503.Response.Code));
+        Assert.Equal((503, "MSG61"), (e503.Status, e503.Response.Code));
 
         var (jwks1, tok1) = MakeGoogleJwt("k1", "client-1");
         var (jwks2, tok2) = MakeGoogleJwt("k2", "client-1", name: null);
@@ -222,7 +222,7 @@ public sealed class MiscLogicTests
         var verifier = new GoogleTokenVerifier(new StubFactory(handler), cfg);
 
         var eEmpty = await CreateTestKit.ErrorOf(() => verifier.VerifyAsync(" ", CancellationToken.None));
-        Assert.Equal((401, "GOOGLE_INVALID_TOKEN"), (eEmpty.Status, eEmpty.Response.Code));
+        Assert.Equal((401, "MSG62"), (eEmpty.Status, eEmpty.Response.Code));
 
         // First call fetches JWKS, second reuses cache.
         var id1 = await verifier.VerifyAsync(tok1, CancellationToken.None);
@@ -239,7 +239,7 @@ public sealed class MiscLogicTests
         // Unverified email / bad token rejected.
         currentJwks = jwks1;
         var eBad = await CreateTestKit.ErrorOf(() => verifier.VerifyAsync(tokUnverified, CancellationToken.None));
-        Assert.Equal((401, "GOOGLE_INVALID_TOKEN"), (eBad.Status, eBad.Response.Code));
+        Assert.Equal((401, "MSG62"), (eBad.Status, eBad.Response.Code));
     }
 }
 
@@ -298,7 +298,7 @@ public sealed class SettingsAuditServiceTests
         await db.SaveChangesAsync();
 
         var noPerm = new SettingsAuditService(db, new Access(new(false, true, [], [], [n])));
-        Assert.Equal((403, "MSG06"), ((await CreateTestKit.ErrorOf(() => noPerm.ListAsync(staff.Id, null, null, null, 1, 20, CancellationToken.None))).Status,
+        Assert.Equal((403, "MSG05"), ((await CreateTestKit.ErrorOf(() => noPerm.ListAsync(staff.Id, null, null, null, 1, 20, CancellationToken.None))).Status,
             (await CreateTestKit.ErrorOf(() => noPerm.ListAsync(staff.Id, null, null, null, 1, 20, CancellationToken.None))).Response.Code));
 
         var ownerSvc = new SettingsAuditService(db, new Access(new(true, true, [AccountRoles.ClinicOwner], ["settings.audit.read", "access-groups.read", "finance.costs.read"], [n, other])));

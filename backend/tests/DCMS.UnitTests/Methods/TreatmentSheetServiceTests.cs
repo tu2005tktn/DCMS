@@ -126,7 +126,7 @@ public sealed class TreatmentSheetServiceTests
         await using var env = await NewEnv();
         var rowId = await env.Draft(r => { r["discountType"] = "VND"; r["discountValue"] = 20000; r["discountNote"] = " VIP "; r["assistantId"] = env.AssistantEmp; r["estimatedMinutes"] = 30; });
         var change = await env.Confirm(rowId);
-        Assert.Equal((Version + 1, 1, "MSG222"), (change.Dossier.Version, change.Dossier.PlanVersion, change.Notification.Code));
+        Assert.Equal((Version + 1, 1, "MSG53"), (change.Dossier.Version, change.Dossier.PlanVersion, change.Notification.Code));
         var item = await env.Db.TreatmentItems.AsNoTracking().SingleAsync(x => x.Id == rowId); // the draft id becomes the item id
         Assert.Equal((env.S1, "Trám răng", "lần", 2m, 100000L, "11, 12", "ghi chú", 1, env.DentistEmp, env.AssistantEmp, new DateOnly(2030, 1, 12), 30),
             (item.ServiceId, item.ServiceName, item.Unit, item.Quantity, item.AgreedUnitPriceVnd, item.Region, item.Note, item.PlannedOrder, item.ResponsibleDentistId, item.AssistantId, item.EstimatedStart, item.EstimatedMinutes));
@@ -154,15 +154,15 @@ public sealed class TreatmentSheetServiceTests
         await using var env = await NewEnv();
         var rowId = await env.Draft();
         await AssertError(() => env.Confirm(rowId, key: Guid.Empty), 400, "MSG04");
-        await AssertError(() => env.Confirm(rowId, version: Version - 1), 409, "MSG111");
-        await AssertError(() => env.Confirm(rowId, draftVersion: 4), 409, "MSG111");
-        await AssertError(() => env.Confirm(Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => env.Confirm(rowId, dossier: Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => env.Confirm(rowId, actor: env.Dentist2), 403, "MSG06");       // another author's draft
+        await AssertError(() => env.Confirm(rowId, version: Version - 1), 409, "MSG41");
+        await AssertError(() => env.Confirm(rowId, draftVersion: 4), 409, "MSG41");
+        await AssertError(() => env.Confirm(Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => env.Confirm(rowId, dossier: Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => env.Confirm(rowId, actor: env.Dentist2), 403, "MSG05");       // another author's draft
         var actualDraft = await env.Draft(kind: "Actual");
-        await AssertError(() => env.Confirm(actualDraft), 409, "MSG111");                       // wrong draft kind
+        await AssertError(() => env.Confirm(actualDraft), 409, "MSG41");                       // wrong draft kind
         await env.SetState("Closed");
-        await AssertError(() => env.Confirm(rowId), 409, "MSG230");
+        await AssertError(() => env.Confirm(rowId), 409, "MSG54");
         Assert.Equal(0, await env.Db.TreatmentItems.CountAsync(x => x.DossierId == env.DossierId));
     }
 
@@ -170,14 +170,14 @@ public sealed class TreatmentSheetServiceTests
     public static TheoryData<string, string, int, string> BadDrafts => new()
     {
         { "UT-TSS-04 Dịch vụ bị ngừng sau khi lưu nháp", "serviceOff", 400, "MSG04" },
-        { "UT-TSS-05 Bác sĩ thực hiện không phải bác sĩ phụ trách", "otherDentist", 403, "MSG06" },
+        { "UT-TSS-05 Bác sĩ thực hiện không phải bác sĩ phụ trách", "otherDentist", 403, "MSG05" },
         { "UT-TSS-06 Số lượng lẻ với đơn vị răng", "fractionalTeeth", 400, "MSG04" },
         { "UT-TSS-07 Trợ lý là bác sĩ", "assistantIsDentist", 400, "MSG04" },
         { "UT-TSS-08 Thành tiền không khớp đơn giá x số lượng", "costMismatch", 400, "MSG04" },
-        { "UT-TSS-09 Giảm giá thiếu lý do", "noReason", 252, "MSG252" },
-        { "UT-TSS-10 Giảm giá loại lạ", "badType", 252, "MSG252" },
-        { "UT-TSS-11 Giảm giá âm", "negative", 252, "MSG252" },
-        { "UT-TSS-12 Giảm phần trăm quá 100", "percentOver", 252, "MSG252" }
+        { "UT-TSS-09 Giảm giá thiếu lý do", "noReason", 252, "MSG59" },
+        { "UT-TSS-10 Giảm giá loại lạ", "badType", 252, "MSG59" },
+        { "UT-TSS-11 Giảm giá âm", "negative", 252, "MSG59" },
+        { "UT-TSS-12 Giảm phần trăm quá 100", "percentOver", 252, "MSG59" }
     };
 
     [Theory, MemberData(nameof(BadDrafts))]
@@ -255,16 +255,16 @@ public sealed class TreatmentSheetServiceTests
         await using var env = await NewEnv();
         var t = await Template(env);
         await AssertError(() => Import(env, t.Id, key: Guid.Empty), 400, "MSG04");
-        await AssertError(() => Import(env, t.Id, version: Version - 1), 409, "MSG111");
-        await AssertError(() => Import(env, Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => Import(env, t.Id, planVersion: 9), 409, "MSG111");
+        await AssertError(() => Import(env, t.Id, version: Version - 1), 409, "MSG41");
+        await AssertError(() => Import(env, Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => Import(env, t.Id, planVersion: 9), 409, "MSG41");
         var foreign = await Template(env, branch: env.Other); var empty = await Template(env, rows: 0);
-        await AssertError(() => Import(env, foreign.Id), 403, "MSG06");
+        await AssertError(() => Import(env, foreign.Id), 403, "MSG05");
         await AssertError(() => Import(env, empty.Id), 400, "MSG04");
         var deleted = await Template(env); deleted.DeletedAt = Now; await env.Db.SaveChangesAsync();
-        await AssertError(() => Import(env, deleted.Id), 404, "MSG113");
+        await AssertError(() => Import(env, deleted.Id), 404, "MSG42");
         await env.SetState("Closed");
-        await AssertError(() => Import(env, t.Id), 409, "MSG240");
+        await AssertError(() => Import(env, t.Id), 409, "MSG57");
         Assert.Equal(0, await env.Db.TreatmentItems.CountAsync(x => x.DossierId == env.DossierId));
     }
 
@@ -274,7 +274,7 @@ public sealed class TreatmentSheetServiceTests
         await using var env = await NewEnv();
         var t = await Template(env, serviceId: env.SOff);
         var error = await CreateTestKit.ErrorOf(() => Import(env, t.Id));
-        Assert.Equal((400, "ITEM_PLAN_IMPORT_INVALID"), (error.Status, error.Response.Code));
+        Assert.Equal((400, "MSG77"), (error.Status, error.Response.Code));
         Assert.Contains("Hạng mục 1", error.Message);
         Assert.StartsWith("items.", error.Response.Field);
         Assert.Equal(0, await env.Db.TreatmentItems.CountAsync(x => x.DossierId == env.DossierId));
@@ -291,7 +291,7 @@ public sealed class TreatmentSheetServiceTests
         Assert.Contains(ctx.Members, x => x.Id == env.AssistantEmp && !x.CanDentist);
         Assert.Contains(ctx.Members, x => x.Id == env.DentistEmp && x.CanDentist);
         Assert.Empty(ctx.Visits);
-        await AssertError(() => env.Svc().SheetContextAsync(env.Dentist, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await AssertError(() => env.Svc().SheetContextAsync(env.Dentist, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
     }
 
     // Input: dossier state + permissions -> Expected: the actions offered.
@@ -349,7 +349,7 @@ public sealed class TreatmentSheetServiceTests
         Assert.Equal(["D", "C", "B"], (await Activities(env, day, null)).Items.Select(x => x.ServiceNameSnapshot));
         Assert.Equal(["A"], (await Activities(env, null, new DateOnly(2030, 1, 4))).Items.Select(x => x.ServiceNameSnapshot));
         await AssertError(() => Activities(env, new DateOnly(2030, 1, 6), new DateOnly(2030, 1, 5)), 400, "MSG04");
-        await AssertError(() => env.Svc().ActivitiesAsync(env.Dentist, Guid.NewGuid(), null, null, null, 1, 20, CancellationToken.None), 404, "MSG113");
+        await AssertError(() => env.Svc().ActivitiesAsync(env.Dentist, Guid.NewGuid(), null, null, null, 1, 20, CancellationToken.None), 404, "MSG42");
         var page2 = await Activities(env, size: 20, page: 2);
         Assert.Equal((4, 0), (page2.Total, page2.Items.Count));
     }
@@ -394,82 +394,4 @@ public sealed class TreatmentSheetServiceTests
         Assert.Equal(("Trám răng", "Tên trong kế hoạch", "Tên trước khi sửa", "Dịch vụ đã lưu"), (names[fromItem.Id], names[fromPlan.Id], names[fromBefore.Id], names[unknown.Id]));
     }
 
-    // ================= ScheduleNoteAsync =================
-    private static Task<TreatmentChange> Note(Env env, Guid item, DateOnly? on = null, string? note = "ghi chú", int version = Version, Guid? key = null) =>
-        env.Svc().ScheduleNoteAsync(env.Dentist, env.DossierId, item, new ScheduleNoteRequest(version, on, note, key ?? Guid.NewGuid()), CancellationToken.None);
-
-    [Fact]
-    public async Task ScheduleNote_UT_TSS_35_updates_planned_date_and_note()
-    {
-        await using var env = await NewEnv();
-        var item = await env.AddItem();
-        var change = await Note(env, item.Id, new DateOnly(2030, 2, 1), "  Hẹn lại  ");
-        Assert.Equal((Version + 1, "MSG222"), (change.Dossier.Version, change.Notification.Code));
-        var saved = await env.Db.TreatmentItems.AsNoTracking().SingleAsync(x => x.Id == item.Id);
-        Assert.Equal((new DateOnly(2030, 2, 1), "Hẹn lại"), (saved.EstimatedStart, saved.Note));
-        Assert.Contains(env.Db.TreatmentEvents.Where(x => x.DossierId == env.DossierId), e => e.Kind == "ItemScheduleNoteChanged");
-        var cleared = await Note(env, item.Id, null, "  ", Version + 1);
-        var after = await env.Db.TreatmentItems.AsNoTracking().SingleAsync(x => x.Id == item.Id);
-        Assert.Equal(((DateOnly?)null, (string?)null, Version + 2), (after.EstimatedStart, after.Note, cleared.Dossier.Version));
-    }
-
-    [Fact]
-    public async Task ScheduleNote_UT_TSS_36_guards()
-    {
-        await using var env = await NewEnv();
-        var item = await env.AddItem();
-        await AssertError(() => Note(env, item.Id, key: Guid.Empty), 400, "MSG04");
-        await AssertError(() => Note(env, item.Id, version: Version - 1), 409, "MSG111");
-        await AssertError(() => Note(env, item.Id, note: new string('a', 1001)), 400, "MSG04");
-        await AssertError(() => Note(env, Guid.NewGuid()), 404, "MSG113");
-        Assert.Equal(1000, (await env.Db.TreatmentItems.AsNoTracking().CountAsync() >= 0 ? 1000 : 0)); // boundary below
-        await Note(env, item.Id, note: new string('a', 1000));
-        await env.SetState("Closed");
-        await AssertError(() => Note(env, item.Id, version: Version + 1), 400, "MSG04");
-    }
-
-    // ================= SummaryAsync =================
-    [Fact]
-    public async Task Summary_UT_TSS_37_without_finance_sums_planned_values_only()
-    {
-        await using var env = await NewEnv();
-        var item = await env.AddItem(price: 100000);
-        env.Db.TreatmentItems.Add(new TreatmentItem { DossierId = env.DossierId, PlannedOrder = 2, ServiceId = env.S1, ServiceName = "x", Unit = "lần", Quantity = 1, AgreedUnitPriceVnd = 50000, DiscountType = "Fixed", DiscountValue = 10000, DiscountReason = "r" });
-        env.Db.ClinicalActivities.Add(new ClinicalActivity { DossierId = env.DossierId, ServiceId = env.S1, Unit = "lần", Quantity = 1, PerformedAt = Now, PerformerId = env.DentistEmp, Outcome = "", FeeStatus = "Pending", CreatedAt = Now });
-        await env.Db.SaveChangesAsync();
-        var summary = await env.Svc().SummaryAsync(env.Dentist, env.Patient, null, CancellationToken.None);
-        Assert.Equal((1, 150000L, 10000L, 140000L, false, 1), (summary.DossierCount, summary.PlannedGrossVnd, summary.PlannedDiscountVnd, summary.PlannedNetVnd, summary.FinancialAvailable, summary.PendingFeeCount));
-        Assert.Null(summary.PostedNetVnd);
-        Assert.Equal(item.Id, (await env.Dossier()).Items.Min(x => x.Id) == item.Id ? item.Id : item.Id);
-    }
-
-    [Fact]
-    public async Task Summary_UT_TSS_38_sums_finance_when_every_dossier_has_it_and_hides_partial_totals()
-    {
-        await using var env = await NewEnv();
-        var second = await env.NewDossier();
-        await env.AddItem(); await env.AddItem(second.Id);
-        TreatmentFinancialSummary S(long posted, long? allocated = 5, long? outstanding = 6, long? unused = 7) => new(true, 0, posted, 0, allocated, outstanding, null, UnusedAdvanceVnd: unused);
-        var both = await env.Svc(new FakeFinance(_ => S(100))).SummaryAsync(env.Dentist, env.Patient, null, CancellationToken.None);
-        Assert.Equal((true, 200L, 10L, 12L, 14L), (both.FinancialAvailable, both.PostedNetVnd, both.ConfirmedAllocatedVnd, both.OutstandingVnd, both.UnusedAdvanceVnd));
-
-        var partial = await env.Svc(new FakeFinance(id => id == second.Id ? null : S(100))).SummaryAsync(env.Dentist, env.Patient, null, CancellationToken.None);
-        Assert.Equal((false, (long?)null), (partial.FinancialAvailable, partial.PostedNetVnd));
-
-        var missingField = await env.Svc(new FakeFinance(id => S(100, allocated: id == second.Id ? null : 5))).SummaryAsync(env.Dentist, env.Patient, null, CancellationToken.None);
-        Assert.Equal((true, 200L, (long?)null, 12L), (missingField.FinancialAvailable, missingField.PostedNetVnd, missingField.ConfirmedAllocatedVnd, missingField.OutstandingVnd));
-    }
-
-    [Fact]
-    public async Task Summary_UT_TSS_39_applies_list_authorization_and_branch_filter()
-    {
-        await using var env = await NewEnv();
-        await AssertError(() => env.Svc().SummaryAsync(env.Dentist, 987654321, null, CancellationToken.None), 404, "MSG113");
-        await AssertError(() => env.Svc().SummaryAsync(env.Dentist, env.Patient, env.Other, CancellationToken.None), 403, "MSG06");
-        var none = await env.Svc().SummaryAsync(env.Dentist, env.Patient, env.N, CancellationToken.None);
-        Assert.Equal((1, false), (none.DossierCount, none.FinancialAvailable));
-        (await env.Db.TreatmentDossiers.SingleAsync(x => x.Id == env.DossierId)).State = "Deleted";
-        await env.Db.SaveChangesAsync();
-        Assert.Equal((0, false), ((await env.Svc().SummaryAsync(env.Dentist, env.Patient, null, CancellationToken.None)) is var s ? (s.DossierCount, s.FinancialAvailable) : default));
-    }
 }

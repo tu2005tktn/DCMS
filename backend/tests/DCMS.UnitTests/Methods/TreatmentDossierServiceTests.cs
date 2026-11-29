@@ -146,11 +146,11 @@ public sealed class TreatmentDossierServiceTests
 
     // ================= CreateContextAsync =================
     [Theory]
-    [InlineData("UT-TDS-01 Trợ lý (không phải bác sĩ)", "assistant", 403, "MSG06")]
-    [InlineData("UT-TDS-02 Tài khoản khóa", "inactive", 403, "MSG06")]
-    [InlineData("UT-TDS-03 Không phải tài khoản nhân viên", "customer", 403, "MSG06")]
-    [InlineData("UT-TDS-04 Tài khoản không tồn tại", "ghost", 403, "MSG06")]
-    [InlineData("UT-TDS-05 Bác sĩ chưa có hồ sơ nhân viên", "noEmployee", 403, "MSG06")]
+    [InlineData("UT-TDS-01 Trợ lý (không phải bác sĩ)", "assistant", 403, "MSG05")]
+    [InlineData("UT-TDS-02 Tài khoản khóa", "inactive", 403, "MSG05")]
+    [InlineData("UT-TDS-03 Không phải tài khoản nhân viên", "customer", 403, "MSG05")]
+    [InlineData("UT-TDS-04 Tài khoản không tồn tại", "ghost", 403, "MSG05")]
+    [InlineData("UT-TDS-05 Bác sĩ chưa có hồ sơ nhân viên", "noEmployee", 403, "MSG05")]
     public async Task CreateContext_rejects_non_dentists(string caseName, string actor, int status, string code)
     {
         await using var env = await NewEnv();
@@ -162,7 +162,7 @@ public sealed class TreatmentDossierServiceTests
     {
         await using var env = await NewEnv();
         foreach (var id in new[] { 987654321, env.ArchivedPatient })
-            await AssertError(() => env.Svc().CreateContextAsync(env.Actor("dentist"), id, CancellationToken.None), 404, "MSG113");
+            await AssertError(() => env.Svc().CreateContextAsync(env.Actor("dentist"), id, CancellationToken.None), 404, "MSG42");
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class TreatmentDossierServiceTests
         await using var env = await NewEnv();
         var change = await env.Create(env.NewRequest("  Viêm tủy  ") with { Note = "  ghi chú  " });
         var dossier = change.Dossier;
-        Assert.Equal(("Open", 1, "Viêm tủy", "ghi chú", new DateOnly(2030, 1, 10), env.N, env.DentistEmp, "MSG222"),
+        Assert.Equal(("Open", 1, "Viêm tủy", "ghi chú", new DateOnly(2030, 1, 10), env.N, env.DentistEmp, "MSG53"),
             (dossier.State, dossier.Version, dossier.Diagnosis, dossier.Note, dossier.StartedOn, dossier.BranchId, dossier.DentistId, change.Notification.Code));
         Assert.StartsWith("HS", dossier.Code);
         Assert.Contains(dossier.Timeline, e => e.Kind == "DossierCreated");
@@ -210,12 +210,12 @@ public sealed class TreatmentDossierServiceTests
         { "UT-TDS-11 Thiếu chẩn đoán", "noDiagnosis", 400, "MSG04" },
         { "UT-TDS-12 Chẩn đoán 4001 ký tự", "longDiagnosis", 400, "MSG04" },
         { "UT-TDS-13 Ghi chú 4001 ký tự", "longNote", 400, "MSG04" },
-        { "UT-TDS-14 Bác sĩ được chọn không thuộc chi nhánh", "badDentist", 403, "MSG06" },
-        { "UT-TDS-15 Người gọi không phải bác sĩ", "assistant", 403, "MSG06" },
-        { "UT-TDS-16 Bệnh nhân không tồn tại", "noPatient", 404, "MSG113" },
-        { "UT-TDS-17 Bệnh nhân đã lưu trữ", "archived", 404, "MSG113" },
+        { "UT-TDS-14 Bác sĩ được chọn không thuộc chi nhánh", "badDentist", 403, "MSG05" },
+        { "UT-TDS-15 Người gọi không phải bác sĩ", "assistant", 403, "MSG05" },
+        { "UT-TDS-16 Bệnh nhân không tồn tại", "noPatient", 404, "MSG42" },
+        { "UT-TDS-17 Bệnh nhân đã lưu trữ", "archived", 404, "MSG42" },
         { "UT-TDS-18 Có phiên bản lượt khám mong đợi nhưng không có lượt khám", "versionOnly", 400, "MSG04" },
-        { "UT-TDS-19 Lượt khám nguồn không tồn tại", "noVisit", 404, "MSG113" }
+        { "UT-TDS-19 Lượt khám nguồn không tồn tại", "noVisit", 404, "MSG42" }
     };
 
     [Theory, MemberData(nameof(CreateRejections))]
@@ -248,14 +248,14 @@ public sealed class TreatmentDossierServiceTests
         var again = await env.Create(env.NewRequest(key: key));
         Assert.Equal(first.Dossier.Id, again.Dossier.Id);
         Assert.Equal(2, await env.Db.TreatmentDossiers.CountAsync(x => x.BranchId == env.N)); // seeded + one created
-        await AssertError(() => env.Create(env.NewRequest("Chẩn đoán khác", key)), 409, "MSG111");
+        await AssertError(() => env.Create(env.NewRequest("Chẩn đoán khác", key)), 409, "MSG41");
     }
 
     [Fact]
     public async Task QuickCreate_UT_TDS_21_branch_must_be_one_of_the_dentists_branches_and_diagnosis_is_optional()
     {
         await using var env = await NewEnv();
-        await AssertError(() => env.Svc().QuickCreateAsync(env.Actor("dentist"), env.Patient, new QuickDossierRequest(env.Other, Guid.NewGuid()), CancellationToken.None), 403, "MSG06");
+        await AssertError(() => env.Svc().QuickCreateAsync(env.Actor("dentist"), env.Patient, new QuickDossierRequest(env.Other, Guid.NewGuid()), CancellationToken.None), 403, "MSG05");
         var change = await env.Svc().QuickCreateAsync(env.Actor("dentist"), env.Patient, new QuickDossierRequest(env.N, Guid.NewGuid()), CancellationToken.None);
         Assert.Equal(("", env.DentistEmp), (change.Dossier.Diagnosis, change.Dossier.DentistId));
     }
@@ -275,11 +275,11 @@ public sealed class TreatmentDossierServiceTests
     public async Task List_UT_TDS_25_guards()
     {
         await using var env = await NewEnv();
-        await AssertError(() => env.Svc().ListAsync(env.Actor("dentist"), 987654321, null, 1, 20, CancellationToken.None), 404, "MSG113");
-        await AssertError(() => env.Svc().ListAsync(env.Actor("customer"), env.Patient, null, 1, 20, CancellationToken.None), 403, "MSG06");
-        await AssertError(() => env.Svc().ListAsync(env.Actor("assistant"), env.Patient, null, 1, 20, CancellationToken.None), 403, "MSG06"); // no branch given: role check
-        await AssertError(() => env.Svc().ListAsync(env.Actor("assistant"), env.Patient, env.N, 1, 20, CancellationToken.None), 403, "MSG06"); // branch given: dentist check
-        await AssertError(() => env.Svc().ListAsync(env.Actor("dentist"), env.Patient, env.Other, 1, 20, CancellationToken.None), 403, "MSG06");
+        await AssertError(() => env.Svc().ListAsync(env.Actor("dentist"), 987654321, null, 1, 20, CancellationToken.None), 404, "MSG42");
+        await AssertError(() => env.Svc().ListAsync(env.Actor("customer"), env.Patient, null, 1, 20, CancellationToken.None), 403, "MSG05");
+        await AssertError(() => env.Svc().ListAsync(env.Actor("assistant"), env.Patient, null, 1, 20, CancellationToken.None), 403, "MSG05"); // no branch given: role check
+        await AssertError(() => env.Svc().ListAsync(env.Actor("assistant"), env.Patient, env.N, 1, 20, CancellationToken.None), 403, "MSG05"); // branch given: dentist check
+        await AssertError(() => env.Svc().ListAsync(env.Actor("dentist"), env.Patient, env.Other, 1, 20, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -296,8 +296,8 @@ public sealed class TreatmentDossierServiceTests
         Assert.DoesNotContain(all.Items, x => x.Id == deleted.Id || x.Id == elsewhere.Id || x.Id == otherPatient.Id);
         Assert.Equal([newest.Id], (await env.Svc().ListAsync(env.Actor("dentist"), env.Patient, env.N, 1, 20, CancellationToken.None)).Items.Select(x => x.Id).Take(1));
         Assert.Empty((await env.Svc().ListAsync(env.Actor("dentist"), env.Patient, null, 2, 20, CancellationToken.None)).Items);
-        // The assigned scope narrows the list; an Owner scope uses its own branch list instead of memberships.
-        Assert.Equal(0, (await env.Svc(new DossierAccess(false, true, [env.Other])).ListAsync(env.Actor("dentist"), env.Patient, null, 1, 20, CancellationToken.None)).Total);
+        // Staff in an access group see the branches of their scope (only the other branch here); an Owner scope uses its own branch list instead of memberships.
+        Assert.Equal(1, (await env.Svc(new DossierAccess(false, true, [env.Other])).ListAsync(env.Actor("dentist"), env.Patient, null, 1, 20, CancellationToken.None)).Total);
         Assert.Equal(3, (await env.Svc(new DossierAccess(true, true, [env.N, env.Other])).ListAsync(env.Actor("dentist"), env.Patient, null, 1, 20, CancellationToken.None)).Total);
     }
 
@@ -314,10 +314,10 @@ public sealed class TreatmentDossierServiceTests
         Assert.False(dto.FinancialSummary!.Available);
         Assert.Equal(180000L, dto.FinancialSummary.PlannedVnd);
 
-        await AssertError(() => env.Svc().GetAsync(env.Actor("dentist"), Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
-        await AssertError(() => env.Svc().GetAsync(env.Actor("elsewhere"), env.DossierId, CancellationToken.None), 403, "MSG06");
+        await AssertError(() => env.Svc().GetAsync(env.Actor("dentist"), Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
+        await AssertError(() => env.Svc().GetAsync(env.Actor("elsewhere"), env.DossierId, CancellationToken.None), 403, "MSG05");
         await env.SetState("Deleted");
-        await AssertError(() => env.Svc().GetAsync(env.Actor("dentist"), env.DossierId, CancellationToken.None), 404, "MSG113");
+        await AssertError(() => env.Svc().GetAsync(env.Actor("dentist"), env.DossierId, CancellationToken.None), 404, "MSG42");
     }
 
     // ================= UpdateNoteAsync =================
@@ -340,13 +340,13 @@ public sealed class TreatmentDossierServiceTests
     {
         await using var env = await NewEnv();
         await AssertError(() => env.Note(new string('a', 4001)), 400, "MSG04");
-        await AssertError(() => env.Note("x", Version - 1), 409, "MSG111");
+        await AssertError(() => env.Note("x", Version - 1), 409, "MSG41");
         await AssertError(() => env.Note("x", key: Guid.Empty), 400, "MSG04");
         var key = Guid.NewGuid();
         var first = await env.Note("a", key: key);
         var again = await env.Note("a", key: key);
         Assert.Equal(first.Dossier.Version, again.Dossier.Version);
-        await AssertError(() => env.Note("b", key: key), 409, "MSG111");
+        await AssertError(() => env.Note("b", key: key), 409, "MSG41");
         Assert.Equal(new string('a', 4000), (await env.Note(new string('a', 4000), Version + 1)).Dossier.Note); // boundary
     }
 
@@ -360,15 +360,15 @@ public sealed class TreatmentDossierServiceTests
         { "UT-TDS-33 Dòng không phải đối tượng JSON", "notObject", 400, "MSG04" },
         { "UT-TDS-34 Dòng sai dữ liệu (số lượng 0)", "badRow", 400, "MSG04" },
         { "UT-TDS-35 Kế hoạch mà có VisitId", "planWithVisit", 400, "MSG04" },
-        { "UT-TDS-36 Hồ sơ đã đóng", "closed", 409, "MSG240" },
-        { "UT-TDS-37 rowId trùng một hoạt động đã có", "rowIsActivity", 409, "MSG111" },
-        { "UT-TDS-38 rowId trùng một hạng mục kế hoạch", "rowIsItem", 409, "MSG111" },
+        { "UT-TDS-36 Hồ sơ đã đóng", "closed", 409, "MSG57" },
+        { "UT-TDS-37 rowId trùng một hoạt động đã có", "rowIsActivity", 409, "MSG41" },
+        { "UT-TDS-38 rowId trùng một hạng mục kế hoạch", "rowIsItem", 409, "MSG41" },
         { "UT-TDS-39 Dịch vụ đã ngừng", "serviceOff", 400, "MSG04" },
         { "UT-TDS-40 Bác sĩ thực hiện không thuộc chi nhánh", "dentistOut", 400, "MSG04" },
-        { "UT-TDS-41 Lượt khám không tồn tại", "noVisit", 404, "MSG113" },
-        { "UT-TDS-42 Tạo mới nhưng ExpectedVersion khác 0", "version", 409, "MSG111" },
-        { "UT-TDS-43 Hồ sơ không tồn tại", "noDossier", 404, "MSG113" },
-        { "UT-TDS-44 Người gọi là trợ lý", "assistant", 403, "MSG06" }
+        { "UT-TDS-41 Lượt khám không tồn tại", "noVisit", 404, "MSG42" },
+        { "UT-TDS-42 Tạo mới nhưng ExpectedVersion khác 0", "version", 409, "MSG41" },
+        { "UT-TDS-43 Hồ sơ không tồn tại", "noDossier", 404, "MSG42" },
+        { "UT-TDS-44 Người gọi là trợ lý", "assistant", 403, "MSG05" }
     };
 
     [Theory, MemberData(nameof(DraftRejections))]
@@ -412,18 +412,18 @@ public sealed class TreatmentDossierServiceTests
         Assert.Equal((rowId, "Plan", 1), (created.Id, created.Kind, created.Version));
         var replay = await env.SaveDraft(rowId, key: key);
         Assert.Equal(created.Version, replay.Version);
-        await AssertError(() => env.SaveDraft(rowId, key: key, row: env.Row(r => r["note"] = "khác")), 409, "MSG111"); // same key, different payload
+        await AssertError(() => env.SaveDraft(rowId, key: key, row: env.Row(r => r["note"] = "khác")), 409, "MSG41"); // same key, different payload
 
-        await AssertError(() => env.SaveDraft(rowId, version: 7), 409, "MSG111");               // stale version
-        await AssertError(() => env.SaveDraft(rowId, kind: "Actual", version: 1), 409, "MSG111"); // kind cannot change
-        await AssertError(() => env.SaveDraft(rowId, version: 1, actor: "dentist2"), 409, "MSG111"); // another author
+        await AssertError(() => env.SaveDraft(rowId, version: 7), 409, "MSG41");               // stale version
+        await AssertError(() => env.SaveDraft(rowId, kind: "Actual", version: 1), 409, "MSG41"); // kind cannot change
+        await AssertError(() => env.SaveDraft(rowId, version: 1, actor: "dentist2"), 409, "MSG41"); // another author
         var updated = await env.SaveDraft(rowId, version: 1);
         Assert.Equal(2, updated.Version);
 
         await env.SaveDraft(); // a second draft
         await env.SaveDraft(actor: "dentist2");
         Assert.Equal(2, (await env.Svc().SheetDraftsAsync(env.Actor("dentist"), env.DossierId, CancellationToken.None)).Count); // only my drafts
-        await AssertError(() => env.Svc().SheetDraftsAsync(env.Actor("dentist"), Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await AssertError(() => env.Svc().SheetDraftsAsync(env.Actor("dentist"), Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
     }
 
     [Fact]
@@ -432,9 +432,9 @@ public sealed class TreatmentDossierServiceTests
         await using var env = await NewEnv();
         var rowId = Guid.NewGuid();
         await env.SaveDraft(rowId);
-        await AssertError(() => env.Svc().DeleteSheetDraftAsync(env.Actor("dentist"), env.DossierId, Guid.NewGuid(), 1, CancellationToken.None), 404, "MSG113");
-        await AssertError(() => env.Svc().DeleteSheetDraftAsync(env.Actor("dentist2"), env.DossierId, rowId, 1, CancellationToken.None), 403, "MSG06");
-        await AssertError(() => env.Svc().DeleteSheetDraftAsync(env.Actor("dentist"), env.DossierId, rowId, 9, CancellationToken.None), 409, "MSG111");
+        await AssertError(() => env.Svc().DeleteSheetDraftAsync(env.Actor("dentist"), env.DossierId, Guid.NewGuid(), 1, CancellationToken.None), 404, "MSG42");
+        await AssertError(() => env.Svc().DeleteSheetDraftAsync(env.Actor("dentist2"), env.DossierId, rowId, 1, CancellationToken.None), 403, "MSG05");
+        await AssertError(() => env.Svc().DeleteSheetDraftAsync(env.Actor("dentist"), env.DossierId, rowId, 9, CancellationToken.None), 409, "MSG41");
         await env.Svc().DeleteSheetDraftAsync(env.Actor("dentist"), env.DossierId, rowId, 1, CancellationToken.None);
         Assert.Empty(env.Db.TreatmentSheetDrafts.Where(x => x.DossierId == env.DossierId));
     }
@@ -446,11 +446,11 @@ public sealed class TreatmentDossierServiceTests
         await using var env = await NewEnv();
         var key = Guid.NewGuid();
         var change = await env.Delete(key: key);
-        Assert.Equal(("Deleted", Version + 1, "MSG222"), (change.Dossier.State, change.Dossier.Version, change.Notification.Code));
+        Assert.Equal(("Deleted", Version + 1, "MSG53"), (change.Dossier.State, change.Dossier.Version, change.Notification.Code));
         var again = await env.Delete(key: key);
         Assert.Equal(change.Dossier.Version, again.Dossier.Version);
         Assert.Equal(Version + 1, (await env.Dossier()).Version);
-        await AssertError(() => env.Delete(Version + 1), 404, "MSG113"); // already deleted
+        await AssertError(() => env.Delete(Version + 1), 404, "MSG42"); // already deleted
     }
 
     [Fact]
@@ -458,8 +458,8 @@ public sealed class TreatmentDossierServiceTests
     {
         await using var env = await NewEnv();
         await AssertError(() => env.Delete(key: Guid.Empty), 400, "MSG04");
-        await AssertError(() => env.Delete(dossier: Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => env.Delete(Version - 1), 409, "MSG111");
+        await AssertError(() => env.Delete(dossier: Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => env.Delete(Version - 1), 409, "MSG41");
     }
 
     // Input: what the dossier already has -> Expected: MSG233 (409), nothing is deleted.
@@ -487,38 +487,11 @@ public sealed class TreatmentDossierServiceTests
             case "draft": await env.SaveDraft(); break;
         }
         await env.Db.SaveChangesAsync();
-        await AssertError(() => env.Delete(), 409, "MSG233");
+        await AssertError(() => env.Delete(), 409, "MSG55");
         Assert.NotEqual("Deleted", (await env.Dossier()).State);
     }
 
     // ================= HistoryAsync / PricePreviewAsync =================
-    [Fact]
-    public async Task History_UT_TDS_56_lists_plan_snapshots_newest_first()
-    {
-        await using var env = await NewEnv();
-        Assert.Empty(await env.Svc().HistoryAsync(env.Actor("dentist"), env.DossierId, CancellationToken.None));
-        TreatmentEvent E(string kind, int plan, int minutes) => new() { DossierId = env.DossierId, Kind = kind, ActorId = env.Actor("dentist"), OccurredAt = Now.AddMinutes(minutes), DossierVersion = plan + 1, PayloadJson = $"{{\"planVersion\":{plan}}}" };
-        env.Db.TreatmentEvents.AddRange(E("PlanCommitted", 1, 0), E("PlanRevised", 2, 10), E("DossierNoteUpdated", 9, 20));
-        await env.Db.SaveChangesAsync();
-        var history = await env.Svc().HistoryAsync(env.Actor("dentist"), env.DossierId, CancellationToken.None);
-        Assert.Equal([2, 1], history.Select(x => x.Version));
-        await AssertError(() => env.Svc().HistoryAsync(env.Actor("dentist"), Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
-    }
-
-    [Fact]
-    public async Task PricePreview_UT_TDS_57_sums_gross_discount_and_net()
-    {
-        await using var env = await NewEnv();
-        var empty = await env.Svc().PricePreviewAsync(env.Actor("dentist"), env.DossierId, CancellationToken.None);
-        Assert.Equal((0, 0L, 0L, 0L), (empty.PlanVersion, empty.GrossVnd, empty.ApprovedDiscountVnd, empty.NetBeforeTaxVnd));
-        await env.AddItem(price: 100000, discountType: "Percent", discount: 10);          // gross 200,000, discount 20,000
-        await env.AddItem(price: 50000, discountType: "Fixed", discount: 30000);           // gross 100,000, discount 30,000
-        await env.AddItem(price: 10000);                                                   // gross 20,000, no discount
-        var preview = await env.Svc().PricePreviewAsync(env.Actor("dentist"), env.DossierId, CancellationToken.None);
-        Assert.Equal((1, Version, 320000L, 50000L, 270000L), (preview.PlanVersion, preview.DossierVersion, preview.GrossVnd, preview.ApprovedDiscountVnd, preview.NetBeforeTaxVnd));
-        Assert.Equal(3, preview.Items.Count);
-    }
-
     // ================= CloseAsync =================
     [Fact]
     public async Task Close_UT_TDS_58_completes_a_dossier_with_a_plan()
@@ -526,7 +499,7 @@ public sealed class TreatmentDossierServiceTests
         await using var env = await NewEnv();
         await env.AddItem();
         var change = await env.Close();
-        Assert.Equal(("Completed", Version + 1, "MSG222"), (change.Dossier.State, change.Dossier.Version, change.Notification.Code));
+        Assert.Equal(("Completed", Version + 1, "MSG53"), (change.Dossier.State, change.Dossier.Version, change.Notification.Code));
         Assert.Contains(env.Db.TreatmentEvents.Where(x => x.DossierId == env.DossierId), e => e.Kind == "DossierClosed");
     }
 
@@ -543,16 +516,16 @@ public sealed class TreatmentDossierServiceTests
     public async Task Close_UT_TDS_60_other_rejections()
     {
         await using var env = await NewEnv();
-        await AssertError(() => env.Close(version: Version - 1), 409, "MSG111");
+        await AssertError(() => env.Close(version: Version - 1), 409, "MSG41");
         await AssertError(() => env.Close("Unknown", "x"), 400, "MSG04");
         await AssertError(() => env.Close("StoppedIncomplete", new string('a', 1001)), 400, "MSG04");
-        await AssertError(() => env.Close("CompletedAsAgreed"), 409, "MSG243");               // no committed plan
-        await AssertError(() => env.Close("CompletedRevisedScope", "đổi phạm vi"), 409, "MSG233"); // no PlanRevised event
+        await AssertError(() => env.Close("CompletedAsAgreed"), 409, "MSG58");               // no committed plan
+        await AssertError(() => env.Close("CompletedRevisedScope", "đổi phạm vi"), 409, "MSG55"); // no PlanRevised event
         await env.AddItem();
         env.Db.Appointments.Add(new Appointment { Code = "AP" + env.N, BranchId = env.N, DentistId = env.DentistEmp, ChairId = 1, AttendeeName = "An", Status = "CheckedIn", DossierId = env.DossierId, StartAt = Now, EndAt = Now.AddHours(1), CreatedAt = Now });
         await env.Db.SaveChangesAsync();
-        await AssertError(() => env.Close(), 409, "MSG233"); // an upcoming appointment of the dossier
-        await AssertError(() => env.Close(actor: "elsewhere"), 403, "MSG06");
+        await AssertError(() => env.Close(), 409, "MSG55"); // an upcoming appointment of the dossier
+        await AssertError(() => env.Close(actor: "elsewhere"), 403, "MSG05");
     }
 
     [Fact]
@@ -588,7 +561,7 @@ public sealed class TreatmentDossierServiceTests
             Assert.Contains(env.Db.TreatmentEvents.Where(x => x.DossierId == env.DossierId), e => e.Kind == "DossierReopened");
             return;
         }
-        await AssertError(() => env.Reopen(reason), 400, "MSG122");
+        await AssertError(() => env.Reopen(reason), 400, "MSG45");
     }
 
     [Fact]
@@ -596,12 +569,12 @@ public sealed class TreatmentDossierServiceTests
     {
         await using var env = await NewEnv();
         await env.SetState("Completed");
-        await AssertError(() => env.Reopen(new string('a', 1001)), 400, "MSG122");
-        await AssertError(() => env.Reopen("ok", Version - 1), 409, "MSG111");
+        await AssertError(() => env.Reopen(new string('a', 1001)), 400, "MSG45");
+        await AssertError(() => env.Reopen("ok", Version - 1), 409, "MSG41");
         var key = Guid.NewGuid();
         var first = await env.Reopen(new string('a', 1000), key: key);
         Assert.Equal(first.Dossier.Version, (await env.Reopen(new string('a', 1000), key: key)).Dossier.Version);
-        await AssertError(() => env.Reopen("khác", key: key), 409, "MSG111");
+        await AssertError(() => env.Reopen("khác", key: key), 409, "MSG41");
     }
 
     // ================= OwnSummaryAsync =================

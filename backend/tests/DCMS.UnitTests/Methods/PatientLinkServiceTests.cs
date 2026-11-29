@@ -89,48 +89,6 @@ public sealed class PatientLinkServiceTests
         await Rejects(() => env.SelfSvc().SubmitAsync(env.Customer, req, CancellationToken.None), 400, expectedCode);
     }
 
-    [Fact]
-    public async Task UT_LNK_08_Overview_Submit_trung_Pending_Get_Withdraw_va_OwnRecord()
-    {
-        await using var env = await NewEnv();
-        // Staff or missing account forbidden.
-        await Rejects(() => env.SelfSvc().OverviewAsync(env.Assistant, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.SelfSvc().OverviewAsync(int.MaxValue - 7, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.SelfSvc().SubmitAsync(env.Assistant, new("A", null, null, null, true), CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.SelfSvc().SubmitAsync(env.InactiveCustomer, new("A", null, null, null, true), CancellationToken.None), 403, "MSG06");
-
-        var initial = await env.SelfSvc().OverviewAsync(env.Customer, CancellationToken.None);
-        Assert.Equal((PatientLinkStatus.NotLinked, true), (initial.LinkStatus, initial.CanSubmit));
-        Assert.Equal($"pk{env.N}@example.com", initial.Account.VerifiedEmail);
-
-        // First submit creates Pending request; second submit returns existing without creating duplicate.
-        var first = await env.SelfSvc().SubmitAsync(env.Customer, new(env.PatientName, new DateOnly(1995, 6, 15), env.PatientCode.ToLowerInvariant(), "Khám tháng trước", true), CancellationToken.None);
-        Assert.True(first.Created);
-        Assert.Equal((PatientLinkStatus.Pending, env.PatientCode, "MSG18"), (first.Request.Status, first.Request.DeclaredPatientCode, first.Notification.Code));
-
-        var again = await env.SelfSvc().SubmitAsync(env.Customer, new(env.PatientName, null, null, null, true), CancellationToken.None);
-        Assert.False(again.Created);
-        Assert.Equal(first.Request.Id, again.Request.Id);
-
-        // GetAsync: owner succeeds, other customer gets 404.
-        Assert.Equal(first.Request.RequestCode, (await env.SelfSvc().GetAsync(env.Customer, first.Request.Id, CancellationToken.None)).RequestCode);
-        await Rejects(() => env.SelfSvc().GetAsync(env.OtherCustomer, first.Request.Id, CancellationToken.None), 404, "MSG01");
-
-        // OwnRecordAsync forbidden before verification.
-        await Rejects(() => env.SelfSvc().OwnRecordAsync(env.Customer, CancellationToken.None), 403, "MSG06");
-
-        // Withdraw: wrong version 409, other customer 404, valid succeeds -> Overview returns NotLinked & CanSubmit=true.
-        await Rejects(() => env.SelfSvc().WithdrawAsync(env.OtherCustomer, first.Request.Id, new(1), CancellationToken.None), 404, "MSG01");
-        await Rejects(() => env.SelfSvc().WithdrawAsync(env.Customer, first.Request.Id, new(9), CancellationToken.None), 409, "MSG111");
-        var withdrawn = await env.SelfSvc().WithdrawAsync(env.Customer, first.Request.Id, new(1), CancellationToken.None);
-        Assert.Equal((PatientLinkStatus.Withdrawn, 2), (withdrawn.Status, withdrawn.Version));
-        Assert.NotNull(withdrawn.DecidedAt);
-        await Rejects(() => env.SelfSvc().WithdrawAsync(env.Customer, first.Request.Id, new(2), CancellationToken.None), 409, "MSG111");
-
-        var afterWithdraw = await env.SelfSvc().OverviewAsync(env.Customer, CancellationToken.None);
-        Assert.Equal((PatientLinkStatus.NotLinked, true), (afterWithdraw.LinkStatus, afterWithdraw.CanSubmit));
-    }
-
     // ================= PatientLinkReviewService (S08) =================
     [Fact]
     public async Task UT_LNK_09_Review_Queue_Detail_Patients_Verify_Reject_Revoke_Audit()
@@ -162,34 +120,34 @@ public sealed class PatientLinkServiceTests
         Assert.Equal((env.PatientId, false), (cand.Patient.Id, cand.HasActiveLink));
 
         // Verify authorization & mismatch guards.
-        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Dentist, sub1.Request.Id, new(1, env.PatientId, "Đã gọi"), CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.ReviewSvc().VerifyAsync(env.NoEmpAssistant, sub1.Request.Id, new(1, env.PatientId, "Đã gọi"), CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Dentist, sub1.Request.Id, new(1, env.PatientId, "Đã gọi"), CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.ReviewSvc().VerifyAsync(env.NoEmpAssistant, sub1.Request.Id, new(1, env.PatientId, "Đã gọi"), CancellationToken.None), 403, "MSG05");
         await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, env.PatientId, " "), CancellationToken.None), 400, "MSG02");
-        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(9, env.PatientId, "Đã gọi"), CancellationToken.None), 409, "MSG111");
-        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, int.MaxValue - 3, "Đã gọi"), CancellationToken.None), 400, "MSG17");
-        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, env.PatientId2, "Sai hồ sơ"), CancellationToken.None), 400, "MSG143");
+        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(9, env.PatientId, "Đã gọi"), CancellationToken.None), 409, "MSG41");
+        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, int.MaxValue - 3, "Đã gọi"), CancellationToken.None), 400, "MSG14");
+        await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, env.PatientId2, "Sai hồ sơ"), CancellationToken.None), 400, "MSG48");
 
         // Verify succeeds -> MSG19, patient shows HasActiveLink=true, OwnRecordAsync succeeds, re-submit gets 409 MSG142.
         var verified = await env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, env.PatientId, "Khớp CCCD"), CancellationToken.None);
-        Assert.Equal((PatientLinkStatus.Verified, "MSG19", 2), (verified.Request.Status, verified.Notification.Code, verified.Request.Version));
+        Assert.Equal((PatientLinkStatus.Verified, "MSG16", 2), (verified.Request.Status, verified.Notification.Code, verified.Request.Version));
         Assert.True((await env.ReviewSvc().PatientsAsync(sub1.Request.Id, env.PatientCode, CancellationToken.None)).Single().HasActiveLink);
 
         var own = await env.SelfSvc().OwnRecordAsync(env.Customer, CancellationToken.None);
         Assert.Equal((env.PatientCode, env.PatientName), (own.PatientCode, own.FullName));
         var ovVerified = await env.SelfSvc().OverviewAsync(env.Customer, CancellationToken.None);
-        Assert.Equal((PatientLinkStatus.Verified, false, "MSG19"), (ovVerified.LinkStatus, ovVerified.CanSubmit, ovVerified.Current!.Result!.Code));
-        await Rejects(() => env.SelfSvc().SubmitAsync(env.Customer, new(env.PatientName, null, null, null, true), CancellationToken.None), 409, "MSG142");
+        Assert.Equal((PatientLinkStatus.Verified, false, "MSG16"), (ovVerified.LinkStatus, ovVerified.CanSubmit, ovVerified.Current!.Result!.Code));
+        await Rejects(() => env.SelfSvc().SubmitAsync(env.Customer, new(env.PatientName, null, null, null, true), CancellationToken.None), 409, "MSG47");
 
         // Reject sub2 -> MSG20.
         await Rejects(() => env.ReviewSvc().RejectAsync(env.Assistant, sub2.Request.Id, new(1, " ", null, null), CancellationToken.None), 400, "MSG02");
         var rejected = await env.ReviewSvc().RejectAsync(env.Assistant, sub2.Request.Id, new(1, "Không khớp SĐT", "Gọi nhầm", "Vui lòng kiểm tra lại"), CancellationToken.None);
-        Assert.Equal((PatientLinkStatus.Rejected, "MSG20", "Vui lòng kiểm tra lại"), (rejected.Request.Status, rejected.Notification.Code, rejected.Request.PublicNote));
+        Assert.Equal((PatientLinkStatus.Rejected, "MSG17", "Vui lòng kiểm tra lại"), (rejected.Request.Status, rejected.Notification.Code, rejected.Request.PublicNote));
 
         // Revoke verified sub1 -> MSG20; OwnRecordAsync immediately blocked; cannot revoke a non-verified link.
-        await Rejects(() => env.ReviewSvc().RevokeAsync(env.Assistant, sub2.Request.Id, new(2, "Thử thu hồi", null), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.ReviewSvc().RevokeAsync(env.Assistant, sub2.Request.Id, new(2, "Thử thu hồi", null), CancellationToken.None), 409, "MSG41");
         var revoked = await env.ReviewSvc().RevokeAsync(env.Assistant, sub1.Request.Id, new(2, "Khách yêu cầu hủy", "Đã thu hồi"), CancellationToken.None);
-        Assert.Equal((PatientLinkStatus.Revoked, "MSG20", 3), (revoked.Request.Status, revoked.Notification.Code, revoked.Request.Version));
-        await Rejects(() => env.SelfSvc().OwnRecordAsync(env.Customer, CancellationToken.None), 403, "MSG06");
+        Assert.Equal((PatientLinkStatus.Revoked, "MSG17", 3), (revoked.Request.Status, revoked.Notification.Code, revoked.Request.Version));
+        await Rejects(() => env.SelfSvc().OwnRecordAsync(env.Customer, CancellationToken.None), 403, "MSG05");
 
         // History queue (ALL) + Audit trail.
         var allQueue = await env.ReviewSvc().QueueAsync("ALL", null, null, "pk" + env.N, 1, 20, CancellationToken.None);

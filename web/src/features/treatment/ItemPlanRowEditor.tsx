@@ -28,7 +28,7 @@ export default function ItemPlanRowEditor({ initial, options, busy, onDirty, onS
     setIssues(errors); if (!errors.length) await onSave({ ...value, teeth: codes });
   }
   return <tr className="item-plan-edit-row" aria-label={initial ? 'Sửa hạng mục' : 'Thêm hạng mục'}>
-    <td><Input disabled={busy} aria-label="Ngày dự kiến" type="date" value={value.date ?? ''} onChange={e => update({ date: e.target.value || null })} /></td>
+    <td><Input disabled={busy} aria-label="Ngày dự kiến" type="date" min="2000-01-01" max="2100-12-31" value={value.date ?? ''} onChange={e => update({ date: e.target.value || null })} /></td>
     <td><Input disabled={busy} aria-label="Răng" placeholder="25, 26, 46" value={teeth} maxLength={160} onChange={e => { setTeeth(e.target.value); onDirty(); }} /></td>
     <td><Select disabled={busy} aria-label="Điều trị/dịch vụ" showSearch optionFilterProp="label" placeholder="Chọn dịch vụ" value={value.serviceId || undefined}
       options={services.map(x => ({ value: x.id, label: x.name }))} onChange={id => {

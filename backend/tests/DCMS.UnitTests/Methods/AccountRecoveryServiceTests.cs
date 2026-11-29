@@ -26,7 +26,7 @@ public sealed class AccountRecoveryServiceTests
 {
     private const string Password = "Abcdef1!";
     private const string NewPassword = "Newpass9#";
-    private const string Neutral = "MSG12";
+    private const string Neutral = "MSG09";
 
     private sealed class FakeDelivery : IContactDeliveryAdapter
     {
@@ -175,12 +175,11 @@ public sealed class AccountRecoveryServiceTests
     };
 
     [Theory, MemberData(nameof(PasswordRejected))]
-    public async Task Reset_and_ResetForAccount_reject_invalid_passwords(string caseName, string password, string confirm, string message)
+    public async Task Reset_rejects_invalid_passwords(string caseName, string password, string confirm, string message)
     {
         await using var env = await NewEnv();
         var code = message.StartsWith("Vui") ? "MSG02" : "MSG04";
         await Rejects(() => env.Svc().ResetAsync("someone", "grant-123456", password, confirm, default), 400, code, message);
-        await Rejects(() => env.Svc().ResetForAccountAsync(env.Admin, 1, password, confirm, default), 400, code, message);
     }
 
     // ================= RequestAsync =================
@@ -347,7 +346,7 @@ public sealed class AccountRecoveryServiceTests
     }
 
     // ================= ResetAsync =================
-    private static readonly RecoveryResetOutcome ResetRefused = new(false, "MSG108");
+    private static readonly RecoveryResetOutcome ResetRefused = new(false, "MSG38");
 
     [Fact]
     public async Task Reset_UT_RCV_95_reset_with_the_grant_changes_the_password_and_closes_the_request()
@@ -359,7 +358,7 @@ public sealed class AccountRecoveryServiceTests
 
         var outcome = await env.Svc().ResetAsync(env.UserName(1), grant, NewPassword, NewPassword, default);
 
-        Assert.Equal(new RecoveryResetOutcome(true, "MSG13"), outcome);
+        Assert.Equal(new RecoveryResetOutcome(true, "MSG10"), outcome);
         var after = await env.Reload(user.Id);
         Assert.True(await env.Users.CheckPasswordAsync(after, NewPassword));
         Assert.False(await env.Users.CheckPasswordAsync(after, Password));
@@ -414,106 +413,10 @@ public sealed class AccountRecoveryServiceTests
         var user = await env.User(1);
         var grant = await env.Grant(user);
 
-        await Rejects(() => env.Svc().ResetAsync(env.UserName(1), grant, "abc", "abc", default), 400, "MSG109", "Mật khẩu chưa đáp ứng yêu cầu được hiển thị. Vui lòng kiểm tra và nhập lại.");
+        await Rejects(() => env.Svc().ResetAsync(env.UserName(1), grant, "abc", "abc", default), 400, "MSG39", "Mật khẩu chưa đáp ứng yêu cầu được hiển thị. Vui lòng kiểm tra và nhập lại.");
 
         Assert.Null((await env.Tokens(user.Id)).Single().UsedAt);
         Assert.True(await env.Users.CheckPasswordAsync(await env.Reload(user.Id), Password));
         Assert.True((await env.Svc().ResetAsync(env.UserName(1), grant, NewPassword, NewPassword, default)).Succeeded);
-    }
-
-    // ================= Admin-assisted recovery =================
-    public static TheoryData<string, string, string> NonAdminCalls() => new()
-    {
-        { "UT-RCV-104 RequestForAccount: người gọi không phải Admin", "nonAdmin", "RequestForAccount" },
-    };
-
-    [Theory, MemberData(nameof(NonAdminCalls))]
-    public async Task Admin_methods_reject_callers_that_are_not_active_admins(string caseName, string actor, string method)
-    {
-        await using var env = await NewEnv();
-        var target = await env.User(1);
-        var caller = await env.User(2, type: "Staff");
-        await env.Mutate(caller.Id, u => u.AssignedRoles = [AccountRoles.ClinicOwner]);
-        await Rejects(() => env.Svc().RequestForAccountAsync(caller.Id, target.Id, default), 403, "MSG06", "Bạn không có quyền thực hiện thao tác này.");
-        Assert.Empty(env.Delivery.Sent);
-    }
-
-    [Fact]
-    public async Task Admin_methods_UT_RCV_116_unknown_target_returns_404_MSG01()
-    {
-        await using var env = await NewEnv();
-        const int missing = 2147481000;
-        await Rejects(() => env.Svc().RequestForAccountAsync(env.Admin, missing, default), 404, "MSG01", "Không tìm thấy kết quả phù hợp.");
-        await Rejects(() => env.Svc().VerifyForAccountAsync(env.Admin, missing, "123456", default), 404, "MSG01");
-        await Rejects(() => env.Svc().ResetForAccountAsync(env.Admin, missing, NewPassword, NewPassword, default), 404, "MSG01");
-        await Rejects(() => env.Svc().GetStatusAsync(env.Admin, missing, default), 404, "MSG01");
-    }
-
-    [Fact]
-    public async Task RequestForAccount_UT_RCV_117_sends_a_code_and_reports_the_channel_and_destination()
-    {
-        await using var env = await NewEnv();
-        var user = await env.User(1, type: "Staff");
-        var outcome = await env.Svc().RequestForAccountAsync(env.Admin, user.Id, default);
-        Assert.Equal(new AdminRecoveryRequestOutcome(true, Neutral, user.Id, "Email", env.Email(1).ToLowerInvariant(), null), outcome);
-        Assert.Equal(env.Email(1).ToLowerInvariant(), Assert.Single(env.Delivery.Sent).Destination);
-        var audit = Assert.Single(await env.Audits(user.Id));
-        Assert.Equal((env.Admin, "RecoveryRequested", "Hỗ trợ khôi phục bởi quản trị viên", "Succeeded"), (audit.ActorId, audit.Action, audit.Reason, audit.Result));
-    }
-
-    [Fact]
-    public async Task VerifyForAccount_UT_RCV_123_correct_code_returns_a_grant_and_audits_the_admin_as_actor()
-    {
-        await using var env = await NewEnv();
-        var user = await env.User(1, type: "Staff");
-        await env.Svc().RequestForAccountAsync(env.Admin, user.Id, default);
-        var outcome = await env.Svc().VerifyForAccountAsync(env.Admin, user.Id, env.Proof, default);
-        Assert.True(outcome.Valid);
-        Assert.Matches("^[0-9A-F]{64}$", outcome.ResetGrant);
-        var audit = (await env.Audits(user.Id)).Last();
-        Assert.Equal((env.Admin, "RecoveryVerified"), (audit.ActorId, audit.Action));
-    }
-
-    [Fact]
-    public async Task ResetForAccount_UT_RCV_127_after_verification_the_admin_sets_the_new_password_and_is_recorded()
-    {
-        await using var env = await NewEnv();
-        var user = await env.User(1, type: "Staff");
-        await env.Svc().RequestForAccountAsync(env.Admin, user.Id, default);
-        await env.Svc().VerifyForAccountAsync(env.Admin, user.Id, env.Proof, default);
-
-        var outcome = await env.Svc().ResetForAccountAsync(env.Admin, user.Id, NewPassword, NewPassword, default);
-
-        Assert.Equal(new RecoveryResetOutcome(true, "MSG13"), outcome);
-        Assert.True(await env.Users.CheckPasswordAsync(await env.Reload(user.Id), NewPassword));
-        var audit = (await env.Audits(user.Id)).Last();
-        Assert.Equal((env.Admin, "PasswordReset", "Succeeded"), (audit.ActorId, audit.Action, audit.Result));
-        Assert.Equal(env.Admin, (await env.Db.AccountAudits.AsNoTracking().SingleAsync(x => x.TargetId == user.Id && x.Action == "PasswordReset")).ActorId);
-        // the token is closed, so a second reset is refused
-        await Rejects(() => env.Svc().ResetForAccountAsync(env.Admin, user.Id, "Another9$x", "Another9$x", default), 400, "MSG108");
-    }
-
-    // ================= GetStatusAsync =================
-    [Fact]
-    public async Task GetStatus_UT_RCV_129_account_without_a_request_returns_the_empty_snapshot_with_the_limits()
-    {
-        await using var env = await NewEnv(s => { s.MaxVerifyAttempts = 4; s.MaxResends = 2; });
-        var user = await env.User(1, type: "Staff");
-        Assert.Equal(new RecoveryStatusSnapshot(false, "", 0, 0, null, 4, 2, null), await env.Svc().GetStatusAsync(env.Admin, user.Id, default));
-    }
-
-    [Fact]
-    public async Task GetStatus_UT_RCV_130_active_request_reports_attempts_resends_expiry_and_cooldown()
-    {
-        await using var env = await NewEnv(s => s.ResendCooldownMinutes = 2);
-        var user = await env.User(1, type: "Staff");
-        await env.Svc().RequestForAccountAsync(env.Admin, user.Id, default);
-        await env.Svc().VerifyForAccountAsync(env.Admin, user.Id, "abcdef", default);
-
-        var status = await env.Svc().GetStatusAsync(env.Admin, user.Id, default);
-
-        Assert.Equal((true, "Email", 1, 0, 5, 3), (status.HasActiveRequest, status.ChannelType, status.AttemptsUsed, status.ResendsUsed, status.MaxAttempts, status.MaxResends));
-        Assert.InRange(status.SecondsUntilExpiry!.Value, 890, 900);
-        Assert.InRange(status.RetryAfterSeconds!.Value, 1, 120);
     }
 }

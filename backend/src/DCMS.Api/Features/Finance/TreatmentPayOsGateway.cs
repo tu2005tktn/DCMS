@@ -38,7 +38,8 @@ public sealed class TreatmentPayOsGateway(IHttpClientFactory clients, IConfigura
     {
         if (!Configured) throw new InvalidOperationException("payOS chưa được cấu hình trên máy chủ.");
         var client = clients.CreateClient("treatment-payos");
-        client.BaseAddress = new Uri("https://api-merchant.payos.vn/");
+        // Optional override for a local payOS stand-in during tests (docs/implementation/PAYOS-TRANSFER-BILL.vi.md); production keeps the default.
+        client.BaseAddress = new Uri(string.IsNullOrWhiteSpace(configuration["PayOs:BaseUrl"]) ? "https://api-merchant.payos.vn/" : configuration["PayOs:BaseUrl"]!);
         client.DefaultRequestHeaders.Add("x-client-id", ClientId);
         client.DefaultRequestHeaders.Add("x-api-key", ApiKey);
         return client;

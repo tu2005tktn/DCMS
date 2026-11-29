@@ -23,7 +23,7 @@ public sealed class SupplyCatalogsTests
     private sealed class Access(bool deny = false) : ISettingsAccess
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) =>
-            deny ? throw new BusinessException(403, SystemMessages.Get("MSG06"))
+            deny ? throw new BusinessException(403, SystemMessages.Get("MSG05"))
                  : Task.FromResult(new PermissionState(true, true, [], [], []));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) => ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
@@ -93,7 +93,7 @@ public sealed class SupplyCatalogsTests
     public async Task UT_SUP_11_Provider_Create_null_entry_va_requestKey_rong_va_khong_co_quyen()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Providers(deny: true).CreateAsync(env.Actor, new(Guid.NewGuid(), env.Prov("1")), CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Providers(deny: true).CreateAsync(env.Actor, new(Guid.NewGuid(), env.Prov("1")), CancellationToken.None), 403, "MSG05");
         await Rejects(() => env.Providers().CreateAsync(env.Actor, new(Guid.Empty, env.Prov("1")), CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.Providers().CreateAsync(env.Actor, new(Guid.NewGuid(), null), CancellationToken.None), 400, "MSG04");
     }
@@ -110,7 +110,7 @@ public sealed class SupplyCatalogsTests
         var replayed = await env.Providers().CreateAsync(env.Actor, req, CancellationToken.None);
         Assert.Equal(created.Id, replayed.Id);
 
-        await Rejects(() => env.Providers().CreateAsync(env.Actor, new(key, env.Prov("B")), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Providers().CreateAsync(env.Actor, new(key, env.Prov("B")), CancellationToken.None), 409, "MSG41");
         await Rejects(() => env.Providers().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Prov("A") with { Name = "Tên khác " + env.Tag }), CancellationToken.None),
             409, ReferenceMessages.DuplicateCode.Code, ReferenceMessages.DuplicateCode.Message);
         await Rejects(() => env.Providers().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Prov("A") with { Code = env.Tag + "PNEW" }), CancellationToken.None),
@@ -118,7 +118,7 @@ public sealed class SupplyCatalogsTests
 
         var fetched = await env.Providers().GetAsync(env.Actor, created.Id, CancellationToken.None);
         Assert.Equal(created.Code, fetched.Code);
-        await Rejects(() => env.Providers().GetAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Providers().GetAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
     }
 
     [Fact]
@@ -157,10 +157,10 @@ public sealed class SupplyCatalogsTests
         // Update guards: missing reason, long reason, stale version, no change, drop Lab role while referenced.
         await Rejects(() => env.Providers().UpdateAsync(env.Actor, p.Id, new(1, Guid.NewGuid(), " ", env.Prov("U", ProviderTypes.Both)), CancellationToken.None), 400, "MSG02");
         await Rejects(() => env.Providers().UpdateAsync(env.Actor, p.Id, new(1, Guid.NewGuid(), new string('r', 501), env.Prov("U", ProviderTypes.Both)), CancellationToken.None), 400, "MSG03");
-        await Rejects(() => env.Providers().UpdateAsync(env.Actor, p.Id, new(9, Guid.NewGuid(), "Sửa", env.Prov("U", ProviderTypes.Lab)), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Providers().UpdateAsync(env.Actor, p.Id, new(9, Guid.NewGuid(), "Sửa", env.Prov("U", ProviderTypes.Lab)), CancellationToken.None), 409, "MSG41");
         await Rejects(() => env.Providers().UpdateAsync(env.Actor, p.Id, new(1, Guid.NewGuid(), "Sửa", env.Prov("U", ProviderTypes.Both)), CancellationToken.None),
             400, GeneralSettingsMessages.NoChange.Code, GeneralSettingsMessages.NoChange.Message);
-        await Rejects(() => env.Providers().UpdateAsync(env.Actor, p.Id, new(1, Guid.NewGuid(), "Đổi loại", env.Prov("U", ProviderTypes.Supplier)), CancellationToken.None), 409, "MSG205");
+        await Rejects(() => env.Providers().UpdateAsync(env.Actor, p.Id, new(1, Guid.NewGuid(), "Đổi loại", env.Prov("U", ProviderTypes.Supplier)), CancellationToken.None), 409, "MSG52");
         env.Db.ChangeTracker.Clear();
 
         var updated = await env.Providers().UpdateAsync(env.Actor, p.Id, new(1, Guid.NewGuid(), "Cập nhật địa chỉ", env.Prov("U", ProviderTypes.Both, addr: "99 Hai Bà Trưng")), CancellationToken.None);
@@ -173,7 +173,7 @@ public sealed class SupplyCatalogsTests
         var previewOn = await env.Providers().StatePreviewAsync(env.Actor, p.Id, new(true), CancellationToken.None);
         Assert.False(previewOn.Allowed);
 
-        await Rejects(() => env.Providers().SetStateAsync(env.Actor, p.Id, new(2, Guid.NewGuid(), true, "Đã bật"), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Providers().SetStateAsync(env.Actor, p.Id, new(2, Guid.NewGuid(), true, "Đã bật"), CancellationToken.None), 409, "MSG41");
         var off = await env.Providers().SetStateAsync(env.Actor, p.Id, new(2, Guid.NewGuid(), false, "Tạm ngừng"), CancellationToken.None);
         Assert.Equal((false, 3), (off.Active, off.Version));
 
@@ -194,7 +194,7 @@ public sealed class SupplyCatalogsTests
 
         await Rejects(() => env.LabTypes().CreateAsync(env.Actor, new(Guid.NewGuid(), null), CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.LabTypes().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Lab("U1", null, unit: "Invalid")), CancellationToken.None), 400, "MSG04");
-        await Rejects(() => env.LabTypes().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Lab("U2", null, price: -1)), CancellationToken.None), 400, "MSG257");
+        await Rejects(() => env.LabTypes().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Lab("U2", null, price: -1)), CancellationToken.None), 400, "MSG60");
         await Rejects(() => env.LabTypes().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Lab("U3", null, price: SupplyCatalogSupport.MaxPrice + 1)), CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.LabTypes().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Lab("U4", Guid.NewGuid())), CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.LabTypes().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Lab("U5", supplierOnly.Id)), CancellationToken.None), 400, "MSG04");
@@ -223,7 +223,7 @@ public sealed class SupplyCatalogsTests
         await using var env = await NewEnv();
         await Rejects(() => env.Medicines().CreateAsync(env.Actor, new(Guid.NewGuid(), null), CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.Medicines().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Med("B1") with { BaseUnit = " " }), CancellationToken.None), 400, "MSG02");
-        await Rejects(() => env.Medicines().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Med("B2", price: -10)), CancellationToken.None), 400, "MSG257");
+        await Rejects(() => env.Medicines().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Med("B2", price: -10)), CancellationToken.None), 400, "MSG60");
 
         var clinicMed = await env.Medicines().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Med("C1", rx: true, stock: true)), CancellationToken.None);
         var extMed = await env.Medicines().CreateAsync(env.Actor, new(Guid.NewGuid(), env.Med("E1", rx: true, stock: false)), CancellationToken.None);
@@ -234,7 +234,7 @@ public sealed class SupplyCatalogsTests
             409, ReferenceMessages.DuplicateName.Code, ReferenceMessages.DuplicateName.Message);
 
         Assert.Equal(clinicMed.Id, (await env.Medicines().GetAsync(env.Actor, clinicMed.Id, CancellationToken.None)).Id);
-        await Rejects(() => env.Medicines().GetAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Medicines().GetAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
 
         var clinicList = await env.Medicines().ListAsync(env.Actor, env.Tag, "Active", "Clinic", 1, 20, CancellationToken.None);
         Assert.Equal([clinicMed.Id], clinicList.Items.Select(x => x.Id));
@@ -243,7 +243,7 @@ public sealed class SupplyCatalogsTests
         await Rejects(() => env.Medicines().ListAsync(env.Actor, null, "Active", "Bad", 1, 20, CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.Medicines().ListAsync(env.Actor, null, "Bad", null, 1, 20, CancellationToken.None), 400, "MSG04");
 
-        await Rejects(() => env.Medicines().UpdateAsync(env.Actor, clinicMed.Id, new(9, Guid.NewGuid(), "Sửa", env.Med("C1", price: 20_000)), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Medicines().UpdateAsync(env.Actor, clinicMed.Id, new(9, Guid.NewGuid(), "Sửa", env.Med("C1", price: 20_000)), CancellationToken.None), 409, "MSG41");
         await Rejects(() => env.Medicines().UpdateAsync(env.Actor, clinicMed.Id, new(1, Guid.NewGuid(), "Sửa", env.Med("C1")), CancellationToken.None),
             400, GeneralSettingsMessages.NoChange.Code, GeneralSettingsMessages.NoChange.Message);
         env.Db.ChangeTracker.Clear();
@@ -253,7 +253,7 @@ public sealed class SupplyCatalogsTests
 
         var preview = await env.Medicines().StatePreviewAsync(env.Actor, clinicMed.Id, new(false), CancellationToken.None);
         Assert.True(preview.Allowed);
-        await Rejects(() => env.Medicines().SetStateAsync(env.Actor, clinicMed.Id, new(2, Guid.NewGuid(), true, "Đã bật"), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Medicines().SetStateAsync(env.Actor, clinicMed.Id, new(2, Guid.NewGuid(), true, "Đã bật"), CancellationToken.None), 409, "MSG41");
         var off = await env.Medicines().SetStateAsync(env.Actor, clinicMed.Id, new(2, Guid.NewGuid(), false, "Ngừng bán"), CancellationToken.None);
         Assert.Equal((false, 3), (off.Active, off.Version));
 

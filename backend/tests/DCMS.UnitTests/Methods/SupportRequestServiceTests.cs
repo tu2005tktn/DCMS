@@ -56,9 +56,9 @@ public sealed class SupportRequestServiceTests
         public Task<AvailabilityResult> AvailabilityAsync(int actorId, string code, DateOnly date, int? dentistId, CancellationToken ct) =>
             Task.FromResult(new AvailabilityResult("tz", date, Slots));
         public Task<AppointmentChangeResult> RescheduleAsync(int actorId, string code, RescheduleAppointmentRequest request, CancellationToken ct)
-        { Rescheduled = request; return Task.FromResult(Result("MSG35")); }
+        { Rescheduled = request; return Task.FromResult(Result("MSG30")); }
         public Task<AppointmentChangeResult> CancelAsync(int actorId, string code, CancelAppointmentRequest request, CancellationToken ct)
-        { Cancelled = request; return Task.FromResult(Result("MSG37")); }
+        { Cancelled = request; return Task.FromResult(Result("MSG31")); }
         public Task<AppointmentChangeResult> MarkNoShowAsync(int actorId, string code, NoShowAppointmentRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<AppointmentChangeResult> UndoNoShowAsync(int actorId, string code, NoShowAppointmentRequest request, CancellationToken ct) => throw new NotSupportedException();
     }
@@ -149,28 +149,28 @@ public sealed class SupportRequestServiceTests
     public async Task List_UT_SRQ_01_dentist_without_assistant_role_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.ListAsync(env.Dentist, null, null, 1, 20, default), 403, "MSG06");
+        await Rejects(() => env.Service.ListAsync(env.Dentist, null, null, 1, 20, default), 403, "MSG05");
     }
 
     [Fact]
     public async Task List_UT_SRQ_02_customer_account_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.ListAsync(env.Customer, null, null, 1, 20, default), 403, "MSG06");
+        await Rejects(() => env.Service.ListAsync(env.Customer, null, null, 1, 20, default), 403, "MSG05");
     }
 
     [Fact]
     public async Task List_UT_SRQ_03_unknown_actor_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.ListAsync(9999, null, null, 1, 20, default), 403, "MSG06");
+        await Rejects(() => env.Service.ListAsync(9999, null, null, 1, 20, default), 403, "MSG05");
     }
 
     [Fact]
     public async Task List_UT_SRQ_04_branch_filter_outside_the_staff_branches_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.ListAsync(env.Assistant, null, 999999, 1, 20, default), 403, "MSG06");
+        await Rejects(() => env.Service.ListAsync(env.Assistant, null, 999999, 1, 20, default), 403, "MSG05");
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public sealed class SupportRequestServiceTests
     public async Task Detail_UT_SRQ_10_unknown_request_is_MSG102()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.DetailAsync(env.Assistant, env.Sr("X"), default), 404, "MSG102");
+        await Rejects(() => env.Service.DetailAsync(env.Assistant, env.Sr("X"), default), 404, "MSG37");
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv(branches: [-1]);
         await env.Add();
-        await Rejects(() => env.Service.DetailAsync(env.Assistant, env.Sr("1"), default), 403, "MSG06");
+        await Rejects(() => env.Service.DetailAsync(env.Assistant, env.Sr("1"), default), 403, "MSG05");
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public sealed class SupportRequestServiceTests
     public async Task Verify_UT_SRQ_19_unknown_request_is_MSG102()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.VerifyRequesterAsync(env.Assistant, env.Sr("X"), new(Key, 1, "ok"), default), 404, "MSG102");
+        await Rejects(() => env.Service.VerifyRequesterAsync(env.Assistant, env.Sr("X"), new(Key, 1, "ok"), default), 404, "MSG37");
     }
 
     [Theory]
@@ -300,7 +300,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add(status: status, version: version, verified: false);
-        await Rejects(() => env.Service.VerifyRequesterAsync(env.Assistant, env.Sr("1"), new(Key, expected, "ok"), default), 409, "MSG111");
+        await Rejects(() => env.Service.VerifyRequesterAsync(env.Assistant, env.Sr("1"), new(Key, expected, "ok"), default), 409, "MSG41");
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public sealed class SupportRequestServiceTests
         var again = await env.Service.VerifyRequesterAsync(env.Assistant, env.Sr("1"), new(Key, 1, "A"), default);
         Assert.Equal(2, again.ExpectedVersion);
         Assert.Equal(2, env.Request().Version);
-        await Rejects(() => env.Service.VerifyRequesterAsync(env.Assistant, env.Sr("1"), new(Key, 1, "B"), default), 409, "MSG111");
+        await Rejects(() => env.Service.VerifyRequesterAsync(env.Assistant, env.Sr("1"), new(Key, 1, "B"), default), 409, "MSG41");
     }
 
     [Fact]
@@ -361,7 +361,7 @@ public sealed class SupportRequestServiceTests
     public async Task ChangeAppointment_UT_SRQ_28_unknown_request_is_MSG102()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("X"), Staff(), default), 404, "MSG102");
+        await Rejects(() => env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("X"), Staff(), default), 404, "MSG37");
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add();
-        await Rejects(() => env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("1"), Staff(version: 3), default), 409, "MSG111");
+        await Rejects(() => env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("1"), Staff(version: 3), default), 409, "MSG41");
     }
 
     [Fact]
@@ -396,7 +396,7 @@ public sealed class SupportRequestServiceTests
         await env.Add(kind: "Cancel");
         var result = await env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("1"), Staff(notes: "Hủy theo yêu cầu"), default);
         Assert.True(result.Ok);
-        Assert.Equal("MSG37", result.NotificationCode);
+        Assert.Equal("MSG31", result.NotificationCode);
         Assert.Equal("Hủy theo yêu cầu", env.Changes.Cancelled!.Reason);
         Assert.Equal("Đã gọi lại SĐT", env.Changes.Cancelled.RequesterVerification);
         Assert.Equal(Key, env.Request().AppointmentActionRequestKey);
@@ -427,7 +427,7 @@ public sealed class SupportRequestServiceTests
         using var env = await NewEnv();
         await env.Add(kind: "Change", proposed: Now.AddHours(72));
         env.Changes.Slots = [new(Now.AddHours(73), Now.AddHours(74), 2, 1, null, 1, null)];
-        await Rejects(() => env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("1"), Staff(start: null), default), 409, "MSG34");
+        await Rejects(() => env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("1"), Staff(start: null), default), 409, "MSG29");
     }
 
     [Fact]
@@ -438,7 +438,7 @@ public sealed class SupportRequestServiceTests
         await env.Add(kind: "Change", proposed: start);
         env.Changes.Slots = [new(start, start.AddMinutes(30), 2, 1, null, 5, null)];
         var result = await env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("1"), Staff(start: null), default);
-        Assert.Equal("MSG35", result.NotificationCode);
+        Assert.Equal("MSG30", result.NotificationCode);
         Assert.Equal(2, env.Changes.Rescheduled!.ChairId);
         Assert.Equal(5, env.Changes.Rescheduled.ScheduleVersion);
         Assert.Contains(env.Db.AppointmentSupportHistories.Where(h => h.AppointmentId == env.AppointmentId), x => x.Action == "Rescheduled");
@@ -509,7 +509,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add(kind: "General");
-        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(version: 4), default), 409, "MSG111");
+        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(version: 4), default), 409, "MSG41");
     }
 
     [Theory]
@@ -519,7 +519,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add(kind: kind);
-        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(), default), 409, "MSG111");
+        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(), default), 409, "MSG41");
     }
 
     [Fact]
@@ -527,7 +527,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add(kind: "Cancel", actionKey: Guid.NewGuid());
-        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(), default), 409, "MSG111");
+        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(), default), 409, "MSG41");
     }
 
     [Fact]
@@ -540,7 +540,7 @@ public sealed class SupportRequestServiceTests
             RequestKey = actionKey, Reason = "x", OccurredAt = Now });
         await env.Db.SaveChangesAsync();
         var result = await env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(), default);
-        Assert.Equal("MSG37", result.NotificationCode);
+        Assert.Equal("MSG31", result.NotificationCode);
         Assert.Equal("Resolved", env.Request().Status);
     }
 
@@ -553,7 +553,7 @@ public sealed class SupportRequestServiceTests
         env.Db.AppointmentChanges.Add(new AppointmentChange { AppointmentId = env.AppointmentId, ActorAccountId = env.Assistant, Action = "RESCHEDULE",
             RequestKey = actionKey, Reason = "x", OccurredAt = Now });
         await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(), default), 409, "MSG111");
+        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve(), default), 409, "MSG41");
     }
 
     [Fact]
@@ -590,7 +590,7 @@ public sealed class SupportRequestServiceTests
         using var env = await NewEnv();
         await env.Add(kind: "Change");
         var result = await env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve("Reject", reason: "Hết giờ trống"), default);
-        Assert.Equal("MSG38", result.NotificationCode);
+        Assert.Equal("MSG32", result.NotificationCode);
         Assert.Equal("Rejected", env.Request().Status);
         Assert.Equal("Hết giờ trống", env.Request().DecisionReason);
         Assert.Equal("support.rejected", env.Db.AppointmentOutboxEvents.Single(x => x.AggregateId == env.AppointmentId).EventType);
@@ -603,9 +603,9 @@ public sealed class SupportRequestServiceTests
         await env.Add(kind: "General");
         await env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve("Reject", reason: "A"), default);
         var again = await env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve("Reject", reason: "A"), default);
-        Assert.Equal("MSG38", again.NotificationCode);
+        Assert.Equal("MSG32", again.NotificationCode);
         Assert.Equal(1, await env.Db.AppointmentOutboxEvents.CountAsync(x => x.AggregateId == env.AppointmentId));
-        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve("Reject", reason: "B"), default), 409, "MSG111");
+        await Rejects(() => env.Service.ResolveAsync(env.Assistant, env.Sr("1"), Resolve("Reject", reason: "B"), default), 409, "MSG41");
     }
 
     // =====================================================================================
@@ -636,7 +636,7 @@ public sealed class SupportRequestServiceTests
     public async Task CreateRequest_UT_SRQ_59_unknown_actor_is_MSG07()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(9999, env.Code, Customer(), default), 401, "MSG07");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(9999, env.Code, Customer(), default), 401, "MSG06");
     }
 
     [Fact]
@@ -645,9 +645,9 @@ public sealed class SupportRequestServiceTests
         using var env = await NewEnv();
         var user = (await env.Db.Users.FindAsync(env.Customer))!;
         user.IsActive = false; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default), 401, "MSG07");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default), 401, "MSG06");
         user.IsActive = true; user.LockoutEnabled = true; user.LockoutEnd = Now.AddHours(1); await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(Guid.NewGuid()), default), 401, "MSG07");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(Guid.NewGuid()), default), 401, "MSG06");
     }
 
     [Fact]
@@ -655,21 +655,21 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         (await env.Db.Users.FindAsync(env.Customer))!.AccountType = "Admin"; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default), 403, "MSG06");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task CreateRequest_UT_SRQ_62_unknown_appointment_is_MSG102()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, "LH-9999", Customer(), default), 404, "MSG102");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, "LH-9999", Customer(), default), 404, "MSG37");
     }
 
     [Fact]
     public async Task CreateRequest_UT_SRQ_63_not_the_booker_and_not_linked_is_MSG102()
     {
         using var env = await NewEnv(patient: true);
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Stranger, env.Code, Customer(), default), 404, "MSG102");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Stranger, env.Code, Customer(), default), 404, "MSG37");
     }
 
     [Fact]
@@ -679,7 +679,7 @@ public sealed class SupportRequestServiceTests
         env.Db.PatientAccountLinks.Add(new PatientAccountLink { AccountId = env.Stranger, PatientId = env.PatientId, Status = PatientLinkStatus.Verified, RequestCode = "LK-" + Guid.NewGuid().ToString("N")[..8] });
         await env.Db.SaveChangesAsync();
         var result = await env.Service.CreateCustomerRequestAsync(env.Stranger, env.Code, Customer(), default);
-        Assert.Equal("MSG33", result.Notification.Code);
+        Assert.Equal("MSG28", result.Notification.Code);
     }
 
     [Theory]
@@ -689,7 +689,7 @@ public sealed class SupportRequestServiceTests
     public async Task CreateRequest_rejects_an_appointment_that_is_not_a_future_confirmed_one(string caseName, string status, int hours)
     {
         using var env = await NewEnv(a => { a.Status = status; a.StartAt = Now.AddHours(hours); a.EndAt = a.StartAt.AddMinutes(30); });
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default), 409, "MSG31");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default), 409, "MSG26");
     }
 
     [Fact]
@@ -697,7 +697,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add(status: "Pending");
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(Guid.NewGuid()), default), 409, "MSG111");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(Guid.NewGuid()), default), 409, "MSG41");
     }
 
     [Fact]
@@ -714,7 +714,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         var existing = await env.Add(status: "Resolved");
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(existing.RequestKey), default), 409, "MSG111");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(existing.RequestKey), default), 409, "MSG41");
     }
 
     [Theory]
@@ -741,7 +741,7 @@ public sealed class SupportRequestServiceTests
         Assert.Equal(start, request.ProposedStartAt);
         Assert.Equal("Pending", request.Status);
         Assert.Equal(1, request.Version);
-        Assert.Equal("MSG33", result.Notification.Code);
+        Assert.Equal("MSG28", result.Notification.Code);
         Assert.Equal(env.Code, result.Request.AppointmentCode);
         Assert.Equal("appointment.support_requested", env.Db.AppointmentOutboxEvents.Single(x => x.AggregateId == env.AppointmentId).EventType);
         Assert.Equal("SELF", env.Db.AppointmentSupportHistories.Single(x => x.AppointmentId == env.AppointmentId).ActorKind);
@@ -757,7 +757,7 @@ public sealed class SupportRequestServiceTests
         var again = await env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default);
         Assert.Equal(first.Request.Id, again.Request.Id);
         Assert.Equal(1, env.Appointment().SupportRequests.Count);
-        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(reason: "Lý do khác"), default), 409, "MSG111");
+        await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(reason: "Lý do khác"), default), 409, "MSG41");
     }
 
     // =====================================================================================
@@ -775,7 +775,7 @@ public sealed class SupportRequestServiceTests
     public async Task Withdraw_UT_SRQ_77_unknown_request_is_MSG102()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Customer, env.Sr("X"), new(1), default), 404, "MSG102");
+        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Customer, env.Sr("X"), new(1), default), 404, "MSG37");
     }
 
     [Fact]
@@ -783,9 +783,9 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add();
-        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(9999, env.Sr("1"), new(1), default), 401, "MSG07");
+        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(9999, env.Sr("1"), new(1), default), 401, "MSG06");
         (await env.Db.Users.FindAsync(env.Customer))!.IsActive = false; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Customer, env.Sr("1"), new(1), default), 401, "MSG07");
+        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Customer, env.Sr("1"), new(1), default), 401, "MSG06");
     }
 
     [Fact]
@@ -793,7 +793,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv(patient: true);
         await env.Add();
-        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Stranger, env.Sr("1"), new(1), default), 404, "MSG102");
+        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Stranger, env.Sr("1"), new(1), default), 404, "MSG37");
     }
 
     [Fact]
@@ -824,7 +824,7 @@ public sealed class SupportRequestServiceTests
     {
         using var env = await NewEnv();
         await env.Add(status: status, version: version);
-        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Customer, env.Sr("1"), new(expected), default), 409, "MSG111");
+        await Rejects(() => env.Service.WithdrawCustomerRequestAsync(env.Customer, env.Sr("1"), new(expected), default), 409, "MSG41");
     }
 
     [Fact]

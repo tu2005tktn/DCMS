@@ -33,6 +33,7 @@ public sealed class TreatmentPaidRow
 
 public static class TreatmentPaymentEndpoints
 {
+
     // The owner, or staff in an access group holding the grant (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026);
     // unassigned staff keep the owner-only behavior.
     private static bool IsOwner(HttpContext context, string permission = "finance.payments.create") => context.Items["CurrentUser"] is CurrentUser user
@@ -333,12 +334,12 @@ public static class TreatmentPaymentEndpoints
             .Where(x => x.Id == dossierId && x.State != "Deleted" && x.State != "Cancelled")
             .Select(x => new { x.Id, x.PatientId, x.BranchId }).SingleOrDefaultAsync(ct);
         if (dossier is null) return null;
-        var activities = await db.ClinicalActivities.AsNoTracking()
-            .Where(x => x.DossierId == dossierId)
-            .OrderBy(x => x.PerformedAt).ThenBy(x => x.Id).ToArrayAsync(ct);
+        var sourceActivities = await db.ClinicalActivities.AsNoTracking()
+            .Where(x => x.DossierId == dossierId).ToArrayAsync(ct);
+        // Sheet edits/deletes are dossier events; the latest one wins, the same rule as the treatment sheet.
         var overrides = await TreatmentActivitySnapshotReader.ReadOverridesAsync(db, dossierId, ct);
-        var currentActivities = activities.Select(x => overrides.GetValueOrDefault(x.Id) ?? DCMS.Application.Features.Treatment.ActivityDto.From(x))
-            .Where(x => !x.SheetDeleted).ToArray();
+        var activities = sourceActivities.Select(x => overrides.GetValueOrDefault(x.Id) ?? DCMS.Application.Features.Treatment.ActivityDto.From(x))
+            .OrderBy(x => x.PerformedAt).ThenBy(x => x.Id).ToArray();
         var paid = await db.Database.SqlQuery<TreatmentPaidRow>($"""
             WITH archive AS (
                 SELECT a."Target" AS source, item.row
@@ -386,7 +387,9 @@ public static class TreatmentPaymentEndpoints
             FROM sources WHERE activity_id IS NOT NULL GROUP BY activity_id
             """).ToArrayAsync(ct);
         var paidByActivity = paid.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
-        var lines = currentActivities.Select(activity =>
+        // A deleted sheet row drops out unless money was already collected for it, so paid amounts never disappear.
+        activities = activities.Where(x => !x.SheetDeleted || paidByActivity.GetValueOrDefault(x.Id) > 0).ToArray();
+        var lines = activities.Select(activity =>
         {
             var gross = checked((long)Math.Round(activity.Quantity * activity.PriceSnapshotVnd, MidpointRounding.AwayFromZero));
             var price = Math.Max(0, gross - activity.DiscountSnapshotVnd);
@@ -394,7 +397,7 @@ public static class TreatmentPaymentEndpoints
             return new TreatmentPaymentLine(activity.Id, activity.PerformedAt,
                 activity.ServiceNameSnapshot ?? "Dịch vụ điều trị", price, paidVnd, price - paidVnd);
         }).Where(x => x.PriceVnd > 0).ToArray();
-        var activityIds = currentActivities.Select(x => x.Id).ToArray();
+        var activityIds = activities.Select(x => x.Id).ToArray();
         var labs = await (
             from x in db.LabOrders.AsNoTracking()
             join a in db.ClinicalActivities.AsNoTracking() on x.ActivityId equals a.Id
@@ -413,7 +416,7 @@ public static class TreatmentPaymentEndpoints
             WHERE ledger."AuditType" = 'FinanceLedger' AND ledger."Target" = {dossierId.ToString()}
             GROUP BY (item.row->>'labOrderId')::uuid
             """).ToDictionaryAsync(x => x.ActivityId, x => x.PaidVnd, ct);
-        var activityDates = currentActivities.ToDictionary(x => x.Id, x => x.PerformedAt);
+        var activityDates = activities.ToDictionary(x => x.Id, x => x.PerformedAt);
         var labFees = labs.Select(x => {
             var target = checked((x.TotalFeeVnd * 3 + 9) / 10);
             var allocated = reserved.GetValueOrDefault(x.Id);

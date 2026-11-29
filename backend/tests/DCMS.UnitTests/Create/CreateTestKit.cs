@@ -29,6 +29,8 @@ internal static class CreateTestKit
         connection.Open();
         connection.CreateFunction("pg_advisory_xact_lock", (long _) => 0L);
         connection.CreateFunction("pg_advisory_xact_lock", (long _, long __) => 0L);
+        // SQLite's built-in upper() only folds ASCII; PostgreSQL upper() is Unicode-aware (Vietnamese names), so mirror it.
+        connection.CreateFunction<string?, string?>("upper", s => s?.ToUpperInvariant(), true);
         // Postgres functions used by column defaults / computed columns / constraints in the model.
         connection.CreateFunction<object?, string?, string?>("btrim", null, (_, s) => s?.Trim(), true);
         connection.CreateFunction<object?, string?, string?, string?>("btrim", null, (_, s, c) => s?.Trim((c ?? " ").ToCharArray()), true);

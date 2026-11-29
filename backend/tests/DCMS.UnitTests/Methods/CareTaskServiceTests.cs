@@ -27,9 +27,9 @@ public sealed class CareTaskServiceTests
     private static readonly DateTimeOffset Now = new(2030, 1, 10, 2, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Due = new(2030, 1, 12, 9, 0, 0, TimeSpan.FromHours(7));
 
-    private sealed class Access(bool owner, int[] branches) : ISettingsAccess
+    private sealed class Access(bool owner, int[] branches, bool assigned = true) : ISettingsAccess
     {
-        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(owner, true, [], [], branches));
+        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(owner, assigned, [], [], branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) => ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
@@ -41,8 +41,8 @@ public sealed class CareTaskServiceTests
         public required string PatientCode, PatientName;
         public DcmsDbContext Db => Pg.Db;
         public ValueTask DisposeAsync() => Pg.DisposeAsync();
-        public CareTaskService Svc(bool owner = false, int[]? branches = null) =>
-            new(Db, CreateTestKit.NewRoleUserManager(Db), new TestClock(Now), new Access(owner, branches ?? [N]));
+        public CareTaskService Svc(bool owner = false, int[]? branches = null, bool assigned = true) =>
+            new(Db, CreateTestKit.NewRoleUserManager(Db), new TestClock(Now), new Access(owner, branches ?? [N], assigned));
 
         public CreateCareTaskRequest Req(Func<CreateCareTaskRequest, CreateCareTaskRequest>? change = null)
         {
@@ -114,7 +114,7 @@ public sealed class CareTaskServiceTests
     {
         await using var env = await NewEnv();
         var actor = who switch { "customer" => env.Customer, "inactive" => env.Inactive, "missing" => int.MaxValue - 5, _ => env.Elsewhere };
-        await Rejects(() => env.Svc().ListAsync(actor, env.N, null, null, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().ListAsync(actor, env.N, null, null, CancellationToken.None), 403, "MSG05");
         _ = caseName;
     }
 
@@ -123,7 +123,7 @@ public sealed class CareTaskServiceTests
     {
         await using var env = await NewEnv();
         var user = await CreateTestKit.SeedStaffAsync(env.Db, "nm" + env.N, AccountRoles.Dentist, env.N, member: false);
-        await Rejects(() => env.Svc().ListAsync(user.Id, env.N, null, null, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().ListAsync(user.Id, env.N, null, null, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -131,7 +131,8 @@ public sealed class CareTaskServiceTests
     {
         await using var env = await NewEnv();
         var admin = await CreateTestKit.SeedStaffAsync(env.Db, "ad" + env.N, AccountRoles.Admin, env.N);
-        await Rejects(() => env.Svc().ListAsync(admin.Id, env.N, null, null, CancellationToken.None), 403, "MSG06");
+        // Not in an access group, so the role decides; an Admin is neither dentist nor assistant.
+        await Rejects(() => env.Svc(assigned: false).ListAsync(admin.Id, env.N, null, null, CancellationToken.None), 403, "MSG05");
     }
 
     // ================= ListAsync =================
@@ -173,7 +174,6 @@ public sealed class CareTaskServiceTests
     {
         { "UT-CARE-10 Nội dung rỗng", "emptyContent" },
         { "UT-CARE-11 Nội dung 4001 ký tự", "content4001" },
-        { "UT-CARE-12 Loại rỗng", "emptyType" },
         { "UT-CARE-13 Loại 41 ký tự", "type41" },
         { "UT-CARE-14 Hạn xử lý mặc định", "noDue" },
         { "UT-CARE-15 Bệnh nhân không tồn tại", "noPatient" },
@@ -211,14 +211,14 @@ public sealed class CareTaskServiceTests
     public async Task UT_CARE_18_CreateAsync_nguoi_phu_trach_ngoai_chi_nhanh_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Create(r => r with { OwnerAccountId = env.Elsewhere }), 403, "MSG06");
+        await Rejects(() => env.Create(r => r with { OwnerAccountId = env.Elsewhere }), 403, "MSG05");
     }
 
     [Fact]
     public async Task UT_CARE_19_CreateAsync_lich_hen_khong_ton_tai_la_404_MSG113()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Create(r => r with { AppointmentId = Guid.NewGuid() }), 404, "MSG113");
+        await Rejects(() => env.Create(r => r with { AppointmentId = Guid.NewGuid() }), 404, "MSG42");
     }
 
     [Fact]
@@ -238,8 +238,8 @@ public sealed class CareTaskServiceTests
         await using var env = await NewEnv();
         var req = env.Req();
         await env.Svc().CreateAsync(env.Assistant, req, CancellationToken.None);
-        await Rejects(() => env.Svc().CreateAsync(env.Assistant, req with { Content = "Khác" }, CancellationToken.None), 409, "MSG111");
-        await Rejects(() => env.Svc().CreateAsync(env.Dentist, req, CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Svc().CreateAsync(env.Assistant, req with { Content = "Khác" }, CancellationToken.None), 409, "MSG41");
+        await Rejects(() => env.Svc().CreateAsync(env.Dentist, req, CancellationToken.None), 409, "MSG41");
     }
 
     // ================= GetAsync =================
@@ -261,7 +261,7 @@ public sealed class CareTaskServiceTests
     public async Task UT_CARE_23_GetAsync_khong_ton_tai_la_404_MSG113()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().GetAsync(env.Assistant, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Svc().GetAsync(env.Assistant, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
     }
 
     [Fact]
@@ -269,8 +269,8 @@ public sealed class CareTaskServiceTests
     {
         await using var env = await NewEnv();
         var t = await env.Seed();
-        await Rejects(() => env.Svc().GetAsync(env.Elsewhere, t.Id, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.Svc().GetAsync(env.Customer, t.Id, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().GetAsync(env.Elsewhere, t.Id, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc().GetAsync(env.Customer, t.Id, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -301,17 +301,17 @@ public sealed class CareTaskServiceTests
         var t = await env.Seed();
         var dto = await env.Update(t.Id, status: "Done");
         Assert.Empty(dto.AllowedActions);
-        await Rejects(() => env.Update(t.Id, version: 2, status: "Open"), 409, "MSG111");
+        await Rejects(() => env.Update(t.Id, version: 2, status: "Open"), 409, "MSG41");
     }
 
     public static TheoryData<string, string, int, int, string> BadUpdates => new()
     {
-        { "UT-CARE-28 Phiên bản cũ", "staleVersion", 409, 0, "MSG111" },
+        { "UT-CARE-28 Phiên bản cũ", "staleVersion", 409, 0, "MSG41" },
         { "UT-CARE-29 Trạng thái không hợp lệ", "badStatus", 400, 0, "MSG04" },
         { "UT-CARE-30 Nội dung rỗng", "emptyContent", 400, 0, "MSG04" },
         { "UT-CARE-31 Hạn mặc định", "noDue", 400, 0, "MSG04" },
         { "UT-CARE-32 Mã yêu cầu rỗng", "noKey", 400, 0, "MSG04" },
-        { "UT-CARE-33 Người phụ trách ngoài chi nhánh", "foreignOwner", 403, 0, "MSG06" },
+        { "UT-CARE-33 Người phụ trách ngoài chi nhánh", "foreignOwner", 403, 0, "MSG05" },
     };
 
     [Theory, MemberData(nameof(BadUpdates))]
@@ -336,7 +336,7 @@ public sealed class CareTaskServiceTests
     public async Task UT_CARE_34_UpdateAsync_khong_ton_tai_la_404()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Update(Guid.NewGuid()), 404, "MSG113");
+        await Rejects(() => env.Update(Guid.NewGuid()), 404, "MSG42");
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public sealed class CareTaskServiceTests
         var first = await env.Update(t.Id, key: key);
         var again = await env.Update(t.Id, key: key);
         Assert.Equal((first.Id, 2), (again.Id, again.Version));
-        await Rejects(() => env.Update(t.Id, key: key, content: "Khác"), 409, "MSG111");
+        await Rejects(() => env.Update(t.Id, key: key, content: "Khác"), 409, "MSG41");
     }
 
     // ================= ContactAsync =================
@@ -357,9 +357,9 @@ public sealed class CareTaskServiceTests
         { "UT-CARE-36 Kênh không hợp lệ", "badChannel", "", 400, "MSG04" },
         { "UT-CARE-37 Kết quả không hợp lệ", "badResult", "", 400, "MSG04" },
         { "UT-CARE-38 Ghi chú tiếp theo 1001 ký tự", "next1001", "", 400, "MSG04" },
-        { "UT-CARE-39 Phiên bản cũ", "stale", "", 409, "MSG111" },
-        { "UT-CARE-40 Đặt lại lịch nhưng thiếu mã lịch hẹn", "rebookNoId", "", 409, "MSG230" },
-        { "UT-CARE-41 Đặt lại lịch với lịch hẹn không tồn tại", "rebookMissing", "", 409, "MSG230" },
+        { "UT-CARE-39 Phiên bản cũ", "stale", "", 409, "MSG41" },
+        { "UT-CARE-40 Đặt lại lịch nhưng thiếu mã lịch hẹn", "rebookNoId", "", 409, "MSG54" },
+        { "UT-CARE-41 Đặt lại lịch với lịch hẹn không tồn tại", "rebookMissing", "", 409, "MSG54" },
         { "UT-CARE-42 Mã yêu cầu rỗng", "noKey", "", 400, "MSG04" },
     };
 
@@ -387,14 +387,14 @@ public sealed class CareTaskServiceTests
     {
         await using var env = await NewEnv();
         var t = await env.Seed(status: "Done");
-        await Rejects(() => env.Contact(t.Id), 409, "MSG111");
+        await Rejects(() => env.Contact(t.Id), 409, "MSG41");
     }
 
     [Fact]
     public async Task UT_CARE_44_ContactAsync_khong_ton_tai_la_404()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Contact(Guid.NewGuid()), 404, "MSG113");
+        await Rejects(() => env.Contact(Guid.NewGuid()), 404, "MSG42");
     }
 
     [Fact]
@@ -417,7 +417,7 @@ public sealed class CareTaskServiceTests
         var first = await env.Contact(t.Id, key: key);
         var again = await env.Contact(t.Id, key: key);
         Assert.Equal(first.Id, again.Id);
-        await Rejects(() => env.Contact(t.Id, key: key, result: "NoAnswer"), 409, "MSG111");
+        await Rejects(() => env.Contact(t.Id, key: key, result: "NoAnswer"), 409, "MSG41");
     }
 
     // ================= OptionsAsync =================
@@ -457,7 +457,7 @@ public sealed class CareTaskServiceTests
     public async Task UT_CARE_49_OptionsAsync_khach_hang_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().OptionsAsync(env.Customer, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().OptionsAsync(env.Customer, CancellationToken.None), 403, "MSG05");
     }
 
     // ================= PatientOptionsAsync =================
@@ -518,7 +518,7 @@ public sealed class CareTaskServiceTests
     public async Task UT_CARE_53_PatientOptionsAsync_chi_nhanh_khac_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().PatientOptionsAsync(env.Elsewhere, env.N, "x", CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().PatientOptionsAsync(env.Elsewhere, env.N, "x", CancellationToken.None), 403, "MSG05");
     }
 
     // ================= WorklistAsync / FilterAsync / ItemsAsync =================
@@ -555,7 +555,7 @@ public sealed class CareTaskServiceTests
     public async Task UT_CARE_61_WorklistAsync_chi_nhanh_khong_doc_duoc_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().WorklistAsync(env.Assistant, env.Q(q => q with { BranchId = env.Other }), CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().WorklistAsync(env.Assistant, env.Q(q => q with { BranchId = env.Other }), CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]

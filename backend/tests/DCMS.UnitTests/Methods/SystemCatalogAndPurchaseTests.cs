@@ -27,7 +27,7 @@ public sealed class SystemCatalogAndPurchaseTests
     private sealed class Access(int[] branches, bool deny = false) : ISettingsAccess
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) =>
-            deny ? throw new BusinessException(403, SystemMessages.Get("MSG06"))
+            deny ? throw new BusinessException(403, SystemMessages.Get("MSG05"))
                  : Task.FromResult(new PermissionState(true, true, [], [], branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) => ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
@@ -96,7 +96,7 @@ public sealed class SystemCatalogAndPurchaseTests
     public async Task UT_MAT_01_SystemCatalog_Category_CRUD_replay_trung_ten_va_chan_xoa_khi_con_vat_lieu()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Catalog(deny: true).CategoriesAsync(env.Actor, null, 1, 20, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Catalog(deny: true).CategoriesAsync(env.Actor, null, 1, 20, CancellationToken.None), 403, "MSG05");
         await Rejects(() => env.Catalog().CreateCategoryAsync(env.Actor, new("Nhóm " + env.Tag, Guid.Empty), CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.Catalog().CreateCategoryAsync(env.Actor, new("  ", Guid.NewGuid()), CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.Catalog().CreateCategoryAsync(env.Actor, new(new string('A', 161), Guid.NewGuid()), CancellationToken.None), 400, "MSG04");
@@ -108,14 +108,14 @@ public sealed class SystemCatalogAndPurchaseTests
 
         // Idempotent replay + conflict on same key with different payload.
         Assert.Equal(cat.Id, (await env.Catalog().CreateCategoryAsync(env.Actor, req, CancellationToken.None)).Id);
-        await Rejects(() => env.Catalog().CreateCategoryAsync(env.Actor, new("Nhóm " + env.Tag + " B", key), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Catalog().CreateCategoryAsync(env.Actor, new("Nhóm " + env.Tag + " B", key), CancellationToken.None), 409, "MSG41");
         await Rejects(() => env.Catalog().CreateCategoryAsync(env.Actor, new("nhóm " + env.Tag + " a", Guid.NewGuid()), CancellationToken.None),
             409, CatalogMessages.Duplicate.Code, CatalogMessages.Duplicate.Message);
 
         Assert.Equal(cat.Id, (await env.Catalog().CategoryAsync(env.Actor, cat.Id, CancellationToken.None)).Id);
-        await Rejects(() => env.Catalog().CategoryAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Catalog().CategoryAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
 
-        await Rejects(() => env.Catalog().UpdateCategoryAsync(env.Actor, cat.Id, new("Đổi " + env.Tag, 9, Guid.NewGuid()), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Catalog().UpdateCategoryAsync(env.Actor, cat.Id, new("Đổi " + env.Tag, 9, Guid.NewGuid()), CancellationToken.None), 409, "MSG41");
         var catUpd = await env.Catalog().UpdateCategoryAsync(env.Actor, cat.Id, new("Nhóm " + env.Tag + " Mới", 1, Guid.NewGuid()), CancellationToken.None);
         Assert.Equal(("Nhóm " + env.Tag + " Mới", 2), (catUpd.Name, catUpd.Version));
 
@@ -134,7 +134,7 @@ public sealed class SystemCatalogAndPurchaseTests
             409, CatalogMessages.InUse.Code, CatalogMessages.InUse.Message);
 
         Assert.Equal(mat.Id, (await env.Catalog().MaterialAsync(env.Actor, mat.Id, CancellationToken.None)).Id);
-        await Rejects(() => env.Catalog().MaterialAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Catalog().MaterialAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
 
         var matUpd = await env.Catalog().UpdateMaterialAsync(env.Actor, mat.Id, new("Composite Pro " + env.Tag, cat.Id, 1, Guid.NewGuid(), "  "), CancellationToken.None);
         Assert.Null(matUpd.UsageUnit);
@@ -157,10 +157,10 @@ public sealed class SystemCatalogAndPurchaseTests
     // ================= MaterialPurchaseService =================
     public static IEnumerable<object?[]> BadPurchases =>
     [
-        ["UT-MAT-02 Ngày nhập ở tương lai", 1, null, null, 2m, "Hộp", 1m, 100_000L, 0L, null, "PURCHASE_DATE_INVALID"],
-        ["UT-MAT-03 Ngày nhận trước ngày nhập", 0, -1, null, 2m, "Hộp", 1m, 100_000L, 0L, null, "PURCHASE_DATE_INVALID"],
-        ["UT-MAT-04 Ngày nhận ở tương lai", -2, 1, null, 2m, "Hộp", 1m, 100_000L, 0L, null, "PURCHASE_DATE_INVALID"],
-        ["UT-MAT-05 Hạn dùng trước ngày nhập", 0, 0, -1, 2m, "Hộp", 1m, 100_000L, 0L, null, "PURCHASE_DATE_INVALID"],
+        ["UT-MAT-02 Ngày nhập ở tương lai", 1, null, null, 2m, "Hộp", 1m, 100_000L, 0L, null, "MSG81"],
+        ["UT-MAT-03 Ngày nhận trước ngày nhập", 0, -1, null, 2m, "Hộp", 1m, 100_000L, 0L, null, "MSG81"],
+        ["UT-MAT-04 Ngày nhận ở tương lai", -2, 1, null, 2m, "Hộp", 1m, 100_000L, 0L, null, "MSG81"],
+        ["UT-MAT-05 Hạn dùng trước ngày nhập", 0, 0, -1, 2m, "Hộp", 1m, 100_000L, 0L, null, "MSG81"],
         ["UT-MAT-06 Số lượng <= 0", 0, 0, null, 0m, "Hộp", 1m, 100_000L, 0L, null, "MSG04"],
         ["UT-MAT-07 Số lượng quá 3 chữ số thập phân", 0, 0, null, 1.1234m, "Hộp", 1m, 100_000L, 0L, null, "MSG04"],
         ["UT-MAT-08 Đơn vị rỗng", 0, 0, null, 2m, "  ", 1m, 100_000L, 0L, null, "MSG04"],
@@ -169,7 +169,7 @@ public sealed class SystemCatalogAndPurchaseTests
         ["UT-MAT-11 Đơn giá âm", 0, 0, null, 2m, "Hộp", 1m, -1L, 0L, null, "MSG04"],
         ["UT-MAT-12 Tổng tiền vượt giới hạn", 0, 0, null, 10m, "Hộp", 1m, 200_000_000_000L, 0L, null, "MSG04"],
         ["UT-MAT-13 Đã thanh toán âm", 0, 0, null, 2m, "Hộp", 1m, 100_000L, -1L, null, "MSG04"],
-        ["UT-MAT-14 Đã thanh toán lớn hơn tổng", 0, 0, null, 2m, "Hộp", 1m, 100_000L, 250_000L, null, "PURCHASE_PAID_EXCEEDS_TOTAL"],
+        ["UT-MAT-14 Đã thanh toán lớn hơn tổng", 0, 0, null, 2m, "Hộp", 1m, 100_000L, 250_000L, null, "MSG82"],
         ["UT-MAT-15 Số lô vượt 60 ký tự", 0, 0, null, 2m, "Hộp", 1m, 100_000L, 0L, new string('L', 61), "MSG04"],
     ];
 
@@ -213,13 +213,13 @@ public sealed class SystemCatalogAndPurchaseTests
         Assert.Equal((200_000L, 0L, 200_000L, 10m, 20_000m, supplier.Name, "LOT-1"),
             (pUnpaid.TotalVnd, pUnpaid.PaidVnd, pUnpaid.DueVnd, pUnpaid.UsageQuantity, pUnpaid.UsageUnitPriceVnd, pUnpaid.SupplierName, pUnpaid.LotNumber));
         Assert.Equal(pUnpaid.Id, (await env.Purchases().CreateAsync(env.Actor, r1, CancellationToken.None)).Id);
-        await Rejects(() => env.Purchases().CreateAsync(env.Actor, r1 with { PaidVnd = 10_000 }, CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Purchases().CreateAsync(env.Actor, r1 with { PaidVnd = 10_000 }, CancellationToken.None), 409, "MSG41");
 
         var pPartial = await env.Purchases().CreateAsync(env.Actor, new(Today.AddDays(-1), Today.AddDays(-1), Today.AddDays(90), mat.Id, 1, "Hộp", 100_000, 40_000, Guid.NewGuid(), 5, supplier.Id, "LOT-2"), CancellationToken.None);
         var pPaid = await env.Purchases().CreateAsync(env.Actor, new(Today, null, null, mat.Id, 1, "Hộp", 50_000, 50_000, Guid.NewGuid(), 2), CancellationToken.None);
 
         Assert.Equal(pUnpaid.Id, (await env.Purchases().GetAsync(env.Actor, pUnpaid.Id, CancellationToken.None)).Id);
-        await Rejects(() => env.Purchases().GetAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Purchases().GetAsync(env.Actor, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
 
         // List filters + totals.
         var all = await env.Purchases().ListAsync(env.Actor, env.Tag, Today.AddDays(-3), Today, null, 1, 20, CancellationToken.None);
@@ -232,7 +232,7 @@ public sealed class SystemCatalogAndPurchaseTests
         await Rejects(() => env.Purchases().ListAsync(env.Actor, null, null, null, null, 0, 20, CancellationToken.None), 400, "MSG04");
 
         // Update + stale version.
-        await Rejects(() => env.Purchases().UpdateAsync(env.Actor, pPaid.Id, new(Today, null, null, mat.Id, 1, "Hộp", 50_000, 50_000, 9, Guid.NewGuid(), 2), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Purchases().UpdateAsync(env.Actor, pPaid.Id, new(Today, null, null, mat.Id, 1, "Hộp", 50_000, 50_000, 9, Guid.NewGuid(), 2), CancellationToken.None), 409, "MSG41");
         var pPaid2 = await env.Purchases().UpdateAsync(env.Actor, pPaid.Id, new(Today, null, null, mat.Id, 2, "Hộp", 50_000, 50_000, 1, Guid.NewGuid(), 2), CancellationToken.None);
         Assert.Equal((100_000L, 2), (pPaid2.TotalVnd, pPaid2.Version));
 
@@ -251,7 +251,7 @@ public sealed class SystemCatalogAndPurchaseTests
         {
             await using var tx = await env.Db.Database.BeginTransactionAsync();
             await MaterialStock.ReplaceAsync(env.Db, act.Id, Now, env.Actor, [new(mat.Id, 20m)], CancellationToken.None);
-        }, 409, "MATERIAL_STOCK_INSUFFICIENT");
+        }, 409, "MSG79");
         env.Db.ChangeTracker.Clear();
 
         await using (var tx = await env.Db.Database.BeginTransactionAsync())

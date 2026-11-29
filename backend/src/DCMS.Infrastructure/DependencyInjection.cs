@@ -49,6 +49,9 @@ public static class DependencyInjection
         services.AddOptions<RecoverySettings>().Bind(configuration.GetSection("Recovery"))
             .Validate(x => x.IsValid(), "Invalid Recovery configuration (see RecoverySettings.Validate).").ValidateOnStart();
         services.AddMemoryCache(options => options.SizeLimit = 8192);
+        services.AddOptions<Features.Authentication.SignInThrottleSettings>().Bind(configuration.GetSection("SignIn"))
+            .Validate(x => x.IsValid(), "Invalid SignIn throttle configuration (MaxFailures 1-1000, WindowMinutes 1-1440).").ValidateOnStart();
+        services.AddSingleton<Features.Authentication.SignInThrottle>();
         services.AddScoped<IRecoveryOutbox, RecoveryOutboxWriter>();
         services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
         services.AddScoped<IAccountService, AccountService>();

@@ -31,7 +31,7 @@ public sealed class TreatmentSheetItemTests
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(owner, assigned, [], [], branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
+            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -139,17 +139,17 @@ public sealed class TreatmentSheetItemTests
         {
             void Add(string what, string problem, int status, string code) => data.Add($"UT-TSI-{++n:D2} {command}: {what}", command, problem, status, code);
             Add("RequestKey rỗng", "emptyKey", 400, "MSG04");
-            Add("Hồ sơ không tồn tại", "noDossier", 404, "MSG113");
-            Add("Hồ sơ đã xóa", "deletedDossier", 404, "MSG113");
-            Add("Hạng mục không tồn tại", "noItem", 404, "MSG113");
-            Add("Phiên bản hồ sơ cũ", "staleVersion", 409, "MSG111");
-            Add("Tài khoản không phải bác sĩ (trợ lý)", "assistant", 403, "MSG06");
-            Add("Bác sĩ khác trong chi nhánh (không phụ trách hồ sơ)", "otherDentist", 403, "MSG06");
-            Add("Bác sĩ chi nhánh khác", "elsewhere", 403, "MSG06");
-            Add("Tài khoản bị khóa", "inactive", 403, "MSG06");
-            Add("Tài khoản không phải nhân viên", "customer", 403, "MSG06");
-            Add("Tài khoản không tồn tại", "ghost", 403, "MSG06");
-            Add("Phạm vi được giao không có chi nhánh", "scopeOutside", 403, "MSG06");
+            Add("Hồ sơ không tồn tại", "noDossier", 404, "MSG42");
+            Add("Hồ sơ đã xóa", "deletedDossier", 404, "MSG42");
+            Add("Hạng mục không tồn tại", "noItem", 404, "MSG42");
+            Add("Phiên bản hồ sơ cũ", "staleVersion", 409, "MSG41");
+            Add("Tài khoản không phải bác sĩ (trợ lý)", "assistant", 403, "MSG05");
+            Add("Bác sĩ khác trong chi nhánh (không phụ trách hồ sơ)", "otherDentist", 403, "MSG05");
+            Add("Bác sĩ chi nhánh khác", "elsewhere", 403, "MSG05");
+            Add("Tài khoản bị khóa", "inactive", 403, "MSG05");
+            Add("Tài khoản không phải nhân viên", "customer", 403, "MSG05");
+            Add("Tài khoản không tồn tại", "ghost", 403, "MSG05");
+            Add("Phạm vi được giao không có chi nhánh", "scopeOutside", 403, "MSG05");
         }
         return data;
     }
@@ -187,7 +187,7 @@ public sealed class TreatmentSheetItemTests
     {
         await using var env = await NewEnv();
         var change = await env.Mark(completed: true);
-        Assert.Equal((Version + 1, "MSG222"), (change.Dossier.Version, change.Notification.Code));
+        Assert.Equal((Version + 1, "MSG53"), (change.Dossier.Version, change.Notification.Code));
         Assert.True((await env.Item()).DisplayCompleted);
         Assert.Contains(env.Db.TreatmentEvents.Where(x => x.DossierId == env.DossierId), e => e.Kind == "SheetItemMarked" && e.DossierVersion == Version + 1);
 
@@ -200,7 +200,7 @@ public sealed class TreatmentSheetItemTests
     {
         await using var env = await NewEnv();
         await env.Mark(access: new DossierAccess(true, true, [env.N]));
-        await AssertError(() => env.Mark(version: Version + 1, access: new DossierAccess(true, true, [env.Other])), 403, "MSG06");
+        await AssertError(() => env.Mark(version: Version + 1, access: new DossierAccess(true, true, [env.Other])), 403, "MSG05");
     }
 
     [Fact]
@@ -212,8 +212,8 @@ public sealed class TreatmentSheetItemTests
         var again = await env.Mark(completed: true, key: key);
         Assert.Equal(first.Dossier.Version, again.Dossier.Version);
         Assert.Equal(Version + 1, (await env.Dossier()).Version); // applied once
-        await AssertError(() => env.Mark(completed: false, key: key), 409, "MSG111");
-        await AssertError(() => env.Delete(key: key, version: Version + 1), 409, "MSG111");
+        await AssertError(() => env.Mark(completed: false, key: key), 409, "MSG41");
+        await AssertError(() => env.Delete(key: key, version: Version + 1), 409, "MSG41");
     }
 
     // ================= DeleteSheetItemAsync =================
@@ -287,7 +287,7 @@ public sealed class TreatmentSheetItemTests
         await using var env = await NewEnv();
         (await env.Db.TreatmentDossiers.SingleAsync(x => x.Id == env.DossierId)).State = "Closed";
         await env.Db.SaveChangesAsync();
-        await AssertError(() => env.Edit(Json(env.Row())), 409, "MSG230");
+        await AssertError(() => env.Edit(Json(env.Row())), 409, "MSG54");
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public sealed class TreatmentSheetItemTests
         if (discount > 0) { row["discountType"] = "Percent"; row["discountValue"] = discount; row["discountNote"] = "Khách thân thiết"; }
         var access = new DossierAccess(false, false, [env.N], denied ? ["treatment.items.price"] : []);
         if (allowed) { await env.Edit(Json(row), access: access); return; }
-        await AssertError(() => env.Edit(Json(row), access: access), 403, "MSG06");
+        await AssertError(() => env.Edit(Json(row), access: access), 403, "MSG05");
         Assert.Equal(100000L, (await env.Item()).AgreedUnitPriceVnd);
     }
 
@@ -365,7 +365,7 @@ public sealed class TreatmentSheetItemTests
             Assert.Equal((type == "VND" ? "Fixed" : type, (decimal?)value, "Lý do"), (item.DiscountType, item.DiscountValue, item.DiscountReason));
             return;
         }
-        await AssertError(() => env.Edit(Json(row)), 400, "MSG252");
+        await AssertError(() => env.Edit(Json(row)), 400, "MSG59");
         Assert.Null((await env.Item()).DiscountType);
     }
 
@@ -377,7 +377,7 @@ public sealed class TreatmentSheetItemTests
         var row = env.Row(); row["serviceId"] = env.S1; row["assistantId"] = env.AssistantEmp;
         var change = await env.Edit(Json(row));
 
-        Assert.Equal((Version + 1, "MSG222"), (change.Dossier.Version, change.Notification.Code));
+        Assert.Equal((Version + 1, "MSG53"), (change.Dossier.Version, change.Notification.Code));
         var item = await env.Item();
         Assert.Equal((env.S1, "Trám răng", "lần", "11, 12", "ghi chú", new DateOnly(2030, 1, 12), 45, env.DentistEmp, env.AssistantEmp, 100000L, (string?)null, (decimal?)null),
             (item.ServiceId, item.ServiceName, item.Unit, item.Region, item.Note, item.EstimatedStart, item.EstimatedMinutes, item.ResponsibleDentistId, item.AssistantId, item.AgreedUnitPriceVnd, item.DiscountType, item.DiscountValue));

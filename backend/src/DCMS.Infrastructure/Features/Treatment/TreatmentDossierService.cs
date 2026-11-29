@@ -445,9 +445,16 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
             .GroupBy(x => x.DossierId).Select(g => new { DossierId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.DossierId, x => x.Count, ct);
         var verifiedPatientIds = await patientIds.ToArrayAsync(ct);
-        var activities = await db.ClinicalActivities.AsNoTracking()
-            .Where(x => dossierIds.Contains(x.DossierId))
-            .OrderByDescending(x => x.PerformedAt).ToArrayAsync(ct);
+        var sourceActivities = await db.ClinicalActivities.AsNoTracking()
+            .Where(x => dossierIds.Contains(x.DossierId)).ToArrayAsync(ct);
+        // Sheet edits/deletes live in dossier events; show the patient what the treatment sheet shows.
+        var overrides = new Dictionary<Guid, ActivityDto>();
+        foreach (var id in dossierIds)
+            foreach (var (key, value) in await TreatmentBookingQueries.ActivityOverridesAsync(db, id, ct)) overrides[key] = value;
+        var activities = sourceActivities
+            .Select(x => overrides.TryGetValue(x.Id, out var o) ? o : ActivityDto.From(x))
+            .Where(x => !x.SheetDeleted)
+            .OrderByDescending(x => x.PerformedAt).ToArray();
         // Legacy finance rows are archived before the compact-schema migration drops their tables.
         var archived = dossierIds.Length == 0 ? [] : await db.Database.SqlQuery<string>($"""
             SELECT jsonb_build_object('source', a."Target", 'row', item.row)::text AS "Value"

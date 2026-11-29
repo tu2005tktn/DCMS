@@ -78,7 +78,7 @@ export default function TreatmentSheetDraftRow({ kind, dossier, options, context
       if ('estimatedMinutes' in changed) form.setFields([{ name: 'estimatedMinutes', errors: [] }]);
       setDirty(true); setError(undefined);
     }}><tr className="treatment-sheet-edit-row" aria-label={kind === 'plan' ? 'Nhập hạng mục kế hoạch' : 'Nhập quá trình điều trị'}>
-    <td>{field('date', <Input type="date" size="small" aria-label={kind === 'plan' ? 'Ngày dự kiến' : 'Ngày thực hiện'} />)}</td>
+    <td>{field('date', <Input type="date" min="2000-01-01" max="2100-12-31" size="small" aria-label={kind === 'plan' ? 'Ngày dự kiến' : 'Ngày thực hiện'} />)}</td>
     <td><Form.Item name="toothNumbers" className="treatment-sheet-cell-field" rules={[{ validator: (_, v?: string) =>
       !v || v.split(/[,;\s]+/).filter(Boolean).every(isFdi) ? Promise.resolve() : Promise.reject(new Error('Nhập mã FDI, ví dụ 25, 26, 46.')) }]}>
       <Input size="small" aria-label="Răng" placeholder="25, 26, 46" maxLength={100} /></Form.Item></td>

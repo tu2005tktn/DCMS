@@ -26,7 +26,7 @@ public sealed class GeneralSettingsServiceTests
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(owner, false, [], permissions, []));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
+            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -122,7 +122,7 @@ public sealed class GeneralSettingsServiceTests
     public async Task UT_SET_12_GetAsync_khong_co_quyen_doc_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc(denied: "settings.general.read").GetAsync(env.Owner, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc(denied: "settings.general.read").GetAsync(env.Owner, CancellationToken.None), 403, "MSG05");
     }
 
     // ================= SaveAsync =================
@@ -141,8 +141,8 @@ public sealed class GeneralSettingsServiceTests
         { "UT-SET-14 Mã yêu cầu rỗng", "noKey", 400, "MSG04" },
         { "UT-SET-15 Thiếu lý do", "noReason", 400, "MSG02" },
         { "UT-SET-16 Lý do 501 ký tự", "reason501", 400, "MSG03" },
-        { "UT-SET-17 Phiên bản cũ", "stale", 409, "MSG111" },
-        { "UT-SET-18 Không có thay đổi", "same", 400, "SETTINGS_NO_CHANGE" },
+        { "UT-SET-17 Phiên bản cũ", "stale", 409, "MSG41" },
+        { "UT-SET-18 Không có thay đổi", "same", 400, "MSG88" },
         { "UT-SET-19 Thiết lập null", "nullSettings", 400, "MSG04" },
         { "UT-SET-20 Thời gian tự đăng xuất 7 phút không nằm trong lựa chọn", "idle7", 400, "MSG04" },
         { "UT-SET-21 Chế độ mã lạ", "badMode", 400, "MSG04" },
@@ -182,7 +182,7 @@ public sealed class GeneralSettingsServiceTests
     public async Task UT_SET_26_SaveAsync_khong_co_quyen_quan_ly_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc(denied: "settings.general.manage").SaveAsync(env.Owner, new(0, Guid.NewGuid(), "x", GeneralSettings.Default), CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc(denied: "settings.general.manage").SaveAsync(env.Owner, new(0, Guid.NewGuid(), "x", GeneralSettings.Default), CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class GeneralSettingsServiceTests
         var again = await env.Save(key: key);
         Assert.Equal((first.Version, first.EffectiveAt), (again.Version, again.EffectiveAt));
         Assert.Equal(1, await env.Db.ClinicSettingsVersions.CountAsync());
-        await Rejects(() => env.Save(s => s with { StaffIdleTimeoutMinutes = 90 }, key: key), 409, "MSG111");
+        await Rejects(() => env.Save(s => s with { StaffIdleTimeoutMinutes = 90 }, key: key), 409, "MSG41");
     }
 
     // ================= PreviewAsync =================
@@ -242,7 +242,7 @@ public sealed class GeneralSettingsServiceTests
     {
         await using var env = await NewEnv();
         await Rejects(() => env.Svc().PreviewAsync(env.Owner, new(0, null), CancellationToken.None), 400, "MSG04");
-        await Rejects(() => env.Svc(denied: "settings.general.manage").PreviewAsync(env.Owner, new(0, GeneralSettings.Default), CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc(denied: "settings.general.manage").PreviewAsync(env.Owner, new(0, GeneralSettings.Default), CancellationToken.None), 403, "MSG05");
     }
 
     // ================= RestorePreviewAsync / RestoreAsync =================
@@ -265,11 +265,11 @@ public sealed class GeneralSettingsServiceTests
     {
         await using var env = await NewEnv();
         await env.Save();
-        await Rejects(() => env.Svc().RestorePreviewAsync(env.Owner, new(99, 1), CancellationToken.None), 404, "MSG113");
-        await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(99, 1, Guid.NewGuid(), "x"), CancellationToken.None), 404, "MSG113");
-        await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(1, 1, Guid.NewGuid(), "x"), CancellationToken.None), 400, "SETTINGS_NO_CHANGE");
-        await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(1, 5, Guid.NewGuid(), "x"), CancellationToken.None), 409, "MSG111");
-        await Rejects(() => env.Svc(denied: "settings.general.manage").RestorePreviewAsync(env.Owner, new(1, 1), CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().RestorePreviewAsync(env.Owner, new(99, 1), CancellationToken.None), 404, "MSG42");
+        await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(99, 1, Guid.NewGuid(), "x"), CancellationToken.None), 404, "MSG42");
+        await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(1, 1, Guid.NewGuid(), "x"), CancellationToken.None), 400, "MSG88");
+        await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(1, 5, Guid.NewGuid(), "x"), CancellationToken.None), 409, "MSG41");
+        await Rejects(() => env.Svc(denied: "settings.general.manage").RestorePreviewAsync(env.Owner, new(1, 1), CancellationToken.None), 403, "MSG05");
     }
 
     // ================= HistoryAsync =================
@@ -305,7 +305,7 @@ public sealed class GeneralSettingsServiceTests
         Assert.Equal("BN", dto.Prefix);
         Assert.True(dto.NextNumber >= 1);
         Assert.Equal($"BN{dto.NextNumber:000000}", dto.NextCode);
-        await Rejects(() => env.Svc(denied: "settings.general.read").SequenceAsync(env.Owner, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc(denied: "settings.general.read").SequenceAsync(env.Owner, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -336,8 +336,8 @@ public sealed class GeneralSettingsServiceTests
         { "UT-SET-36 Mã yêu cầu rỗng", "noKey", 400, "MSG04" },
         { "UT-SET-37 Thiếu lý do", "noReason", 400, "MSG02" },
         { "UT-SET-38 Lý do 501 ký tự", "reason501", 400, "MSG03" },
-        { "UT-SET-39 Số kỳ vọng sai", "stale", 409, "MSG111" },
-        { "UT-SET-40 Số tiếp theo không đổi", "same", 400, "SETTINGS_NO_CHANGE" },
+        { "UT-SET-39 Số kỳ vọng sai", "stale", 409, "MSG41" },
+        { "UT-SET-40 Số tiếp theo không đổi", "same", 400, "MSG88" },
         { "UT-SET-41 Số tiếp theo bằng 0", "zero", 400, "MSG04" },
     };
 
@@ -371,7 +371,7 @@ public sealed class GeneralSettingsServiceTests
         var again = await env.Svc().UpdateSequenceAsync(env.Owner, request, CancellationToken.None);
         Assert.Equal(result.NextNumber, again.NextNumber);
         Assert.Equal(current + 3, (await env.Svc().SequenceAsync(env.Owner, CancellationToken.None)).NextNumber);
-        await Rejects(() => env.Svc().UpdateSequenceAsync(env.Owner, request with { Reason = "Khác" }, CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Svc().UpdateSequenceAsync(env.Owner, request with { Reason = "Khác" }, CancellationToken.None), 409, "MSG41");
         var backwards = new UpdatePatientCodeSequenceRequest(current + 3, Guid.NewGuid(), "Lùi", current);
         await Rejects(() => env.Svc().UpdateSequenceAsync(env.Owner, backwards, CancellationToken.None), 400, "MSG04");
     }

@@ -106,11 +106,11 @@ public sealed class AppointmentQueryServiceTests
     public async Task Options_UT_AQS_01_rejects_unknown_inactive_public_or_employee_less_accounts()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().OptionsAsync(2147483000, default), 403, "MSG06");
-        await Rejects(() => env.Svc().OptionsAsync(env.Customer, default), 403, "MSG06");           // not a staff account
-        await Rejects(() => env.Svc().OptionsAsync(env.Staffless, default), 403, "MSG06");          // no employee profile
+        await Rejects(() => env.Svc().OptionsAsync(2147483000, default), 403, "MSG05");
+        await Rejects(() => env.Svc().OptionsAsync(env.Customer, default), 403, "MSG05");           // not a staff account
+        await Rejects(() => env.Svc().OptionsAsync(env.Staffless, default), 403, "MSG05");          // no employee profile
         await env.Mutate(env.Assistant, u => u.IsActive = false);
-        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, default), 403, "MSG06");
+        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, default), 403, "MSG05");
     }
 
     // ================= OptionsAsync =================
@@ -141,7 +141,7 @@ public sealed class AppointmentQueryServiceTests
     {
         await using var env = await NewEnv();
         env.Access.Assigned = true; env.Access.Branches = [env.Other];
-        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, default), 403, "MSG06");           // assigned scope excludes the member branch
+        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, default), 403, "MSG05");           // assigned scope excludes the member branch
         env.Access.Owner = true;
         var options = await env.Svc().OptionsAsync(env.Assistant, default);
         Assert.Contains(options.Branches, x => x.Id == env.Branch);
@@ -154,7 +154,7 @@ public sealed class AppointmentQueryServiceTests
         await using var env = await NewEnv();
         env.Access.Owner = true;
         await env.Db.Set<SchedulingBranch>().ExecuteUpdateAsync(s => s.SetProperty(x => x.Active, false));
-        try { await Rejects(() => env.Svc().OptionsAsync(env.Assistant, default), 403, "MSG06"); }
+        try { await Rejects(() => env.Svc().OptionsAsync(env.Assistant, default), 403, "MSG05"); }
         finally { await env.Db.Set<SchedulingBranch>().ExecuteUpdateAsync(s => s.SetProperty(x => x.Active, true)); }
     }
 
@@ -163,7 +163,7 @@ public sealed class AppointmentQueryServiceTests
     {
         await using var env = await NewEnv();
         await env.SetMember(env.DentistEmp, m => m.Active = false);
-        await Rejects(() => env.Svc().OptionsAsync(env.Dentist, default), 403, "MSG06");
+        await Rejects(() => env.Svc().OptionsAsync(env.Dentist, default), 403, "MSG05");
     }
 
     // ================= ScopeAsync via CalendarAsync / ListAsync / DetailAsync =================
@@ -171,8 +171,8 @@ public sealed class AppointmentQueryServiceTests
     public async Task Scope_UT_AQS_07_branch_outside_the_staff_membership_is_forbidden()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().ListAsync(env.Elsewhere, new(env.Branch, Today, Today, null, null, 1, 20), default), 403, "MSG06");
-        await Rejects(() => env.Svc().CalendarAsync(env.Elsewhere, env.Branch, Today, Today, null, null, default), 403, "MSG06");
+        await Rejects(() => env.Svc().ListAsync(env.Elsewhere, new(env.Branch, Today, Today, null, null, 1, 20), default), 403, "MSG05");
+        await Rejects(() => env.Svc().CalendarAsync(env.Elsewhere, env.Branch, Today, Today, null, null, default), 403, "MSG05");
     }
 
     [Fact]
@@ -180,10 +180,10 @@ public sealed class AppointmentQueryServiceTests
     {
         await using var env = await NewEnv();
         env.Access.Assigned = true; env.Access.Branches = [env.Other];
-        await Rejects(() => env.Svc().ListAsync(env.Assistant, new(env.Branch, Today, Today, null, null, 1, 20), default), 403, "MSG06");
+        await Rejects(() => env.Svc().ListAsync(env.Assistant, new(env.Branch, Today, Today, null, null, 1, 20), default), 403, "MSG05");
         env.Access.Owner = true;                                                                // owner: branch must exist and be active, membership not needed
         Assert.NotNull(await env.Svc().ListAsync(env.Elsewhere, new(env.Branch, Today, Today, null, null, 1, 20), default));
-        await Rejects(() => env.Svc().ListAsync(env.Assistant, new(2147483000, Today, Today, null, null, 1, 20), default), 403, "MSG06");
+        await Rejects(() => env.Svc().ListAsync(env.Assistant, new(2147483000, Today, Today, null, null, 1, 20), default), 403, "MSG05");
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class AppointmentQueryServiceTests
     {
         await using var env = await NewEnv();
         await env.SetMember(env.DentistEmp, m => m.CanDentist = false);
-        await Rejects(() => env.Svc().ListAsync(env.Dentist, new(env.Branch, Today, Today, null, null, 1, 20), default), 403, "MSG06");
+        await Rejects(() => env.Svc().ListAsync(env.Dentist, new(env.Branch, Today, Today, null, null, 1, 20), default), 403, "MSG05");
         await env.SetMember(env.DentistEmp, m => m.CanManageSchedules = true);
         Assert.NotNull(await env.Svc().ListAsync(env.Dentist, new(env.Branch, Today, Today, null, null, 1, 20), default));   // schedule managers see the whole branch
     }
@@ -287,7 +287,7 @@ public sealed class AppointmentQueryServiceTests
     public async Task ForPatient_UT_AQS_22_unknown_patient_returns_404_MSG113()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().ForPatientAsync(env.Assistant, 2147483000, "ALL", 1, 20, default), 404, "MSG113");
+        await Rejects(() => env.Svc().ForPatientAsync(env.Assistant, 2147483000, "ALL", 1, 20, default), 404, "MSG42");
     }
 
     [Fact]
@@ -304,7 +304,7 @@ public sealed class AppointmentQueryServiceTests
         Assert.Equal([soon.Id, later.Id], await Ids("UPCOMING"));                                  // ascending by start
         Assert.Equal([cancelled.Id, past.Id], await Ids("HISTORY"));                               // descending by start; cancelled counts as history
         Assert.Equal([soon.Id, later.Id], await Ids("UPCOMING", env.Dentist));                    // the dentist sees only own appointments
-        await Rejects(() => env.Svc().ForPatientAsync(env.Elsewhere, env.PatientId, "ALL", 1, 20, default), 403, "MSG06").ContinueWith(_ => { }, TaskContinuationOptions.None);
+        await Rejects(() => env.Svc().ForPatientAsync(env.Elsewhere, env.PatientId, "ALL", 1, 20, default), 403, "MSG05").ContinueWith(_ => { }, TaskContinuationOptions.None);
     }
 
     // ================= DetailAsync =================
@@ -312,9 +312,9 @@ public sealed class AppointmentQueryServiceTests
     public async Task Detail_UT_AQS_24_unknown_appointment_returns_404_and_another_dentists_appointment_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().DetailAsync(env.Assistant, Guid.NewGuid(), default), 404, "MSG113");
+        await Rejects(() => env.Svc().DetailAsync(env.Assistant, Guid.NewGuid(), default), 404, "MSG42");
         var other = await env.Appt(Now.AddHours(1), dentist: env.Dentist2Emp);
-        await Rejects(() => env.Svc().DetailAsync(env.Dentist, other.Id, default), 403, "MSG06");
+        await Rejects(() => env.Svc().DetailAsync(env.Dentist, other.Id, default), 403, "MSG05");
     }
 
     [Theory]
@@ -359,10 +359,10 @@ public sealed class AppointmentQueryServiceTests
     {
         await using var env = await NewEnv();
         await Rejects(() => env.Svc().MineAsync(env.Customer, Mine(from: Today.AddDays(1), to: Today), default), 400, "MSG04");
-        await Rejects(() => env.Svc().MineAsync(env.Assistant, Mine(), default), 403, "MSG06");
-        await Rejects(() => env.Svc().MineAsync(2147483000, Mine(), default), 403, "MSG06");
+        await Rejects(() => env.Svc().MineAsync(env.Assistant, Mine(), default), 403, "MSG05");
+        await Rejects(() => env.Svc().MineAsync(2147483000, Mine(), default), 403, "MSG05");
         await env.Mutate(env.Customer, u => u.IsActive = false);
-        await Rejects(() => env.Svc().MineAsync(env.Customer, Mine(), default), 403, "MSG06");
+        await Rejects(() => env.Svc().MineAsync(env.Customer, Mine(), default), 403, "MSG05");
     }
 
     [Fact]
@@ -410,8 +410,8 @@ public sealed class AppointmentQueryServiceTests
     {
         await using var env = await NewEnv();
         var foreign = await env.Appt(Now.AddDays(1), booker: env.Customer2);
-        await Rejects(() => env.Svc().MineDetailAsync(env.Customer, "LH-NONE", default), 404, "MSG102");
-        await Rejects(() => env.Svc().MineDetailAsync(env.Customer, foreign.Code, default), 404, "MSG102");
+        await Rejects(() => env.Svc().MineDetailAsync(env.Customer, "LH-NONE", default), 404, "MSG37");
+        await Rejects(() => env.Svc().MineDetailAsync(env.Customer, foreign.Code, default), 404, "MSG37");
     }
 
     [Theory]
@@ -467,8 +467,8 @@ public sealed class AppointmentQueryServiceTests
         var a = await env.Appt(Now.AddHours(30));
         Assert.Equal("BOOKED_BY_ME", (await env.Svc().ChangeDetailAsync(env.Customer, a.Code, default)).Access);
         Assert.Equal("STAFF", (await env.Svc().ChangeDetailAsync(env.Assistant, a.Code, default)).Access);
-        await Rejects(() => env.Svc().ChangeDetailAsync(env.Assistant, "LH-NONE", default), 404, "MSG102");
-        await Rejects(() => env.Svc().ChangeDetailAsync(env.Elsewhere, a.Code, default), 403, "MSG06");
+        await Rejects(() => env.Svc().ChangeDetailAsync(env.Assistant, "LH-NONE", default), 404, "MSG37");
+        await Rejects(() => env.Svc().ChangeDetailAsync(env.Elsewhere, a.Code, default), 403, "MSG05");
     }
 
     [Fact]
@@ -476,7 +476,7 @@ public sealed class AppointmentQueryServiceTests
     {
         await using var env = await NewEnv();
         var other = await env.Appt(Now.AddHours(30), dentist: env.Dentist2Emp);
-        await Rejects(() => env.Svc().ChangeDetailAsync(env.Dentist, other.Code, default), 404, "MSG102");
+        await Rejects(() => env.Svc().ChangeDetailAsync(env.Dentist, other.Code, default), 404, "MSG37");
         var own = await env.Appt(Now.AddHours(30));
         Assert.Equal("STAFF", (await env.Svc().ChangeDetailAsync(env.Dentist, own.Code, default)).Access);
     }

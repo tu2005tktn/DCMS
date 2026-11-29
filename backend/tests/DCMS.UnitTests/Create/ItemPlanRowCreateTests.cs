@@ -65,8 +65,10 @@ public sealed class ItemPlanRowCreateTests
         for (var i = 1; i <= 100; i++)
             entity.Items.Add(new TreatmentTemplateItem { TemplateId = plan.Id, Position = i, ServiceId = 1, ServiceName = "Cạo vôi răng" });
         await pg.Db.SaveChangesAsync();
+        // Seeding the rows raises the plan version; send the current one so the item limit, not the version check, answers.
+        var version = Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(pg.Db.TreatmentTemplates).Single(x => x.Id == plan.Id).Version;
 
-        var error = await CreateTestKit.ErrorOf(() => service.SaveRowAsync(dentist, plan.Id, null, Row(plan.Version), default));
+        var error = await CreateTestKit.ErrorOf(() => service.SaveRowAsync(dentist, plan.Id, null, Row(version), default));
 
         Assert.Equal(400, error.Status);
         Assert.Equal(Invalid, error.Message);

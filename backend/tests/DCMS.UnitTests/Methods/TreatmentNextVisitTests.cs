@@ -111,13 +111,13 @@ public sealed class TreatmentNextVisitTests
     public async Task Candidates_UT_NXV_01_guards()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Candidates(patient: 987654321), 404, "MSG113");
-        await Rejects(() => env.Candidates(actor: 987654321), 403, "MSG06");           // unknown account
-        await Rejects(() => env.Candidates(actor: env.Customer), 403, "MSG06");        // not staff
-        await Rejects(() => env.Candidates(actor: env.Assistant), 403, "MSG06");       // staff without the dentist role
-        await Rejects(() => env.Candidates(actor: env.NoEmployee), 403, "MSG06");      // dentist account without an employee record
+        await Rejects(() => env.Candidates(patient: 987654321), 404, "MSG42");
+        await Rejects(() => env.Candidates(actor: 987654321), 403, "MSG05");           // unknown account
+        await Rejects(() => env.Candidates(actor: env.Customer), 403, "MSG05");        // not staff
+        await Rejects(() => env.Candidates(actor: env.Assistant), 403, "MSG05");       // staff without the dentist role
+        await Rejects(() => env.Candidates(actor: env.NoEmployee), 403, "MSG05");      // dentist account without an employee record
         (await env.Db.Users.SingleAsync(x => x.Id == env.Dentist2)).IsActive = false; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Candidates(actor: env.Dentist2), 403, "MSG06");        // inactive
+        await Rejects(() => env.Candidates(actor: env.Dentist2), 403, "MSG05");        // inactive
         Assert.Empty((await env.Candidates()).Items);
     }
 
@@ -273,9 +273,9 @@ public sealed class TreatmentNextVisitTests
     {
         await using var env = await NewEnv();
         var d = await env.Dossier(); var item = await env.Item(d.Id, start: Today);
-        await Rejects(() => env.Preview(Guid.NewGuid(), item.Id, Today), 404, "MSG113");
-        await Rejects(() => env.Preview(d.Id, Guid.NewGuid(), Today), 404, "MSG113");
-        await Rejects(() => env.Preview(d.Id, item.Id, Today, actor: env.Assistant), 403, "MSG06");
+        await Rejects(() => env.Preview(Guid.NewGuid(), item.Id, Today), 404, "MSG42");
+        await Rejects(() => env.Preview(d.Id, Guid.NewGuid(), Today), 404, "MSG42");
+        await Rejects(() => env.Preview(d.Id, item.Id, Today, actor: env.Assistant), 403, "MSG05");
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public sealed class TreatmentNextVisitTests
         var d = await env.Dossier(); var a = await env.Item(d.Id, 1, Today.AddDays(1)); var b = await env.Item(d.Id, 2, null);
         var result = await env.Apply(d.Id, [new(a.Id, Today.AddDays(6)), new(b.Id, Today.AddDays(9))]);
         Assert.Equal(Version + 1, result.Dossier.Version);
-        Assert.Equal("MSG222", result.Notification.Code);
+        Assert.Equal("MSG53", result.Notification.Code);
         var items = await env.Db.TreatmentItems.AsNoTracking().Where(x => x.DossierId == d.Id).ToDictionaryAsync(x => x.Id);
         Assert.Equal((Today.AddDays(6), Today.AddDays(9)), (items[a.Id].EstimatedStart, items[b.Id].EstimatedStart));
         var saved = await env.Db.TreatmentDossiers.AsNoTracking().SingleAsync(x => x.Id == d.Id);
@@ -347,7 +347,7 @@ public sealed class TreatmentNextVisitTests
         var again = await env.Apply(d.Id, [new(a.Id, Today.AddDays(6))], key: key);
         Assert.Equal(first.Dossier.Version, again.Dossier.Version);
         Assert.Equal(Version + 1, (await env.Db.TreatmentDossiers.AsNoTracking().SingleAsync(x => x.Id == d.Id)).Version);
-        await Rejects(() => env.Apply(d.Id, [new(a.Id, Today.AddDays(7))], key: key), 409, "MSG111");
+        await Rejects(() => env.Apply(d.Id, [new(a.Id, Today.AddDays(7))], key: key), 409, "MSG41");
     }
 
     [Fact]
@@ -356,14 +356,14 @@ public sealed class TreatmentNextVisitTests
         await using var env = await NewEnv();
         var d = await env.Dossier(); var a = await env.Item(d.Id, 1, Today.AddDays(1));
         await Rejects(() => env.Apply(d.Id, [new(a.Id, Today)], key: Guid.Empty), 400, "MSG04");
-        await Rejects(() => env.Apply(Guid.NewGuid(), [new(a.Id, Today)]), 404, "MSG113");
-        await Rejects(() => env.Apply(d.Id, [new(a.Id, Today)], actor: env.Assistant), 403, "MSG06");
-        await Rejects(() => env.Apply(d.Id, [new(a.Id, Today)], version: Version - 1), 409, "MSG111");
+        await Rejects(() => env.Apply(Guid.NewGuid(), [new(a.Id, Today)]), 404, "MSG42");
+        await Rejects(() => env.Apply(d.Id, [new(a.Id, Today)], actor: env.Assistant), 403, "MSG05");
+        await Rejects(() => env.Apply(d.Id, [new(a.Id, Today)], version: Version - 1), 409, "MSG41");
         await Rejects(() => env.Apply(d.Id, []), 400, "MSG04");
         await Rejects(() => env.Apply(d.Id, [new(a.Id, Today), new(a.Id, Today.AddDays(1))]), 400, "MSG04");        // duplicate item
         await Rejects(() => env.Apply(d.Id, [new(a.Id, new DateOnly(1999, 12, 31))]), 400, "MSG04");
         await Rejects(() => env.Apply(d.Id, Enumerable.Range(0, 51).Select(i => new PlannedDateInput(Guid.NewGuid(), Today)).ToArray()), 400, "MSG04");
-        await Rejects(() => env.Apply(d.Id, [new(Guid.NewGuid(), Today)]), 404, "MSG113");
+        await Rejects(() => env.Apply(d.Id, [new(Guid.NewGuid(), Today)]), 404, "MSG42");
         var closed = await env.Dossier("Closed"); var ci = await env.Item(closed.Id, 1, Today);
         await Rejects(() => env.Apply(closed.Id, [new(ci.Id, Today.AddDays(1))]), 400, "MSG04");
         Assert.Equal(Today.AddDays(1), (await env.Db.TreatmentItems.AsNoTracking().SingleAsync(x => x.Id == a.Id)).EstimatedStart);
@@ -388,9 +388,9 @@ public sealed class TreatmentNextVisitTests
         var open = await env.Item(d.Id, 1, Today);
         var done = await env.Item(d.Id, 2, Today, done: true);
         var performed = await env.Item(d.Id, 3, Today); await env.Perform(d.Id, performed.Id);
-        await Rejects(() => env.Apply(d.Id, [new(done.Id, Today.AddDays(1))]), 409, "MSG111");
-        await Rejects(() => env.Apply(d.Id, [new(performed.Id, Today.AddDays(1))]), 409, "MSG111");
-        await Rejects(() => env.Apply(d.Id, [new(open.Id, Today.AddDays(1)), new(done.Id, Today.AddDays(1))]), 409, "MSG111");   // all or nothing
+        await Rejects(() => env.Apply(d.Id, [new(done.Id, Today.AddDays(1))]), 409, "MSG41");
+        await Rejects(() => env.Apply(d.Id, [new(performed.Id, Today.AddDays(1))]), 409, "MSG41");
+        await Rejects(() => env.Apply(d.Id, [new(open.Id, Today.AddDays(1)), new(done.Id, Today.AddDays(1))]), 409, "MSG41");   // all or nothing
         Assert.Equal(Today, (await env.Db.TreatmentItems.AsNoTracking().SingleAsync(x => x.Id == open.Id)).EstimatedStart);
     }
 }

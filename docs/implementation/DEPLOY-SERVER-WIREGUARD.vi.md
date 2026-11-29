@@ -102,6 +102,12 @@ ClamAV đã bị gỡ khỏi hệ thống (service, cấu hình, biến môi tr�
 - Domain `nhakhoangockhang.id.vn` dùng nameserver Cloudflare. Container `cloudflared` (profile `public`, bật bằng `COMPOSE_PROFILES=public` trong `.env`) giữ kết nối ra Cloudflare bằng `CLOUDFLARE_TUNNEL_TOKEN` trong `.env`; server không mở cổng ra Internet.
 - Trong Cloudflare Zero Trust, tunnel `dcms` có Public Hostname `nhakhoangockhang.id.vn` (và `www`) trỏ tới `http://web:80`. Nginx phục vụ web và chuyển `/api`, `/hubs`, `/health` tới API như trong VPN.
 - `PUBLIC_WEB_URL=https://nhakhoangockhang.id.vn` (dùng cho URL quay lại PayOS). Truy cập qua VPN bằng `http://192.168.10.251` vẫn hoạt động.
+- Bắt buộc HTTPS cho đường public (system test 5.4 TC-SEC-002, 21/11/2026). Trước đó `http://nhakhoangockhang.id.vn` trả 200 cho cả web lẫn `/api`, không chuyển hướng và không có HSTS. Cloudflare gửi `X-Forwarded-Proto` theo giao thức khách dùng. Nginx đọc header này và xử lý như sau:
+  - `http`: trả 301 sang `https://$host$request_uri`.
+  - `https`: thêm `Strict-Transport-Security: max-age=31536000`.
+  - Không có header (truy cập VPN trực tiếp vào `web:80`): giữ HTTP như cũ.
+  - API nhận `X-Forwarded-Proto` gốc thay vì `$scheme` (luôn là `http` sau tunnel).
+- Có thể bật thêm "Always Use HTTPS" trong Cloudflare (SSL/TLS → Edge Certificates). Cách sửa ở nginx vẫn đúng khi tùy chọn này chưa bật.
 
 ## Giới hạn hiện tại
 

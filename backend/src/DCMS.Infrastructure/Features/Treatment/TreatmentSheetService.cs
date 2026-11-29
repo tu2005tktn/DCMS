@@ -17,12 +17,17 @@ public sealed partial class TreatmentDossierService
         string? Region = null, int? EstimatedMinutes = null, string? LabWork = null,
         DCMS.Application.Features.SystemSettings.MaterialUseLine[]? Materials = null);
 
+    internal static readonly DateOnly MinSheetDate = new(2000, 1, 1);
+    internal static readonly DateOnly MaxSheetDate = new(2100, 12, 31);
+
     private static SheetRow ReadRow(JsonElement json)
     {
         SheetRow row;
         try { row = json.Deserialize<SheetRow>(Json) ?? throw Error("MSG04"); }
         catch (JsonException) { throw Error("MSG04"); }
         if (row.LabWork?.Length > 1000 || row.EstimatedMinutes is < 1 or > 480) throw Error("MSG04");
+        // A mistyped year (e.g. 0006-11-03 from a date picker) must not reach the sheet, payments or statistics.
+        if (row.Date is { } date && (date < MinSheetDate || date > MaxSheetDate)) throw Error("MSG04");
         if (row.ServiceId < 1 || row.DentistId < 1 || row.CostVnd < 0 || row.CostVnd > 9_000_000_000_000_000L || row.Quantity <= 0
             || row.Quantity > 999999 || decimal.Round(row.Quantity, 3) != row.Quantity
             || row.UnitPriceVnd is < 0 or > 1_000_000_000_000L || row.Note?.Length > 1000 || row.Region?.Length > 80

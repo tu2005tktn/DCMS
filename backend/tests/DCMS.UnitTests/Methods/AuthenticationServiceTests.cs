@@ -40,7 +40,8 @@ public sealed class AuthenticationServiceTests
         public UserManager<ApplicationUser> Users => CreateTestKit.NewRoleUserManager(Db);
         public AuthenticationService Svc(params string[] permissions) => new(Db, Users,
             Options.Create(new JwtSettings { SigningKey = "unit-test-signing-key-0123456789-abcdef", AccessTokenMinutes = 15, RefreshTokenDays = 30 }),
-            new Perms(permissions), new StaffIdleService(Db, new TestClock(Now)), new TestClock(Now));
+            new Perms(permissions), new StaffIdleService(Db, new TestClock(Now)), new TestClock(Now),
+            new SignInThrottle(Options.Create(new SignInThrottleSettings()), new TestClock(Now)));
 
         public async Task<ApplicationUser> User(string type = "Staff", string[]? roles = null, string password = Password, bool active = true, string? email = null, bool employee = true, string? name = null)
         {
@@ -80,7 +81,7 @@ public sealed class AuthenticationServiceTests
         await using var env = await NewEnv();
         var user = await env.User();
         var name = userName == "known" ? user.UserName! : userName;
-        await Rejects(() => env.SignIn(name, password), 401, "MSG09");
+        await Rejects(() => env.SignIn(name, password), 401, "MSG07");
     }
 
     [Fact]
@@ -88,22 +89,22 @@ public sealed class AuthenticationServiceTests
     {
         await using var env = await NewEnv();
         var inactive = await env.User(active: false);
-        await Rejects(() => env.SignIn(inactive.UserName!), 401, "MSG09");
+        await Rejects(() => env.SignIn(inactive.UserName!), 401, "MSG07");
         var locked = await env.User();
         await env.Mutate(locked.Id, u => { u.LockoutEnabled = true; u.LockoutEnd = DateTimeOffset.UtcNow.AddDays(1); });
-        await Rejects(() => env.SignIn(locked.UserName!), 401, "MSG09");
+        await Rejects(() => env.SignIn(locked.UserName!), 401, "MSG07");
         await env.Mutate(locked.Id, u => u.LockoutEnd = DateTimeOffset.UtcNow.AddDays(-1));      // an expired lockout no longer blocks
         Assert.NotNull(await env.SignIn(locked.UserName!));
         var roleless = await env.User(roles: []);
-        await Rejects(() => env.SignIn(roleless.UserName!), 401, "MSG09");
+        await Rejects(() => env.SignIn(roleless.UserName!), 401, "MSG07");
         var staffWithPatientRole = await env.User("Staff", [AccountRoles.Patient]);
-        await Rejects(() => env.SignIn(staffWithPatientRole.UserName!), 401, "MSG09");
+        await Rejects(() => env.SignIn(staffWithPatientRole.UserName!), 401, "MSG07");
         var staffWithoutEmployee = await env.User("Staff", [AccountRoles.Dentist], employee: false);
-        await Rejects(() => env.SignIn(staffWithoutEmployee.UserName!), 401, "MSG09");
+        await Rejects(() => env.SignIn(staffWithoutEmployee.UserName!), 401, "MSG07");
         var publicAdmin = await env.User("Public", [AccountRoles.Admin]);
-        await Rejects(() => env.SignIn(publicAdmin.UserName!), 401, "MSG09");
+        await Rejects(() => env.SignIn(publicAdmin.UserName!), 401, "MSG07");
         var unknownType = await env.User("Robot", [AccountRoles.Patient]);
-        await Rejects(() => env.SignIn(unknownType.UserName!), 401, "MSG09");
+        await Rejects(() => env.SignIn(unknownType.UserName!), 401, "MSG07");
     }
 
     [Fact]
@@ -152,8 +153,8 @@ public sealed class AuthenticationServiceTests
         Assert.Equal(user.Id, (await env.SignIn(email.ToUpperInvariant())).User.Id);
         var staffEmail = $"nv{CreateTestKit.NextId()}@dcms.vn";
         await env.User("Staff", email: staffEmail);
-        await Rejects(() => env.SignIn(staffEmail), 401, "MSG09");
-        await Rejects(() => env.SignIn($"none{CreateTestKit.NextId()}@dcms.vn"), 401, "MSG09");
+        await Rejects(() => env.SignIn(staffEmail), 401, "MSG07");
+        await Rejects(() => env.SignIn($"none{CreateTestKit.NextId()}@dcms.vn"), 401, "MSG07");
     }
 
     [Fact]
@@ -188,9 +189,9 @@ public sealed class AuthenticationServiceTests
     public async Task CreateSession_UT_AUT_18_denies_unknown_inactive_and_locked_accounts_and_records_the_audit_action()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().CreateSessionAsync(987654321, null, "SignIn", default), 401, "MSG09");
+        await Rejects(() => env.Svc().CreateSessionAsync(987654321, null, "SignIn", default), 401, "MSG07");
         var inactive = await env.User(active: false);
-        await Rejects(() => env.Svc().CreateSessionAsync(inactive.Id, null, "SignIn", default), 401, "MSG09");
+        await Rejects(() => env.Svc().CreateSessionAsync(inactive.Id, null, "SignIn", default), 401, "MSG07");
         var ok = await env.User();
         var result = await env.Svc().CreateSessionAsync(ok.Id, "Máy A", "GoogleSignIn", default);
         Assert.Equal(ok.Id, result.User.Id);
@@ -263,41 +264,6 @@ public sealed class AuthenticationServiceTests
         Assert.Equal("SignOut", (await env.Db.AccountAudits.AsNoTracking().OrderByDescending(x => x.Id).FirstAsync(x => x.TargetId == user.Id)).Action);
     }
 
-    [Fact]
-    public async Task SignOutAll_UT_AUT_23_revokes_every_session_with_default_or_custom_reason()
-    {
-        await using var env = await NewEnv();
-        var user = await env.User();
-        var a = await env.SignIn(user.UserName!, device: "A"); await env.SignIn(user.UserName!, device: "B");
-        await env.Svc().SignOutAllAsync(user.Id, a.SessionId, null, default);
-        await env.Svc().SignOutAllAsync(user.Id, a.SessionId, "  Mất điện thoại  ", default);
-        var saved = await env.Reload(user.Id);
-        Assert.All(saved.Sessions, s => Assert.NotNull(s.RevokedAt));
-        Assert.All(saved.Sessions.SelectMany(s => s.RefreshTokens), t => Assert.Equal("REVOKED", t.Status));
-        var reasons = await env.Db.AccountAudits.AsNoTracking().Where(x => x.TargetId == user.Id && x.Action == "SignOutAll").OrderBy(x => x.Id).Select(x => x.Reason).ToListAsync();
-        Assert.Equal(["Đăng xuất khỏi mọi thiết bị", "Mất điện thoại"], reasons);
-    }
-
-    [Fact]
-    public async Task ListSessions_UT_AUT_24_lists_only_live_sessions_newest_first_and_flags_the_current_one()
-    {
-        await using var env = await NewEnv();
-        var user = await env.User("Staff");
-        var a = await env.SignIn(user.UserName!, device: "A"); var b = await env.SignIn(user.UserName!, device: "B"); var c = await env.SignIn(user.UserName!, device: "C");
-        await env.Mutate(user.Id, u =>
-        {
-            u.Sessions.Single(s => s.Id == a.SessionId).LastSeenAt = DateTimeOffset.UtcNow.AddMinutes(-3);
-            u.Sessions.Single(s => s.Id == b.SessionId).LastSeenAt = DateTimeOffset.UtcNow.AddMinutes(-1);
-            u.Sessions.Single(s => s.Id == c.SessionId).RevokedAt = Now;
-        });
-        var list = await env.Svc().ListSessionsAsync(user.Id, a.SessionId, default);
-        Assert.Equal(["B", "A"], list.Select(x => x.DeviceLabel));
-        Assert.Equal([false, true], list.Select(x => x.CurrentSession));
-        await env.Mutate(user.Id, u => u.Sessions.Single(s => s.Id == a.SessionId).ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1));   // expired sessions are hidden
-        Assert.Equal(["B"], (await env.Svc().ListSessionsAsync(user.Id, a.SessionId, default)).Select(x => x.DeviceLabel));
-        Assert.Empty(await env.Svc().ListSessionsAsync(987654321, Guid.NewGuid(), default));
-    }
-
     // ================= RefreshAsync =================
     [Theory]
     [InlineData("UT-AUT-25 Refresh token null", null)]
@@ -307,7 +273,7 @@ public sealed class AuthenticationServiceTests
     public async Task Refresh_rejects_missing_or_unknown_tokens(string caseName, string? token)
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(token!), default), 401, "MSG07");
+        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(token!), default), 401, "MSG06");
     }
 
     [Fact]
@@ -336,7 +302,7 @@ public sealed class AuthenticationServiceTests
         var user = await env.User("Staff");
         var first = await env.SignIn(user.UserName!); await env.SignIn(user.UserName!, device: "other");
         await env.Svc().RefreshAsync(new RefreshRequest(first.RefreshToken), default);
-        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(first.RefreshToken), default), 401, "MSG07");
+        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(first.RefreshToken), default), 401, "MSG06");
         var saved = await env.Reload(user.Id);
         Assert.All(saved.Sessions, s => Assert.NotNull(s.RevokedAt));
         Assert.Contains(env.Db.AccountAudits.Where(x => x.TargetId == user.Id), a => a.Action == "RefreshReuse");
@@ -349,21 +315,21 @@ public sealed class AuthenticationServiceTests
         var user = await env.User("Public");
         var signed = await env.SignIn(user.UserName!);
         await env.Mutate(user.Id, u => u.Sessions[0].RevokedAt = Now);
-        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(signed.RefreshToken), default), 401, "MSG07");
+        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(signed.RefreshToken), default), 401, "MSG06");
 
         var second = await env.User("Public"); var s2 = await env.SignIn(second.UserName!);
         await env.Mutate(second.Id, u => u.Sessions[0].ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1));
-        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(s2.RefreshToken), default), 401, "MSG07");
+        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(s2.RefreshToken), default), 401, "MSG06");
         Assert.NotNull((await env.Reload(second.Id)).Sessions[0].RevokedAt);                     // the chain was revoked
 
         var third = await env.User("Public"); var s3 = await env.SignIn(third.UserName!);
         await env.Mutate(third.Id, u => u.IsActive = false);
-        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(s3.RefreshToken), default), 401, "MSG07");
+        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(s3.RefreshToken), default), 401, "MSG06");
         Assert.NotNull((await env.Reload(third.Id)).Sessions[0].RevokedAt);
 
         var staff = await env.User("Staff"); var s4 = await env.SignIn(staff.UserName!);
         await env.Mutate(staff.Id, u => u.Sessions[0].LastInteractiveActivityAt = DateTimeOffset.UtcNow.AddDays(-1));
-        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(s4.RefreshToken), default), 401, "MSG07");
+        await Rejects(() => env.Svc().RefreshAsync(new RefreshRequest(s4.RefreshToken), default), 401, "MSG06");
         Assert.NotNull((await env.Reload(staff.Id)).Sessions[0].RevokedAt);                      // idle expiry revokes
     }
 

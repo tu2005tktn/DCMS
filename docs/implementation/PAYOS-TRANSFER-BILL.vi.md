@@ -5,7 +5,8 @@
 1. Đặt `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` trong `.env` ở root. `PAYOS_WEB_BASE_URL` chỉ cần khi muốn ghi đè URL quay lại (mặc định dùng `Cors:AllowedOrigins:0`); biến này không ảnh hưởng kết nối API PayOS. Không đưa khóa vào `web/.env` hoặc Git. Script `infrastructure/scripts/import-development-env.ps1` nạp các biến vào backend; khởi động API qua `start-api.ps1` như hướng dẫn README.
 2. Áp migration `20261106153353_TreatmentPayOsOrders` lên cơ sở dữ liệu mục tiêu bằng quy trình migration hiện có. Không chạy migration trên dữ liệu thật khi chưa có kế hoạch sao lưu/triển khai phù hợp.
 3. Để webhook hoạt động khi khách đóng bill, công bố API qua HTTPS và đăng ký `https://<api-host>/api/payments/payos/webhook` với kênh PayOS. Cấu hình 4 biến `.env` không tự đăng ký webhook. Worker backend vẫn hỏi PayOS mỗi 30 giây cho lệnh Pending khi API đang chạy, và bill hỏi trạng thái mỗi 3 giây.
-4. Kiểm tra một giao dịch tiền nhỏ có kiểm soát trên kênh PayOS sau khi môi trường triển khai hoàn chỉnh: QR hiển thị ngay trong DCMS, trạng thái Pending trước khi chuyển, Paid sau khi PayOS báo đủ tiền, lịch sử phiếu chỉ tăng một lần. Không dùng dữ liệu bệnh nhân thật trong lần thử đầu.
+4. `PayOs:BaseUrl` (biến môi trường `PayOs__BaseUrl`) là tùy chọn và mặc định là `https://api-merchant.payos.vn/`. Chỉ đổi giá trị này khi chạy kiểm thử với một payOS giả cục bộ (system test 5.4, 21/11/2026: TC-SEC-014, TC-REL-003, TC-PERF-009). Production để trống. Cách kiểm tra chữ ký webhook không thay đổi.
+5. Kiểm tra một giao dịch tiền nhỏ có kiểm soát trên kênh PayOS sau khi môi trường triển khai hoàn chỉnh: QR hiển thị ngay trong DCMS, trạng thái Pending trước khi chuyển, Paid sau khi PayOS báo đủ tiền, lịch sử phiếu chỉ tăng một lần. Không dùng dữ liệu bệnh nhân thật trong lần thử đầu.
 
 ## Đã kiểm tra trong workspace
 

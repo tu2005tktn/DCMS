@@ -28,7 +28,7 @@ namespace DCMS.UnitTests.Methods;
 public sealed class FamilyRecordServiceTests
 {
     private static readonly DateTimeOffset Now = new(2030, 1, 10, 2, 0, 0, TimeSpan.Zero);
-    private const string Denied = "FAMILY_ACCESS_DENIED", Missing = "FAMILY_ACCESS_NOT_FOUND", Invalid = "FAMILY_ACCESS_VALIDATION";
+    private const string Denied = "MSG72", Missing = "MSG71", Invalid = "MSG70";
 
     private sealed class Access : ISettingsAccess
     {
@@ -37,7 +37,7 @@ public sealed class FamilyRecordServiceTests
         public string[] Denied = [];
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, false, Roles, [], Branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            Denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
+            Denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -242,7 +242,7 @@ public sealed class FamilyRecordServiceTests
         await using var env = await NewEnv();
         var key = Guid.NewGuid();
         await env.Submit(code: "BN1", key: key);
-        await Rejects(() => env.Submit(code: "BN2", key: key), 409, "MSG111");
+        await Rejects(() => env.Submit(code: "BN2", key: key), 409, "MSG41");
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class FamilyRecordServiceTests
     {
         await using var env = await NewEnv();
         await env.Seed("Verified", env.N, Now.AddDays(10), member: env.MemberId);
-        await Rejects(() => env.Submit(), 409, "MSG111");
+        await Rejects(() => env.Submit(), 409, "MSG41");
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public sealed class FamilyRecordServiceTests
     {
         await using var env = await NewEnv();
         var row = await env.Seed(status, env.N, member: env.MemberId);
-        await Rejects(() => env.Svc().WithdrawAsync(env.Owner, env.MemberId, row.Id, new(expectedVersion, Guid.NewGuid()), default), 409, "MSG111");
+        await Rejects(() => env.Svc().WithdrawAsync(env.Owner, env.MemberId, row.Id, new(expectedVersion, Guid.NewGuid()), default), 409, "MSG41");
         Assert.Equal(status, (await env.Row(row.Id)).Status);
     }
 
@@ -421,7 +421,7 @@ public sealed class FamilyRecordServiceTests
         env.Access.Roles = [AccountRoles.Dentist];
         await Rejects(() => Queue(env), 403, Denied);
         env.Access.Roles = [AccountRoles.ClinicAssistant]; env.Access.Denied = ["patient-links.read"];
-        await Rejects(() => Queue(env), 403, "MSG06");
+        await Rejects(() => Queue(env), 403, "MSG05");
     }
 
     [Fact]
@@ -496,7 +496,7 @@ public sealed class FamilyRecordServiceTests
         env.Access.Roles = [AccountRoles.Dentist];
         await Rejects(() => env.Svc().DetailAsync(env.Assistant, row.Id, default), 403, Denied);
         env.Access.Roles = [AccountRoles.ClinicAssistant]; env.Access.Denied = ["patient-links.read"];
-        await Rejects(() => env.Svc().DetailAsync(env.Assistant, row.Id, default), 403, "MSG06");
+        await Rejects(() => env.Svc().DetailAsync(env.Assistant, row.Id, default), 403, "MSG05");
     }
 
     [Fact]
@@ -547,7 +547,7 @@ public sealed class FamilyRecordServiceTests
         var row = await env.Seed("Pending");
         await Rejects(() => env.Svc().CandidatesAsync(env.Assistant, hidden.Id, "x", default), 404, Missing);
         env.Access.Denied = ["patient-links.verify"];
-        await Rejects(() => env.Svc().CandidatesAsync(env.Assistant, row.Id, "x", default), 403, "MSG06");
+        await Rejects(() => env.Svc().CandidatesAsync(env.Assistant, row.Id, "x", default), 403, "MSG05");
     }
 
     [Fact]
@@ -638,7 +638,7 @@ public sealed class FamilyRecordServiceTests
         var first = await env.Verify(row.Id, cmd);
         Same(first, await env.Verify(row.Id, cmd));
         Assert.Single(await env.Audits(row.Id));
-        await Rejects(() => env.Verify(row.Id, cmd with { VerificationNote = "Khác" }), 409, "MSG111");
+        await Rejects(() => env.Verify(row.Id, cmd with { VerificationNote = "Khác" }), 409, "MSG41");
     }
 
     [Fact]
@@ -647,9 +647,9 @@ public sealed class FamilyRecordServiceTests
         await using var env = await NewEnv();
         await AddVisit(env);
         var row = await env.Pending();
-        await Rejects(() => env.Verify(row.Id, env.Cmd(version: 2)), 409, "MSG111");
+        await Rejects(() => env.Verify(row.Id, env.Cmd(version: 2)), 409, "MSG41");
         var rejected = await env.Seed("Rejected", env.N, member: await env.NewMember(env.Owner, "Trần Thị Mai", new DateOnly(1990, 1, 1)));
-        await Rejects(() => env.Verify(rejected.Id, env.Cmd()), 409, "MSG111");
+        await Rejects(() => env.Verify(rejected.Id, env.Cmd()), 409, "MSG41");
         Assert.Equal("Pending", (await env.Row(row.Id)).Status);
     }
 
@@ -664,7 +664,7 @@ public sealed class FamilyRecordServiceTests
         await Rejects(() => env.Verify(hidden.Id, env.Cmd()), 404, Missing);
         await Rejects(() => env.Verify(row.Id, env.Cmd(change: c => c with { BranchId = env.Other })), 403, Denied);       // branch outside the staff's scope
         env.Access.Denied = ["patient-links.verify"];
-        await Rejects(() => env.Verify(row.Id, env.Cmd()), 403, "MSG06");
+        await Rejects(() => env.Verify(row.Id, env.Cmd()), 403, "MSG05");
         env.Access.Denied = []; env.Access.Roles = [AccountRoles.Dentist];
         await Rejects(() => env.Verify(row.Id, env.Cmd()), 403, Denied);
     }
@@ -792,7 +792,7 @@ public sealed class FamilyRecordServiceTests
     {
         await using var env = await NewEnv();
         var row = await env.Seed(status, env.N, Now.AddDays(3));
-        await Rejects(() => env.Decide(row.Id, revoke, version: expectedVersion), 409, "MSG111");
+        await Rejects(() => env.Decide(row.Id, revoke, version: expectedVersion), 409, "MSG41");
         Assert.Equal(status, (await env.Row(row.Id)).Status);
     }
 
@@ -827,13 +827,13 @@ public sealed class FamilyRecordServiceTests
         await Rejects(() => env.Decide(Guid.NewGuid(), false), 404, Missing);
         await Rejects(() => env.Decide(row.Id, false, key: Guid.Empty), 400, Invalid, "requestKey");
         env.Access.Denied = ["patient-links.verify"];
-        await Rejects(() => env.Decide(row.Id, false), 403, "MSG06");
+        await Rejects(() => env.Decide(row.Id, false), 403, "MSG05");
         env.Access.Denied = [];
         var key = Guid.NewGuid();
         var first = await env.Decide(row.Id, false, key: key);
         Same(first, await env.Decide(row.Id, false, key: key));
         Assert.Single(await env.Audits(row.Id));
-        await Rejects(() => env.Decide(row.Id, false, "Lý do khác", key: key), 409, "MSG111");
+        await Rejects(() => env.Decide(row.Id, false, "Lý do khác", key: key), 409, "MSG41");
     }
 
     // ================= EndAccessAsync (called when a family member is deleted) =================

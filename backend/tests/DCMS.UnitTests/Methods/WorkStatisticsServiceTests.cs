@@ -26,7 +26,7 @@ public sealed class WorkStatisticsServiceTests
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(roles == null, true, roles ?? [], [], branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            deny ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
+            deny ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -109,7 +109,7 @@ public sealed class WorkStatisticsServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc(deny: true).ListAsync(env.Creator, null, null, null, null, 1, 20, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class WorkStatisticsServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.List(branch: env.Other));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     // Input: paging/search/date arguments -> Expected: MSG04 (400) when invalid, otherwise an (empty) page.

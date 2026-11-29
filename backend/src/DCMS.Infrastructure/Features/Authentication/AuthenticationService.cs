@@ -18,13 +18,30 @@ namespace DCMS.Infrastructure.Features.Authentication;
 
 public sealed class AuthenticationService(DcmsDbContext db, UserManager<ApplicationUser> users,
     IOptions<JwtSettings> settings, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess,
-    StaffIdleService staffIdle, TimeProvider clock) : IAuthenticationService
+    StaffIdleService staffIdle, TimeProvider clock, SignInThrottle throttle) : IAuthenticationService
 {
     public async Task<SignInResponse> SignInAsync(SignInRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.UserName)
             || string.IsNullOrEmpty(request.Password) || request.Password.Length > 256) DenySignIn();
         var identifier = request.UserName.Trim();
+        // Brute-force limit per identifier, same MSG07 text as a wrong password so it reveals nothing (docs/specs/SIGN-IN-THROTTLE.md).
+        if (throttle.IsBlocked(identifier)) throw new BusinessException(429, SystemMessages.Get("MSG07"));
+        try
+        {
+            var response = await PasswordSignInAsync(identifier, request, ct);
+            throttle.Reset(identifier);
+            return response;
+        }
+        catch (BusinessException ex) when (ex.Status == 401)
+        {
+            throttle.RecordFailure(identifier);
+            throw;
+        }
+    }
+
+    private async Task<SignInResponse> PasswordSignInAsync(string identifier, SignInRequest request, CancellationToken ct)
+    {
         var user = await users.FindByNameAsync(identifier);
         if (user == null)
         {

@@ -135,7 +135,7 @@ public sealed class ReceptionCheckInTests
     public async Task CheckIn_UT_CHK_10_unknown_appointment_is_MSG113()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, Guid.NewGuid(), env.Request(), default), 404, "MSG113",
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, Guid.NewGuid(), env.Request(), default), 404, "MSG42",
             "Không tìm thấy dữ liệu được yêu cầu. Vui lòng tải lại danh sách.");
     }
 
@@ -143,28 +143,28 @@ public sealed class ReceptionCheckInTests
     public async Task CheckIn_UT_CHK_11_unknown_actor_is_MSG07()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(9999, env.AppointmentId, env.Request(), default), 401, "MSG07");
+        await Rejects(() => env.Service.CheckInAsync(9999, env.AppointmentId, env.Request(), default), 401, "MSG06");
     }
 
     [Fact]
     public async Task CheckIn_UT_CHK_12_customer_account_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Customer, env.AppointmentId, env.Request(), default), 403, "MSG06");
+        await Rejects(() => env.Service.CheckInAsync(env.Customer, env.AppointmentId, env.Request(), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task CheckIn_UT_CHK_13_dentist_cannot_check_a_patient_in()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Dentist, env.AppointmentId, env.Request(), default), 403, "MSG06");
+        await Rejects(() => env.Service.CheckInAsync(env.Dentist, env.AppointmentId, env.Request(), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task CheckIn_UT_CHK_14_assistant_of_another_branch_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.OtherBranchAssistant, env.AppointmentId, env.Request(), default), 403, "MSG06");
+        await Rejects(() => env.Service.CheckInAsync(env.OtherBranchAssistant, env.AppointmentId, env.Request(), default), 403, "MSG05");
     }
 
     // ---------- Patient matching ----------
@@ -172,14 +172,14 @@ public sealed class ReceptionCheckInTests
     public async Task CheckIn_UT_CHK_15_unknown_patient_is_MSG113()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: 999999), default), 404, "MSG113");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: 999999), default), 404, "MSG42");
     }
 
     [Fact]
     public async Task CheckIn_UT_CHK_16_archived_patient_is_MSG202()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: env.ArchivedPatientId), default), 409, "MSG202",
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: env.ArchivedPatientId), default), 409, "MSG51",
             "Bản ghi đã ngừng sử dụng. Vui lòng khôi phục hoặc chọn bản ghi hợp lệ.");
     }
 
@@ -189,21 +189,21 @@ public sealed class ReceptionCheckInTests
         using var env = await NewEnv();
         var link = await env.Db.Appointments.SingleAsync(x => x.Id == env.AppointmentId);
         link.PatientId = env.OtherPatientId; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default), 409, "MSG43");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default), 409, "MSG35");
     }
 
     [Fact]
     public async Task CheckIn_UT_CHK_18_unlinked_appointment_with_a_different_attendee_name_is_MSG43()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: env.OtherPatientId), default), 409, "MSG43");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: env.OtherPatientId), default), 409, "MSG35");
     }
 
     [Fact]
     public async Task CheckIn_UT_CHK_19_unlinked_appointment_with_a_different_birth_date_is_MSG43()
     {
         using var env = await NewEnv(a => a.BookingInfo.AttendeeBirthDate = new DateOnly(1999, 9, 9));
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default), 409, "MSG43");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default), 409, "MSG35");
     }
 
     [Fact]
@@ -219,15 +219,15 @@ public sealed class ReceptionCheckInTests
     public async Task CheckIn_UT_CHK_21_version_mismatch_is_MSG111()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(version: 7), default), 409, "MSG111");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(version: 7), default), 409, "MSG41");
     }
 
     [Theory]
-    [InlineData("UT-CHK-22 Lịch đã hủy", "Cancelled", 1, 2, "MSG42")]
-    [InlineData("UT-CHK-23 Lịch đã vắng mặt", "NoShow", 1, 2, "MSG47")]
-    [InlineData("UT-CHK-24 Lịch của ngày khác (ngày mai)", "Confirmed", 25, 26, "MSG42")]
-    [InlineData("UT-CHK-25 Lịch của ngày hôm qua", "Confirmed", -22, -21, "MSG42")]
-    [InlineData("UT-CHK-26 Lịch đã kết thúc (EndAt = hiện tại)", "Confirmed", -1, 0, "MSG42")]
+    [InlineData("UT-CHK-22 Lịch đã hủy", "Cancelled", 1, 2, "MSG34")]
+    [InlineData("UT-CHK-23 Lịch đã vắng mặt", "NoShow", 1, 2, "MSG36")]
+    [InlineData("UT-CHK-24 Lịch của ngày khác (ngày mai)", "Confirmed", 25, 26, "MSG34")]
+    [InlineData("UT-CHK-25 Lịch của ngày hôm qua", "Confirmed", -22, -21, "MSG34")]
+    [InlineData("UT-CHK-26 Lịch đã kết thúc (EndAt = hiện tại)", "Confirmed", -1, 0, "MSG34")]
     public async Task CheckIn_rejects_an_appointment_that_is_not_eligible_today(string caseName, string status, int startHours, int endHours, string code)
     {
         using var env = await NewEnv(a => { a.Status = status; a.StartAt = Now.AddHours(startHours); a.EndAt = Now.AddHours(endHours); });
@@ -261,7 +261,7 @@ public sealed class ReceptionCheckInTests
     public async Task CheckIn_UT_CHK_30_entering_an_arrival_time_without_the_backdate_permission_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(arrival: Now.AddMinutes(-20), reason: "Quên nhập"), default), 403, "MSG06");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(arrival: Now.AddMinutes(-20), reason: "Quên nhập"), default), 403, "MSG05");
     }
 
     private static async Task GrantBackdate(Env env)
@@ -332,8 +332,8 @@ public sealed class ReceptionCheckInTests
     public async Task CheckIn_UT_CHK_35_availability_validation_failure_is_passed_through_and_nothing_is_saved()
     {
         using var env = await NewEnv();
-        env.Availability.OnValidate = () => throw new BusinessException(409, SystemMessages.Get("MSG47"));
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default), 409, "MSG47");
+        env.Availability.OnValidate = () => throw new BusinessException(409, SystemMessages.Get("MSG36"));
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default), 409, "MSG36");
         Assert.Equal("Confirmed", env.Appointment.Status);
         Assert.Equal(0, await env.Db.Visits.CountAsync(x => x.AppointmentId == env.AppointmentId));
     }
@@ -356,7 +356,7 @@ public sealed class ReceptionCheckInTests
     {
         using var env = await NewEnv();
         await env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default);
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(purpose: "PeriodicOrNewProblem"), default), 409, "MSG111");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(purpose: "PeriodicOrNewProblem"), default), 409, "MSG41");
     }
 
     [Fact]
@@ -376,7 +376,7 @@ public sealed class ReceptionCheckInTests
         await env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(), default);
         var appointment = await env.Db.Appointments.SingleAsync(x => x.Id == env.AppointmentId);
         appointment.PatientId = env.OtherPatientId; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: env.OtherPatientId, key: Guid.NewGuid()), default), 409, "MSG43");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, env.AppointmentId, env.Request(patientId: env.OtherPatientId, key: Guid.NewGuid()), default), 409, "MSG35");
     }
 
     [Fact]
@@ -389,6 +389,6 @@ public sealed class ReceptionCheckInTests
             AttendeeName = "Trần Thị Mai", StartAt = Now.AddHours(1), EndAt = Now.AddHours(2), Status = "Confirmed", Version = 1, CreatedAt = Now,
             BookingInfo = new AppointmentBookingInfo { BookerName = "Mai", BookerContact = "0987654321", AttendeeBirthDate = new DateOnly(1985, 5, 5) } };
         env.Db.Appointments.Add(second); await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CheckInAsync(env.Assistant, second.Id, env.Request(), default), 409, "MSG111");
+        await Rejects(() => env.Service.CheckInAsync(env.Assistant, second.Id, env.Request(), default), 409, "MSG41");
     }
 }

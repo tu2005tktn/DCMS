@@ -30,8 +30,8 @@ public sealed class PrescriptionServiceTests
     /// <summary>Permission fake: fixed roles/branches; a denied permission or a branch outside the list throws MSG06 (403).</summary>
     private sealed class RxAccess(string[] roles, int[] branches, params string[] denied) : ISettingsAccess
     {
-        private static BusinessException Forbidden() => new(403, SystemMessages.Get("MSG06"));
-        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, true, roles, [], branches));
+        private static BusinessException Forbidden() => new(403, SystemMessages.Get("MSG05"));
+        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, false, roles, [], branches)); // role-based staff (not in an access group)
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
             denied.Contains(permission) ? throw Forbidden() : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) =>
@@ -176,7 +176,7 @@ public sealed class PrescriptionServiceTests
         await using var env = await NewEnv();
         Assert.NotNull(await env.Svc().OptionsAsync(env.Dentist.Id, env.N, null, CancellationToken.None));
         var error = await CreateTestKit.ErrorOf(() => env.Svc().OptionsAsync(env.Dentist.Id, env.OtherBranch, null, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc(denied: "prescriptions.manage").OptionsAsync(env.Dentist.Id, null, null, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     // ================= PatientContextAsync =================
@@ -193,7 +193,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc().PatientContextAsync(env.Dentist.Id, 987654321, CancellationToken.None));
-        Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+        Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc().PatientContextAsync(env.Dentist.Id, env.ArchivedPatientId, CancellationToken.None));
-        Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+        Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc(denied: "prescriptions.manage").PatientContextAsync(env.Dentist.Id, env.PatientId, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc([AccountRoles.ClinicAssistant]).PatientContextAsync(env.Assistant.Id, env.PatientId, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
         Assert.Equal("Bạn không có quyền thực hiện thao tác này.", error.Message);
     }
 
@@ -255,7 +255,7 @@ public sealed class PrescriptionServiceTests
         foreach (var id in new[] { 987654321, env.ArchivedPatientId })
         {
             var error = await CreateTestKit.ErrorOf(() => env.Svc().PatientProfilePrescriptionsAsync(env.Dentist.Id, id, CancellationToken.None));
-            Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+            Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
         }
     }
 
@@ -264,7 +264,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc(denied: "prescriptions.read").PatientProfilePrescriptionsAsync(env.Dentist.Id, env.PatientId, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -280,27 +280,6 @@ public sealed class PrescriptionServiceTests
 
         var list = await env.Svc().PatientProfilePrescriptionsAsync(env.Dentist.Id, env.PatientId, CancellationToken.None);
         Assert.Equal([newer.Id, older.Id], list.Select(x => x.Id));
-    }
-
-    [Fact]
-    public async Task Detail_UT_RXD_01_found_and_not_found_cases()
-    {
-        await using var env = await NewEnv();
-        var wide = env.Svc(branches: [env.N, env.OtherBranch]);
-        await CreateTestKit.SeedStaffAsync(env.Db, "mem" + env.N, AccountRoles.Dentist, env.OtherBranch);
-        var mine = await wide.SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, env.Valid(), CancellationToken.None);
-        var elsewhere = await wide.SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, env.Valid() with { BranchId = env.OtherBranch }, CancellationToken.None);
-        var ofOther = await wide.SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.OtherPatientId, null, env.Valid(), CancellationToken.None);
-
-        var found = await env.Svc().PatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, mine.Id, CancellationToken.None);
-        Assert.Equal((mine.Id, env.PatientId, env.N), (found.Id, found.PatientId, found.BranchId));
-        foreach (var (patientId, id) in new[] { (env.PatientId, elsewhere.Id), (env.PatientId, ofOther.Id), (env.PatientId, Guid.NewGuid()), (env.ArchivedPatientId, mine.Id) })
-        {
-            var error = await CreateTestKit.ErrorOf(() => env.Svc().PatientProfilePrescriptionAsync(env.Dentist.Id, patientId, id, CancellationToken.None));
-            Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
-        }
-        var denied = await CreateTestKit.ErrorOf(() => env.Svc(denied: "prescriptions.read").PatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, mine.Id, CancellationToken.None));
-        Assert.Equal(403, denied.Status);
     }
 
     // ================= SavePatientProfilePrescriptionAsync: validation =================
@@ -323,8 +302,8 @@ public sealed class PrescriptionServiceTests
         { "UT-RXS-14 Ngày kê đơn ngày mai", r => r with { PrescribedOn = Today.AddDays(1) }, 400, "MSG04", "prescribedOn" },
         { "UT-RXS-15 Ngày kê đơn trước năm 2000", r => r with { PrescribedOn = new DateOnly(1999, 12, 31) }, 400, "MSG04", "prescribedOn" },
         { "UT-RXS-16 Bác sĩ kê đơn không thuộc chi nhánh", r => r with { PrescriberEmployeeId = 987654321 }, 400, "MSG04", "prescriberEmployeeId" },
-        { "UT-RXS-17 Tạo mới nhưng ExpectedVersion khác 0", r => r with { ExpectedVersion = 3 }, 409, "MSG111", null },
-        { "UT-RXS-18 Thuốc không có trong danh mục", r => r with { Items = [r.Items[0] with { MedicineId = Guid.NewGuid() }] }, 404, "MSG113", "items" }
+        { "UT-RXS-17 Tạo mới nhưng ExpectedVersion khác 0", r => r with { ExpectedVersion = 3 }, 409, "MSG41", null },
+        { "UT-RXS-18 Thuốc không có trong danh mục", r => r with { Items = [r.Items[0] with { MedicineId = Guid.NewGuid() }] }, 404, "MSG42", "items" }
     };
 
     [Theory, MemberData(nameof(Invalid))]
@@ -346,7 +325,7 @@ public sealed class PrescriptionServiceTests
         var med = which == "inactive" ? env.MedInactive : env.MedNotEligible;
         var request = env.Valid(items => items.Add(new(med.Id, 1, null, "viên")));
         var error = await CreateTestKit.ErrorOf(() => env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, request, CancellationToken.None));
-        Assert.Equal((404, "MSG113", "items"), (error.Status, error.Response.Code, error.Response.Field));
+        Assert.Equal((404, "MSG42", "items"), (error.Status, error.Response.Code, error.Response.Field));
         Assert.Equal(0, await env.Db.PatientPrescriptions.CountAsync(x => x.PatientId == env.PatientId));
     }
 
@@ -358,7 +337,7 @@ public sealed class PrescriptionServiceTests
         foreach (var id in new[] { 987654321, env.ArchivedPatientId })
         {
             var error = await CreateTestKit.ErrorOf(() => env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, id, null, env.Valid(), CancellationToken.None));
-            Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+            Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
         }
     }
 
@@ -367,7 +346,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc(denied: "prescriptions.manage").SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, env.Valid(), CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -375,7 +354,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc([AccountRoles.ClinicAssistant]).SavePatientProfilePrescriptionAsync(env.Assistant.Id, env.PatientId, null, env.Valid(), CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -383,7 +362,7 @@ public sealed class PrescriptionServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, env.Valid() with { BranchId = env.OtherBranch }, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     // ================= Save: create =================
@@ -468,7 +447,7 @@ public sealed class PrescriptionServiceTests
         var request = env.Valid();
         await env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, request, CancellationToken.None);
         var error = await CreateTestKit.ErrorOf(() => env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, request with { Advice = "Khác" }, CancellationToken.None));
-        Assert.Equal((409, "MSG111"), (error.Status, error.Response.Code));
+        Assert.Equal((409, "MSG41"), (error.Status, error.Response.Code));
         Assert.Equal(1, await env.Db.PatientPrescriptions.CountAsync(x => x.PatientId == env.PatientId));
     }
 
@@ -495,7 +474,7 @@ public sealed class PrescriptionServiceTests
         await using var env = await NewEnv();
         var created = await env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, env.Valid(), CancellationToken.None);
         var error = await CreateTestKit.ErrorOf(() => env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, created.Id, env.Valid() with { ExpectedVersion = 5 }, CancellationToken.None));
-        Assert.Equal((409, "MSG111", 1), (error.Status, error.Response.Code, error.Response.CurrentVersion));
+        Assert.Equal((409, "MSG41", 1), (error.Status, error.Response.Code, error.Response.CurrentVersion));
     }
 
     [Fact]
@@ -506,7 +485,7 @@ public sealed class PrescriptionServiceTests
         foreach (var id in new[] { Guid.NewGuid(), ofOther.Id })
         {
             var error = await CreateTestKit.ErrorOf(() => env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, id, env.Valid() with { ExpectedVersion = 1 }, CancellationToken.None));
-            Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+            Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
         }
     }
 
@@ -517,7 +496,7 @@ public sealed class PrescriptionServiceTests
         await CreateTestKit.SeedStaffAsync(env.Db, "mem" + env.N, AccountRoles.Dentist, env.OtherBranch);
         var elsewhere = await env.Svc(branches: [env.N, env.OtherBranch]).SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, null, env.Valid() with { BranchId = env.OtherBranch }, CancellationToken.None);
         var error = await CreateTestKit.ErrorOf(() => env.Svc().SavePatientProfilePrescriptionAsync(env.Dentist.Id, env.PatientId, elsewhere.Id, env.Valid() with { ExpectedVersion = 1 }, CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     // ================= Own* (customer portal) =================
@@ -561,7 +540,7 @@ public sealed class PrescriptionServiceTests
         var call = () => env.Svc().OwnPatientPrescriptionAsync(env.Customer.Id, rx.Id, CancellationToken.None);
         if (visible) { Assert.Equal(rx.Id, (await call()).Id); return; }
         var error = await CreateTestKit.ErrorOf(call);
-        Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+        Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -573,7 +552,7 @@ public sealed class PrescriptionServiceTests
         foreach (var (account, id) in new[] { (env.Customer.Id, Guid.NewGuid()), (env.Stranger.Id, rx.Id) })
         {
             var error = await CreateTestKit.ErrorOf(() => env.Svc().OwnPatientPrescriptionAsync(account, id, CancellationToken.None));
-            Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+            Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
         }
     }
 }

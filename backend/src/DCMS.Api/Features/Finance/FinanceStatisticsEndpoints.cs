@@ -75,6 +75,9 @@ public sealed class FinanceLegacyEntryRow
 
 public static class FinanceStatisticsEndpoints
 {
+    private static readonly JsonSerializerOptions SnapshotJson = new(JsonSerializerDefaults.Web);
+    private sealed record SheetActivitySnapshot(Guid ActivityId, int SheetVersion, DCMS.Application.Features.Treatment.ActivityDto? Activity);
+
     public static void MapFinanceStatisticsEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/finance/statistics", async (HttpContext context, DateOnly? from, DateOnly? to, int? branchId,
@@ -297,10 +300,23 @@ public static class FinanceStatisticsEndpoints
                 """).ToArrayAsync(ct);
             var received = receipts.ToDictionary(x => x.DossierId);
 
-            var activities = await db.ClinicalActivities.AsNoTracking()
+            var sourceActivities = await db.ClinicalActivities.AsNoTracking()
                 .Where(x => ids.Contains(x.DossierId))
                 .Select(x => new { x.Id, x.DossierId, x.ItemId, x.ServiceNameSnapshot, x.Quantity, x.PriceSnapshotVnd,
                     x.DiscountSnapshotVnd }).ToArrayAsync(ct);
+            // Sheet edits/deletes are dossier events; the latest one wins, the same rule as the treatment sheet.
+            var sheetEvents = await db.TreatmentEvents.AsNoTracking().Where(e => ids.Contains(e.DossierId) &&
+                (e.Kind == "SheetActivityEdited" || e.Kind == "SheetActivityDeleted")).OrderBy(e => e.DossierVersion)
+                .Select(e => e.PayloadJson).ToListAsync(ct);
+            var sheetOverrides = new Dictionary<Guid, DCMS.Application.Features.Treatment.ActivityDto>();
+            foreach (var payload in sheetEvents)
+                if (JsonSerializer.Deserialize<SheetActivitySnapshot>(payload, SnapshotJson) is { Activity: not null } s)
+                    sheetOverrides[s.ActivityId] = s.Activity;
+            var activities = sourceActivities
+                .Select(x => sheetOverrides.TryGetValue(x.Id, out var o)
+                    ? new { x.Id, x.DossierId, o.ItemId, o.ServiceNameSnapshot, o.Quantity, o.PriceSnapshotVnd, o.DiscountSnapshotVnd, o.SheetDeleted }
+                    : new { x.Id, x.DossierId, x.ItemId, x.ServiceNameSnapshot, x.Quantity, x.PriceSnapshotVnd, x.DiscountSnapshotVnd, SheetDeleted = false })
+                .Where(x => !x.SheetDeleted).ToArray();
             var postedIds = activities.Select(x => x.Id).ToArray();
             var completedQuantity = activities
                 .Where(x => x.ItemId.HasValue)
