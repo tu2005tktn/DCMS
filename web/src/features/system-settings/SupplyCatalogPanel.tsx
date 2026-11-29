@@ -3,6 +3,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../authentication/AuthContext';
 import { api, ApiError, readAccessToken } from '../../services/api';
+import { errorMessage } from '../../services/errors';
 
 // S58 đợt 4: companies, lab work types and medicines. Contract: docs/specs/S58-SUPPLY-CATALOGS.md.
 type Row = { id: string; code: string; name: string; active: boolean; version: number; createdByName?: string; updatedAt?: string; updatedByName?: string } & Record<string, unknown>;
@@ -114,7 +115,7 @@ export default function SupplyCatalogPanel({ onlyMedicines = false, initialKey, 
       if (!live) return;
       if (!v.items.length && v.total && page > 1) { setPage(Math.max(1, Math.ceil(v.total / size))); return; }
       setData(v);
-    }).catch(e => { if (live) { setError((e as Error).message); setData(null); } }).finally(() => { if (live) setLoading(false); });
+    }).catch(e => { if (live) { setError(errorMessage(e)); setData(null); } }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [key, status, query, page, size, revision, user]);
 
@@ -174,11 +175,11 @@ export default function SupplyCatalogPanel({ onlyMedicines = false, initialKey, 
   async function openHistory(row: Row) {
     setHistory({ row, items: null });
     try { setHistory({ row, items: await api<HistoryItem[]>(`${base}/${section.resource}/${row.id}/history`) }); }
-    catch (e) { setHistory({ row, items: [], error: (e as Error).message }); }
+    catch (e) { setHistory({ row, items: [], error: errorMessage(e) }); }
   }
   async function viewMedicine(row: Row) {
     try { setViewed(await api<Row>(`${base}/medicines/${row.id}`)); }
-    catch (e) { void toast.error((e as Error).message); }
+    catch (e) { void toast.error(errorMessage(e)); }
   }
   // The file is fetched with the bearer token, so a plain link would not be authorized.
   async function exportExcel() {

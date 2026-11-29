@@ -5,6 +5,7 @@ import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
 import { formatTime, statusLabels, statusView, type AppointmentCard, type AppointmentPage, type AppointmentStatus } from './types';
+import { errorMessage } from '../../services/errors';
 
 type Filters = { status: AppointmentStatus | 'ALL'; from?: string; to?: string };
 
@@ -32,7 +33,7 @@ export default function CustomerAppointmentsPage() {
       .catch(failure => {
         if (!active) return;
         if (failure instanceof ApiError && failure.status === 401) expire();
-        else setError((failure as Error).message);
+        else setError(errorMessage(failure));
       }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
   }, [token, scope, filters, page, revision, expire]);

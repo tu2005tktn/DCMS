@@ -10,6 +10,7 @@ import { formatDate, formatTime } from '../patient-links/types';
 import PatientFormDrawer from './PatientFormDrawer';
 import './patientTreatment.css';
 import { genderLabels, noPatientsMessage, type PatientListItem, type PatientPage } from './types';
+import { errorMessage } from '../../services/errors';
 
 type Filters = { keyword: string; birthDate: string; includeArchived: boolean; branchId?: number };
 const initialFilters: Filters = { keyword: '', birthDate: '', includeArchived: false };
@@ -42,7 +43,7 @@ export default function PatientSearchPage() {
     setBusy(true); setError(null);
     api<PatientPage>(`/api/patients?${query}`)
       .then(result => { if (active) setData(result); })
-      .catch(failure => { if (active) { setError((failure as Error).message); void auth.refresh().catch(() => {}); } })
+      .catch(failure => { if (active) { setError(errorMessage(failure)); void auth.refresh().catch(() => {}); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [filters, page, pageSize, revision]);

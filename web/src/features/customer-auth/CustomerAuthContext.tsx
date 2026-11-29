@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
+import { errorMessage } from '../../services/errors';
 
 export type CustomerUser = {
   id: number; userName: string; fullName: string; accountType: string; roles: string[];
@@ -56,7 +57,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         expire(token);
       } else {
-        setState({ status: 'error', message: (error as Error).message });
+        setState({ status: 'error', message: errorMessage(error) });
       }
     }
   }, [expire]);

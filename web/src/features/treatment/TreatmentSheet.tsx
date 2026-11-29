@@ -14,6 +14,7 @@ import LabOrderModal, { type LabOrderSummary } from './LabOrderModal';
 import MaterialNotePicker, { mergeMaterialUses, type MaterialUse } from './MaterialNotePicker';
 import DossierPaymentModal from './DossierPaymentModal';
 import type { ActivityPage, SheetActivity, SheetContext } from './sheetTypes';
+import { errorMessage } from '../../services/errors';
 
 type Draft = { id: string; kind: 'Plan' | 'Actual'; row: SheetActualPreview; version: number };
 type Editor = { kind: 'plan' | 'actual'; row?: SheetActualPreview; itemId?: string; activity?: SheetActivity; transferItemId?: string };
@@ -123,7 +124,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
       await api(`/api/dossiers/${dossierId}/sheet-items/${item.id}${command === 'perform' ? '/perform' : command === 'mark' ? '/display-completion' : ''}`, {
         method: command === 'perform' ? 'POST' : command === 'mark' ? 'PATCH' : 'DELETE', body: JSON.stringify({ ...body, requestKey: actionKey.current.key }) });
       actionKey.current = null; refresh(); return true;
-    } catch (e) { setError((e as Error).message); return false; }
+    } catch (e) { setError(errorMessage(e)); return false; }
     finally { actionGuard.current = false; setBusy(false); }
   }
   function planRow(item: TreatmentItem, id = item.id): SheetActualPreview {
@@ -159,7 +160,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
           requestKey: attempt.confirmKey }) });
       accept({ value: result.dossier, ctx: context, rows: drafts.filter(d => d.id !== attempt.row.id) });
       copying.current = null; refresh();
-    } catch (e) { setCopyError({ message: (e as Error).message, stale: e instanceof ApiError && e.code === 'MSG41' }); }
+    } catch (e) { setCopyError({ message: errorMessage(e), stale: e instanceof ApiError && e.code === 'MSG41' }); }
     finally { actionGuard.current = false; setBusy(false); }
   }
   async function reloadCopy() {
@@ -173,7 +174,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
         attempt.expected = loaded.value.version; attempt.confirmKey = crypto.randomUUID();
         setCopyError({ message: 'Đã đọc phiên bản mới. Bạn có thể thử lại sao chép.', stale: false });
       }
-    } catch (e) { setCopyError({ message: (e as Error).message, stale: true }); }
+    } catch (e) { setCopyError({ message: errorMessage(e), stale: true }); }
     finally { actionGuard.current = false; setBusy(false); }
   }
   // Saves the picked materials straight into the note of a saved activity (same PUT as editing a row).
@@ -220,7 +221,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
     try {
       await api(`/api/dossiers/${dossierId}/sheet-activities/${activity.id}`, { method: 'DELETE', body: JSON.stringify({ ...body, requestKey: actionKey.current.key }) });
       actionKey.current = null; refresh(); return true;
-    } catch (e) { setError((e as Error).message); return false; }
+    } catch (e) { setError(errorMessage(e)); return false; }
     finally { actionGuard.current = false; setBusy(false); }
   }
   async function saveNote() {
@@ -230,7 +231,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
     try {
       const result = await api<{ dossier: TreatmentDossier }>(`/api/dossiers/${dossierId}/note`, { method: 'PATCH', body: JSON.stringify({ note, expectedVersion: noteKey.current.version, requestKey: noteKey.current.key }) });
       noteSaved.current = note; noteDirty.current = false; noteKey.current = null; setDossier(result.dossier); onLoaded(result.dossier);
-    } catch (e) { setNoteError((e as Error).message); } finally { setNoteBusy(false); }
+    } catch (e) { setNoteError(errorMessage(e)); } finally { setNoteBusy(false); }
   }
   if (!dossier || !context) return error ? <Alert type="error" message={error} action={<Button onClick={refresh}>Thử lại</Button>} /> : <Skeleton active />;
   const items = dossier.items;

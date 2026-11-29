@@ -1,0 +1,47 @@
+/*
+ * Kiểu bảng dùng chung cho staff + customer portal (29/11/2026).
+ * Theo pattern bảng của Ant Design Pro (ProTable): tiêu đề nền nhạt, chữ thường, kẻ ngang nhạt,
+ * kẻ dọc mảnh, hover nhẹ, phân trang căn phải. Màu/padding chính nằm ở token `components.Table`
+ * trong src/main.tsx; file này chỉ bổ sung phần token không làm được. Quy ước: docs/specs/TABLE-STYLE.md.
+ */
+
+/* Khung bảng: một viền nhạt bo góc, không viền đậm từng ô. */
+.ant-table-wrapper .ant-table { background: #fff; }
+.ant-table-wrapper .ant-table-container { border: 1px solid #eaecf0; border-radius: 10px; overflow: hidden; }
+.ant-table-wrapper .ant-table.ant-table-bordered > .ant-table-container { border-inline-start: 1px solid #eaecf0; border-top: 1px solid #eaecf0; }
+.ant-table-wrapper .ant-table-container { overflow-x: auto; }
+
+/* Tiêu đề cột: gọn (được xuống dòng để bảng không tràn ngang trên màn hẹp). */
+.ant-table-wrapper .ant-table-thead > tr > th { font-size: 13px; letter-spacing: .1px; }
+
+/* Kẻ dọc mảnh giữa các cột ở dạng bảng (giữ được việc dò cột như yêu cầu 14/11, nhưng nhạt). */
+@media screen and (min-width: 1001px) {
+  .ant-table-wrapper .ant-table-thead > tr > th:not(:last-child),
+  .ant-table-wrapper .ant-table-tbody > tr:not(.ant-table-placeholder) > td:not(:last-child) { border-inline-end: 1px solid #f0f2f5; }
+}
+.ant-table-wrapper .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
+
+/* Ô số tiền / số lượng: chữ số cùng độ rộng để cột căn phải thẳng hàng. */
+.ant-table-wrapper .ant-table-cell[style*="text-align: right"],
+.ant-table-wrapper .ant-table-cell.ant-table-cell-align-right,
+.ant-table-wrapper .table-number { font-variant-numeric: tabular-nums; }
+
+/* Cột mã/ngày/tiền không ngắt dòng giữa chữ (bảng có CSS overflow-wrap:anywhere). */
+@media screen and (min-width: 1001px) {
+  .ant-table-wrapper .ant-table-cell.table-nowrap { white-space: nowrap; overflow-wrap: normal; }
+}
+
+/* Trạng thái rỗng gọn hơn mặc định. */
+.ant-table-wrapper .ant-table-placeholder .ant-empty-normal { margin-block: 20px; }
+
+/* Phân trang: căn phải, cách bảng vừa phải. */
+.ant-table-wrapper .ant-table-pagination.ant-pagination { margin: 12px 0 0; row-gap: 8px; }
+
+/* Bảng nằm trong Card không padding: bỏ khung thứ hai để không lặp viền. */
+.staff-patient-table-panel .ant-table-wrapper .ant-table-container { border-inline: 0; border-bottom: 0; border-radius: 0; }
+.staff-patient-table-panel .ant-table-pagination.ant-pagination { padding: 0 20px 8px; }
+
+/* Bảng nhỏ trong Drawer/Modal (lịch sử, chi tiết): bớt padding. */
+.ant-drawer .ant-table-wrapper .ant-table-container, .ant-modal .ant-table-wrapper .ant-table-container { border-radius: 8px; }
+.audit-diff-table .audit-diff-old { color: #667085; }
+.audit-diff-table .audit-diff-new { color: #101828; font-weight: 500; }

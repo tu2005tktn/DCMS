@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import type { ExaminationContent } from './types';
 import DossierList from '../treatment/DossierList';
+import { errorMessage } from '../../services/errors';
 
 type Handoff = { patientId: number; branchId: number; visitId: string; version: number; examinationVersion: number; visitStatus: string; examination: ExaminationContent };
 export default function ExaminationTreatmentHandoff({ patientId, visitId, version, patientName, patientCode, patientAge }: {
@@ -20,7 +21,7 @@ export default function ExaminationTreatmentHandoff({ patientId, visitId, versio
         setError('Nguồn khám đã thay đổi hoặc không khớp bệnh nhân. Mở lại phiếu khám để kiểm tra trước khi chuyển tiếp.'); return;
       }
       setSource(value);
-    }).catch(e => { if (current) setError((e as Error).message); });
+    }).catch(e => { if (current) setError(errorMessage(e)); });
     return () => { current = false; };
   }, [patientId, visitId, version, retry]);
 

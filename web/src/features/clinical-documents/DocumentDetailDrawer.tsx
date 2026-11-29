@@ -133,7 +133,7 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
           { label: 'Phiên bản', children: doc.version },
         ]} />
         <Typography.Paragraph type="secondary" className="patient-section">
-          Bác sĩ đánh giá lâm sàng tại workspace S19; màn này không có duyệt, công bố hay xóa tài liệu.</Typography.Paragraph>
+          Bác sĩ đánh giá lâm sàng tại màn khám bệnh; màn này không có duyệt, công bố hay xóa tài liệu.</Typography.Paragraph>
       </> },
       ...(supportsAiAnalysis(doc) ? [{ key: 'ai', label: 'AI sâu răng', children: <AiCariesPanel doc={doc} onAnalyzed={a => {
         setDoc(d => d && { ...d, version: d.version + 1, aiAnalyses: [a, ...(d.aiAnalyses ?? []).filter(x => x.analysisId !== a.analysisId)] });

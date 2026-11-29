@@ -6,7 +6,10 @@ import { useAuth } from '../authentication/AuthContext';
 import AccountEditor from './AccountEditor';
 import AccountDetails from './AccountDetails';
 import { type Account, type AccountPage, type AccountCatalog, formatAccountTime, roleLabels } from './types';
+import { errorMessage } from '../../services/errors';
+import AuditDiff from '../../components/AuditDiff';
 
+const accountAuditLabels: Record<string, string> = { CreateStaff: 'Tạo tài khoản nhân viên', UpdateStaff: 'Cập nhật tài khoản', Lock: 'Khóa tài khoản', Unlock: 'Mở khóa tài khoản', DevelopmentSeed: 'Tạo dữ liệu mẫu', ResetPassword: 'Đặt lại mật khẩu', Register: 'Đăng ký tài khoản' };
 type Audit = { id: number; actorId: number; actorUserName: string; actorFullName: string; targetId: number; occurredAt: string; action: string; reason: string; beforeJson: string; afterJson: string };
 export default function AccountsPage() {
   const auth = useAuth();
@@ -44,7 +47,7 @@ export default function AccountsPage() {
     if (status) query.set('status', status);
     Promise.all([api<AccountPage>(`/api/accounts?${query}`), api<AccountCatalog>('/api/accounts/catalog')])
       .then(([result, currentCatalog]) => { if (active) { setData(result); setRoles(currentCatalog.assignableRoles); setCatalog(currentCatalog); } })
-      .catch(failure => { if (active) { setError((failure as Error).message); void auth.refresh().catch(() => {}); } })
+      .catch(failure => { if (active) { setError(errorMessage(failure)); void auth.refresh().catch(() => {}); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [search, page, pageSize, role, status, sort.field, sort.direction, revision]);
@@ -72,7 +75,7 @@ export default function AccountsPage() {
     const request = ++auditRequest.current;
     setAuditTarget(account); setAudit([]); setAuditError(null); setAuditBusy(true);
     try { const items = await api<Audit[]>(`/api/accounts/${account.id}/audit`); if (request === auditRequest.current) setAudit(items); }
-    catch (failure) { if (request === auditRequest.current) setAuditError((failure as Error).message); }
+    catch (failure) { if (request === auditRequest.current) setAuditError(errorMessage(failure)); }
     finally { if (request === auditRequest.current) setAuditBusy(false); }
   }
   return <>
@@ -111,7 +114,7 @@ export default function AccountsPage() {
             <Button size="small" onClick={() => setDetailId(account.id)}>Chi tiết</Button>
             {account.accountType === 'Staff' && can('accounts.update') && <Button size="small" onClick={() => setEditor(account)}>Sửa</Button>}
             {can('accounts.state') && <Button size="small" danger={account.isActive} onClick={() => { setStateTarget(account); setStateError(null); reasonForm.resetFields(); }}>{account.isActive ? 'Khóa' : 'Mở khóa'}</Button>}
-            {can('accounts.audit') && <Button size="small" onClick={() => void viewAudit(account)}>Audit</Button>}
+            {can('accounts.audit') && <Button size="small" onClick={() => void viewAudit(account)}>Lịch sử</Button>}
           </Space> },
         ]} />
     </Card>
@@ -129,15 +132,15 @@ export default function AccountsPage() {
       <Form form={reasonForm} layout="vertical" disabled={stateBusy}><Form.Item name="reason" label="Lý do" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập Lý do.' }]}>
         <Input.TextArea rows={3} maxLength={500} /></Form.Item></Form>
     </Modal>
-    <Drawer open={!!auditTarget} title={`Audit · ${auditTarget?.userName ?? ''}`} width={640}
+    <Drawer open={!!auditTarget} title={`Lịch sử thay đổi · ${auditTarget?.userName ?? ''}`} width={640}
       onClose={() => { auditRequest.current++; setAuditTarget(null); }} loading={auditBusy}>
       {auditError && <Alert type="error" showIcon message={auditError} />}
       <Typography.Paragraph type="secondary">Tối đa 100 sự kiện mới nhất. Toàn bộ lịch sử được giữ trong hệ thống.</Typography.Paragraph>
       {auditError && auditTarget && <Button onClick={() => void viewAudit(auditTarget)}>Thử lại</Button>}
       {!auditBusy && !auditError && audit.length === 0 && <Empty description="Không tìm thấy kết quả phù hợp." />}
-      {audit.map(entry => <Card key={entry.id} size="small" className="audit-entry" title={entry.action}>
+      {audit.map(entry => <Card key={entry.id} size="small" className="audit-entry" title={accountAuditLabels[entry.action] ?? entry.action}>
         <Typography.Paragraph>{entry.actorFullName} ({entry.actorUserName}, #{entry.actorId}) · Đối tượng #{entry.targetId}<br />{formatAccountTime(entry.occurredAt)}<br />{entry.reason}</Typography.Paragraph>
-        <details><summary>Xem dữ liệu trước và sau</summary><pre>{JSON.stringify({ before: JSON.parse(entry.beforeJson), after: JSON.parse(entry.afterJson) }, null, 2)}</pre></details>
+        <details><summary>Xem dữ liệu trước và sau</summary><AuditDiff before={entry.beforeJson} after={entry.afterJson} /></details>
       </Card>)}
     </Drawer>
   </>;

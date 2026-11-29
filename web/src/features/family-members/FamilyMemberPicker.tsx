@@ -1,6 +1,7 @@
 import { Alert, Button, Select, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { familyDate, relationshipLabel, useFamilyApi, type FamilyMember, type FamilyPage } from './types';
+import { errorMessage } from '../../services/errors';
 export default function FamilyMemberPicker({ selected, onChange }: {
   selected: FamilyMember | null; onChange: (member: FamilyMember | null) => void;
 }) {
@@ -14,7 +15,7 @@ export default function FamilyMemberPicker({ selected, onChange }: {
     if (page === 1) setItems([]);
     void request<FamilyPage>(`?${new URLSearchParams({ keyword, page: String(page), pageSize: '20' })}`, { signal: controller.signal })
       .then(result => { if (active) { setTotal(result.total); setItems(previous => page === 1 ? result.items : [...previous, ...result.items.filter(x => !previous.some(p => p.id === x.id))]); } })
-      .catch(failure => { if (active) setError((failure as Error).message); }).finally(() => { if (active) { loadingPage.current = false; setBusy(false); } });
+      .catch(failure => { if (active) setError(errorMessage(failure)); }).finally(() => { if (active) { loadingPage.current = false; setBusy(false); } });
     return () => { active = false; controller.abort(); };
   }, [keyword, page, revision, request]);
   const options = selected && !items.some(x => x.id === selected.id) ? [selected, ...items] : items;

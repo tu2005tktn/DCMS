@@ -11,6 +11,7 @@ import {
 } from './types';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
 import { useAuth } from '../authentication/AuthContext';
+import { errorMessage } from '../../services/errors';
 
 const SLOT = 15;
 const ROW = 18; // px per 15 minutes
@@ -56,7 +57,7 @@ export default function AppointmentCalendarPage() {
         const ownBranch = result.branches.find(branch => defaultDentist(result, branch.id) !== undefined)?.id ?? result.branches[0]?.id;
         setOptions(result); setBranchId(ownBranch); setDentistId(defaultDentist(result, ownBranch));
       })
-      .catch(failure => { if (active) setOptionsError((failure as Error).message); });
+      .catch(failure => { if (active) setOptionsError(errorMessage(failure)); });
     return () => { active = false; controller.abort(); };
   }, []);
 
@@ -76,7 +77,7 @@ export default function AppointmentCalendarPage() {
     setLoading(true); setError(null);
     api<CalendarView>(`/api/appointments/calendar?${query}`)
       .then(result => { if (active) setView(result); })
-      .catch(failure => { if (active) { setView(null); setError((failure as Error).message); } })
+      .catch(failure => { if (active) { setView(null); setError(errorMessage(failure)); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [branchId, dentistId, status, mode, from, to, weekDentist, revision]);
