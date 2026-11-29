@@ -40,6 +40,7 @@ quyền mặc định: bỏ gán nhóm trong Thiết lập → Nhóm quyền.
 | X-ray AI analysis | – | qua `documents.review` | – |
 | Investigation results | – | `investigations.results.receive` | – |
 | Treatment plan, activity, follow-up, medication used | – | `treatment.*` (dossiers, items, plan, revisions, visits, actuals, progress, templates, lab) | – |
+| Lab work tracking (gửi xưởng / nhận về, swimlane D, E) | – | `treatment.lab.read/track/manage` | `treatment.lab.read/track` (không lập/sửa/xóa phiếu labo) |
 | Prescription | – | `prescriptions.read/manage` | `prescriptions.read` (xác nhận đơn khi phát thuốc) |
 | Medical bill, cash payment | – | – | `treatment.read`, `finance.read`, `finance.payments.create` |
 | Follow-up list / contact | – | – | `care-tasks.read/manage` |

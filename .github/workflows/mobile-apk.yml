@@ -78,6 +78,18 @@ jobs:
       - name: Check TypeScript
         run: npm run typecheck
 
+      # FCM needs the Firebase Android config at prebuild time; the file is git-ignored, so it comes from a secret.
+      - name: Write Firebase Android config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo '::warning::Secret GOOGLE_SERVICES_JSON is not set; this APK will not receive push notifications.'
+            exit 0
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+          node -e "const c=require('./google-services.json'); if(!c.client?.some(x=>x.client_info?.android_client_info?.package_name==='com.dcms.mobile')) throw new Error('google-services.json has no client for com.dcms.mobile')"
+
       - name: Generate Android project
         run: npx --no-install expo prebuild --platform android --no-install
 
