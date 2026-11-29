@@ -9,7 +9,7 @@ import { useCanPickBranch } from '../authentication/useCanPickBranch';
 // Work/service statistics: one summary row per treatment dossier, click to expand its read-only detail.
 // Rules and API: docs/specs/WORK-SERVICE-STATISTICS.md.
 type Line = { activityId: string; serviceName: string; costVnd: number; paidVnd: number; dueVnd: number;
-  performedAt: string; quantity: number; unitPriceVnd: number; discountVnd: number };
+  performedAt: string; quantity: number; unitPriceVnd: number; discountVnd: number; isLabo?: boolean };
 type Dossier = { dossierId: string; dossierCode: string; startedOn: string; patientId: number; patientCode: string; patientName: string; nextAppointmentAt: string | null;
   dentistName: string; assistantNames: string[]; costVnd: number; paidVnd: number; dueVnd: number; lines: Line[];
   state: string; note: string | null; createdByName: string };
@@ -54,7 +54,7 @@ function DossierDetail({ d }: { d: Dossier }) {
     </dl>
     <Table<Line> rowKey="activityId" size="small" className="work-stats-lines" pagination={false} dataSource={d.lines}
       columns={[
-        { title: 'Điều trị/dịch vụ', dataIndex: 'serviceName' },
+        { title: 'Điều trị/dịch vụ', key: 'serviceName', render: (_v, l) => <>{l.isLabo && <Tag color="purple" style={{ marginRight: 6 }}>Labo</Tag>}{l.serviceName}</> },
         { title: 'Ngày thực hiện', key: 'at', width: 115, render: (_v, l) => formatDate(localDate(l.performedAt)) },
         { title: 'Số lượng', key: 'qty', width: 80, align: 'right', render: (_v, l) => l.quantity.toLocaleString('vi-VN') },
         { title: 'Đơn giá', key: 'unit', width: 115, align: 'right', render: (_v, l) => vnd(l.unitPriceVnd) },
