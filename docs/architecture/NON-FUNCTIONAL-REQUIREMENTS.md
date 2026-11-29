@@ -28,7 +28,7 @@ Updated 20 November 2026. Section IV of Report 3 (Software Requirement Specifica
 | Vietnamese interface | All screens, messages, emails and notifications are in Vietnamese. Dates use dd/MM/yyyy, times use the 24-hour clock in Vietnam time, and amounts are shown in VND. |
 | Consistent layout | All screens use the same components, table style, form layout and button placement, so a user who learns one screen can use the others. |
 | Responsive customer pages | Customer pages are usable on screens from 390 px to 1440 px wide without horizontal scrolling. |
-| Clear feedback | Every action shows a loading state, then a success message or an error message with its message code. Lists show distinct loading, empty, error and access-denied states. |
+| Clear feedback | Every action shows a loading state, then a success message or a readable error message (the message code stays in the API response and is not shown). Lists show distinct loading, empty, error and access-denied states. |
 | Error recovery | When a request fails, entered data is kept and the user can retry without starting again. |
 | Keyboard access | Main actions can be reached with the Tab key and activated with Enter. |
 | Confirmation of irreversible actions | Cancelling an appointment, marking a no-show, deleting a record and locking an account require confirmation and, where the business rules require it, a reason. |

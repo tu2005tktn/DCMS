@@ -169,7 +169,7 @@ export default function WorkingSchedulesPage() {
   const revision = kind === 'Template' ? saved?.template : saved?.exception;
   return <Space direction="vertical" size="middle" style={{ width: '100%' }}>
     <Typography.Title level={2}>Lịch làm việc</Typography.Title>
-    <Modal open={!!error} title={`${error?.status === 403 ? 'Không có quyền truy cập' : error?.status === 409 ? 'Xung đột · Cần kiểm tra lại' : error?.status === 400 ? 'Dữ liệu chưa hợp lệ' : 'Lỗi kết nối hoặc dịch vụ'} · ${error?.code}`} onCancel={() => setError(undefined)}
+    <Modal open={!!error} title={error?.status === 403 ? 'Không có quyền truy cập' : error?.status === 409 ? 'Xung đột · Cần kiểm tra lại' : error?.status === 400 ? 'Dữ liệu chưa hợp lệ' : 'Lỗi kết nối hoặc dịch vụ'} onCancel={() => setError(undefined)}
       footer={<Space><Button disabled={busy} onClick={() => { if (discardOkay()) void (options ? load() : loadOptions()); }}>Tải lại</Button><Button type="primary" onClick={() => setError(undefined)}>Đóng</Button></Space>}>{<div style={{ whiteSpace: 'pre-line' }}>{error?.message}</div>}</Modal>
     {toastContext}
     <Space wrap align="end" className="ws-filters">

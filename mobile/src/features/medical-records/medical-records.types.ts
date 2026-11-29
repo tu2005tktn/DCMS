@@ -22,6 +22,7 @@ export type OwnTreatmentSummaryItem = {
   performedItems: { id: string; performedAt: string; serviceName: string; region: string | null;
     quantity: number; unit: string; outcome: string | null }[];
   payments: { id: string; paidOn: string; method: string; totalVnd: number; source: string }[];
+  advanceBalanceVnd: number; // deposit not yet applied to a service or lab fee
 };
 
 // GET /api/me/appointments — MyAppointmentCard của máy chủ (không có branchName: chỉ có ở chi tiết).

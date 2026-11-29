@@ -1,196 +1,172 @@
-# Phạm vi dịch vụ và sơ đồ quy trình điều trị
+# Phạm vi dịch vụ và quy trình khám chữa răng
 
-Ngày cập nhật: **25/11/2026**. Dịch vụ, số buổi và thời lượng lấy từ catalog mẫu (`DevelopmentTreatmentCatalogSeeder`, nguồn trong [TREATMENT-CATALOG-SEED.md](TREATMENT-CATALOG-SEED.md)); luồng chung theo [CLINIC-FLOW-DCMS-110.vi.md](CLINIC-FLOW-DCMS-110.vi.md).
+Ngày cập nhật: **27/11/2026**.
 
-> **Trạng thái:** bản nháp theo catalog và tài liệu tham khảo. **Chưa có bác sĩ xác nhận.** Số buổi, khoảng cách tái khám và danh sách ca không nhận cần được bác sĩ rà lại trước khi dùng làm cam kết nghiệp vụ.
+> **Trạng thái:** bản nháp, **chưa có bác sĩ xác nhận**. Nội dung chuyên môn (số buổi, khoảng cách, chống chỉ định, tiêu chí chuyển tuyến) tổng hợp từ catalog mẫu của dự án và kiến thức nha khoa phổ thông. Cần bác sĩ rà lại trước khi trình bày như nghiệp vụ của phòng khám (mục 8).
 
-## 1. Quy mô phòng khám
+Liên quan: [phần đặt lịch và hạ tầng phòng khám](BOOKING-RESOURCE-GAP.vi.md), [catalog mẫu](TREATMENT-CATALOG-SEED.md).
 
-Phòng khám nha khoa cỡ nhỏ và vừa, theo xác nhận trong DCMS-110: **3 ghế vật lý**, nhiều nha sĩ làm cùng ca, ghế là sức chứa của chi nhánh (xem [CHAIR-CAPACITY-ANY-DENTIST-BOOKING.vi.md](CHAIR-CAPACITY-ANY-DENTIST-BOOKING.vi.md)). Phòng khám làm các ca **đơn giản đến trung bình**; ca khó chuyển tuyến sang bệnh viện hoặc phòng khám chuyên khoa.
+## 1. Phạm vi
 
-## 2. Năm nhóm dịch vụ
+Phòng khám nha khoa cỡ nhỏ và vừa, làm các ca **đơn giản đến trung bình**. Ca vượt khả năng được ghi hướng xử trí "Chuyển tuyến" kèm nơi và lý do.
 
-| Nhóm | Dịch vụ thực hiện (theo catalog) | Không nhận (chuyển tuyến) |
+Hạ tầng cần chốt một con số thống nhất trong toàn bộ báo cáo: [CLINIC-FLOW-DCMS-110](CLINIC-FLOW-DCMS-110.vi.md) ghi **3 ghế**, còn phần giới thiệu dự án gần đây ghi **4 ghế, 2 bác sĩ, 1 trợ lý**.
+
+## 2. Danh mục dịch vụ
+
+Số trong ngoặc là **thời lượng một lượt (phút)** theo catalog mẫu (`DevelopmentTreatmentCatalogSeeder`, dữ liệu môi trường phát triển). Giá trong catalog chỉ là giá tham khảo.
+
+| Nhóm | Dịch vụ thực hiện | Không nhận (chuyển tuyến) |
 | --- | --- | --- |
-| **A. Khám và phòng ngừa** | Khám, chụp phim panorama / quanh chóp / CT Cone Beam, cạo vôi (thường và nhiều), bôi fluor, trám bít hố rãnh, điều trị ê buốt, nha khoa trẻ em (trám răng sữa, nhổ răng sữa, lấy tủy răng sữa), tẩy trắng tại nhà và tại ghế | Gây mê toàn thân cho trẻ không hợp tác |
-| **B. Phục hồi và nội nha** | Trám GIC / composite / thẩm mỹ, hàn cổ răng, đóng khe thưa, mở tủy giảm đau, điều trị tủy răng 1 chân / hàm nhỏ / hàm lớn, chốt sợi và cùi giả, nạo túi nha chu (túi không quá 5 mm), cắt lợi trùm | Chữa tủy lại ca ống tủy canxi hóa, gãy dụng cụ trong ống tủy; phẫu thuật cắt chóp |
-| **C. Phẫu thuật răng miệng** | Nhổ răng đơn giản, nhổ răng khôn hàm trên và hàm dưới độ 1–2, rạch dẫn lưu áp xe lợi khu trú, cắt chỉ và tái khám sau nhổ | Răng khôn mọc ngầm sát dây thần kinh (độ 3 trở lên), u nang, phẫu thuật hàm mặt, bệnh nhân rối loạn đông máu chưa được kiểm soát |
-| **D. Phục hình và Implant** | Mão sứ kim loại / Titanium / Zirconia / Emax, cầu răng sứ, inlay/onlay, veneer, hàm tháo lắp nhựa và khung kim loại, implant ca đơn giản (cắm trụ, abutment, mão trên implant) | Ghép xương lớn, nâng xoang phức tạp, implant toàn hàm |
-| **E. Chỉnh nha (niềng răng)** | Niềng mắc cài kim loại ca đơn giản, tái khám siết niềng, hàm duy trì sau niềng | Ca lệch khớp cắn nặng, cần phẫu thuật hàm; niềng trong suốt phức tạp |
+| **A. Khám và phòng ngừa** | Khám; tái khám (20); phim panorama (10), quanh chóp (5), CT Cone Beam (15); cạo vôi đánh bóng (40), cạo vôi nhiều (60); bôi fluor (15); trám bít hố rãnh (20); điều trị ê buốt (20); trám răng sữa (25), nhổ răng sữa (15), lấy tủy răng sữa và trám (40); tẩy trắng tại nhà (25), tại ghế (75) | Trẻ không hợp tác cần gây mê |
+| **B. Phục hồi, nội nha, nha chu** | Trám GIC (25), composite (35), composite thẩm mỹ (50); hàn cổ răng (25); đóng khe thưa (60); mở tủy giảm đau (30); điều trị tủy răng 1 chân (60), hàm nhỏ (75), hàm lớn (90); chốt sợi, cùi giả (30); nạo túi nha chu ≤ 5 mm (45) | Ống tủy tắc, gãy dụng cụ, điều trị tủy lại khó, cắt chóp, nha chu nặng cần phẫu thuật |
+| **C. Phẫu thuật răng miệng** | Nhổ răng đơn giản (25); nhổ răng khôn độ 1–2 hàm trên (45), hàm dưới (60); cắt chỉ, tái khám (15); rạch dẫn lưu áp xe lợi (30); cắt lợi trùm (40) | Răng ngầm sâu sát dây thần kinh, u nang, phẫu thuật hàm mặt, rối loạn đông máu chưa kiểm soát |
+| **D. Phục hình và Implant** | Mão sứ kim loại, Titanium, Zirconia, Emax (60); cầu răng sứ (60/đơn vị); inlay/onlay (50); veneer (75); hàm tháo lắp nhựa, khung kim loại (30); tháo mão, phục hình tạm (25); lấy dấu, thử khung (45); gắn phục hình (30); trụ implant (60), abutment (30), mão trên implant (45) | Ghép xương lớn, nâng xoang, implant toàn hàm |
+| **E. Chỉnh nha** | Niềng mắc cài kim loại ca đơn giản (gắn 90); tái khám siết niềng (25); hàm duy trì (20) | Sai lệch xương cần phẫu thuật hàm, niềng trong suốt phức tạp |
 
-Mỗi dịch vụ trong catalog có đơn vị tính, **thời lượng công khai** (phút) và **giá tham chiếu**; thời lượng quyết định độ dài lịch hẹn khi đặt (xem [CLINIC-SLOTS-AND-SERVICE-DURATIONS.vi.md](CLINIC-SLOTS-AND-SERVICE-DURATIONS.vi.md)).
+Catalog hiện **chưa có phim sọ nghiêng** (cần cho chẩn đoán chỉnh nha). Cần bổ sung dịch vụ, hoặc ghi rõ phòng khám gửi bệnh nhân chụp ngoài.
 
-## 3. Luồng chung cho mọi ca
+## 3. Quy trình tổng
 
-Mọi dịch vụ đều đi qua cùng một khung. Khác biệt giữa các nhóm nằm ở **bước Điều trị** (số buổi, labo, thời gian chờ), trình bày ở mục 4.
+![Quy trình tổng](../architecture/diagrams/flow-00-main-treatment.png)
 
-```mermaid
-flowchart LR
-    A["Đặt lịch<br/>(web / app / lễ tân)"] --> B["Tiếp nhận<br/>Check-in, tạo Visit"]
-    B --> C["Khám<br/>Triệu chứng, chẩn đoán, phim"]
-    C --> D{"Cần điều trị?"}
-    D -- "Không" --> H
-    D -- "Có" --> E["Tư vấn và đồng ý<br/>Hạng mục, răng, giá thỏa thuận"]
-    E --> F["Điều trị<br/>Ghi việc thực tế (Actual)"]
-    F --> G{"Còn phần chưa làm?"}
-    G -- "Còn" --> I["Hoàn tất lượt khám<br/>Bác sĩ chỉ định hẹn tiếp"]
-    G -- "Hết" --> H["Hoàn tất chuyên môn<br/>Dặn dò, tổng kết"]
-    I --> J["Bảng kê và thu tiền<br/>(Thu ngân)"]
-    H --> J
-    J --> K{"Cần hẹn tiếp?"}
-    K -- "Có" --> L["Lễ tân đặt lịch<br/>Trạng thái NeedsBooking → Appointment"]
-    L --> A
-    K -- "Không" --> M(["Kết thúc đợt điều trị"])
-```
+Khung đứt nét màu cam là bước nghiệp vụ cần có nhưng DCMS chưa bắt buộc hoặc chưa hoàn chỉnh (mục 7).
 
-Ghi chú nghiệp vụ:
-- **Visit** là một lần đến; một lịch hẹn hợp lệ tạo tối đa một Visit. **Đợt điều trị** có nhiều hạng mục, đi qua nhiều Visit.
-- Tiến độ chuyên môn không đồng nghĩa số tiền đã trả; có thể cọc và trả nhiều đợt.
-- Khách chưa có lịch dùng xếp lịch nhanh (walk-in) rồi check-in.
-- Khi đặt lịch hệ thống kiểm tra ghế trống và nha sĩ đang trong ca; hết ghế hoặc nha sĩ bận thì báo chọn giờ khác.
+### 3.1 Lộ trình điều trị theo giai đoạn
 
-## 4. Sơ đồ theo từng nhóm
+Bác sĩ không làm các hạng mục theo thứ tự bệnh nhân yêu cầu mà theo mức độ ưu tiên:
 
-### 4.1 Nhóm A: Khám và phòng ngừa (ví dụ cạo vôi, duy trì 6 tháng)
+| Giai đoạn | Mục tiêu | Việc điển hình | Điều kiện sang giai đoạn sau |
+| --- | --- | --- | --- |
+| 0. Cấp cứu | Hết đau, hết sưng, cầm máu | Mở tủy, dẫn lưu áp xe, nhổ răng gây nhiễm trùng | Không còn triệu chứng cấp |
+| 1. Kiểm soát bệnh | Loại bỏ ổ bệnh | Cạo vôi, trám sâu, chữa tủy, nhổ răng không giữ được | Bệnh đã được kiểm soát, vệ sinh đạt |
+| 2. Đánh giá lại | Xem đáp ứng và lành thương | Khám lại lợi, tủy, vết nhổ | Mô ổn định |
+| 3. Phục hồi | Ăn nhai và thẩm mỹ | Mão, cầu, hàm tháo lắp, implant, chỉnh nha | Hoàn thành hạng mục đã đồng ý |
+| 4. Duy trì | Phòng tái phát | Tái khám 6 tháng (3–4 tháng nếu nha chu) | Lặp định kỳ |
 
-Thường **1 buổi**, 40–60 phút. Tái khám 2–4 tuần nếu viêm lợi, sau đó 6 tháng một lần (3–4 tháng nếu có bệnh nha chu).
+Cách chia giai đoạn theo tổng quan về lập kế hoạch điều trị ([PMC3467905](https://pmc.ncbi.nlm.nih.gov/articles/PMC3467905)). Thứ tự chỉnh nha và phục hình trong giai đoạn 3 tùy ca.
 
-```mermaid
-flowchart TD
-    A["Khám, đánh giá túi nha chu"] --> B{"Cần chụp phim?"}
-    B -- "Có" --> C["Chụp phim panorama / quanh chóp"]
-    B -- "Không" --> D
-    C --> D["Cạo vôi, đánh bóng<br/>Hướng dẫn vệ sinh răng miệng"]
-    D --> E{"Phát hiện sâu răng?"}
-    E -- "Có" --> F["Chuyển kế hoạch nhóm B"]
-    E -- "Không" --> G["Bôi fluor nếu cần"]
-    G --> H["Thu tiền"]
-    F --> H
-    H --> I["Hẹn tái khám 6 tháng<br/>(NeedsBooking)"]
-```
+### 3.2 Điều kiện vào, kết quả ra của từng bước
 
-Nha khoa trẻ em đi theo luồng tương tự: khám và hướng dẫn phụ huynh, trám răng sữa 1–2 buổi (25 phút mỗi răng), chỉ lấy tủy răng sữa khi viêm tủy, bôi fluor, tái khám 3–6 tháng.
+| Bước | Người làm | Điều kiện vào | Kết quả | Trong DCMS |
+| --- | --- | --- | --- | --- |
+| Đặt lịch | Bệnh nhân, lễ tân | Có khung giờ còn bác sĩ và ghế | Lịch hẹn đã xác nhận | Có (web, app, quầy, khách đến trực tiếp) |
+| Check-in | Lễ tân, trợ lý | Lịch đã xác nhận, đã xác minh người khám | Lượt khám, chọn lý do đến | Có |
+| Khám | Nha sĩ | Lượt đang chờ | Triệu chứng, sơ đồ răng, chẩn đoán, dặn dò, hướng xử trí | Có; xác nhận phiếu bắt buộc đủ các mục này |
+| Cận lâm sàng | Nha sĩ | Có chỉ định | Kết quả đã được bác sĩ đọc | Có; còn chỉ định chưa đọc hoặc chưa hủy thì không hoàn tất được lượt |
+| Hướng xử trí | Nha sĩ | Phiếu khám | Chỉ tư vấn / Hẹn theo dõi / Chuyển tuyến / Chưa quyết / Chuyển điều trị | Có đủ 5 lựa chọn |
+| Kế hoạch | Nha sĩ | Chọn chuyển điều trị | Hồ sơ gồm hạng mục, răng, số lượng, giá, giảm giá kèm lý do, ngày dự kiến | Có, kèm kế hoạch mẫu; chưa chia giai đoạn |
+| Kiểm tra trước thủ thuật | Nha sĩ | Trước mỗi buổi | Rà tiền sử, phim, đồng ý | Có ô ghi tiền sử, dị ứng, thuốc và loại tài liệu phiếu đồng ý, **chưa bắt buộc** |
+| Điều trị | Nha sĩ phụ trách hồ sơ | Hồ sơ đang mở | Việc đã làm, đơn thuốc, phiếu labo | Có ghi việc đã làm; **chưa kết thúc được lượt "Điều trị tiếp"** |
+| Thu tiền | Chủ phòng khám | Có hạng mục hoặc cọc | Khoản thu tiền mặt / PayOS | Có, thu nhiều đợt |
+| Hẹn buổi sau | Lễ tân, nha sĩ | Hồ sơ mở, bệnh nhân đồng ý | Lịch tái khám gắn hồ sơ | Có |
+| Đóng hồ sơ | Nha sĩ | Không còn lịch hẹn đang chờ của hồ sơ | Hoàn thành đúng kế hoạch / Hoàn thành có điều chỉnh / Dừng dở dang | Có |
 
-### 4.2 Nhóm B: Phục hồi và nội nha (ví dụ điều trị tủy rồi bọc mão)
+## 4. Quy trình theo từng nhóm
 
-Nội nha cần **nhiều buổi**: mở tủy, làm sạch và trám bít ống tủy (2–3 buổi với răng hàm lớn), rồi phục hồi bằng cùi và mão. Mão cần labo.
+### 4.1 So sánh nhanh
 
-```mermaid
-flowchart TD
-    A["Khám, chụp phim quanh chóp"] --> B{"Tình trạng răng"}
-    B -- "Sâu 1-2 mặt, chưa đến tủy" --> C["Trám composite (1 buổi)"]
-    C --> Z
-    B -- "Viêm tủy hoặc đau tự phát" --> D["Buổi 1: mở tủy giảm đau<br/>Kê thuốc giảm đau"]
-    D --> E["Buổi 2: sửa soạn ống tủy<br/>Trám tạm giữa các buổi"]
-    E --> F{"Tủy sạch,<br/>hết triệu chứng?"}
-    F -- "Chưa" --> E2["Thêm buổi: thay thuốc,<br/>làm sạch lại"]
-    E2 --> F
-    F -- "Rồi" --> G["Trám bít ống tủy"]
-    G --> H{"Răng mất nhiều mô?"}
-    H -- "Có" --> I["Chốt sợi, cùi giả"]
-    H -- "Không" --> J
-    I --> J["Lấy dấu, thử khung"]
-    J --> K["Labo làm mão sứ"]
-    K --> L["Gắn mão, chỉnh khớp cắn"]
-    L --> M["Tái khám sau 1-2 tuần"]
-    M --> Z(["Kết thúc đợt điều trị"])
-    B -- "Không giữ được" --> Y["Chuyển nhóm C: nhổ răng"]
-```
+| | Cạo vôi | Trám | Chữa tủy | Nhổ răng khôn | Mão, cầu | Implant | Niềng răng |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Số buổi | 1 | 1 | 2–3, thêm buổi phục hồi | 1 nhổ + 1 cắt chỉ | 2–3 | Nhiều buổi | Khoảng 18–24 lần điều chỉnh |
+| Tổng thời gian | Trong ngày | Trong ngày | 1–3 tuần | 1–2 tuần | 1–3 tuần | 4–8 tháng | 18–24 tháng |
+| Phim | Khi nghi nha chu | Quanh chóp nếu sâu lớn | Trước, trong, sau | Panorama | Quanh chóp | CT Cone Beam | Panorama, sọ nghiêng |
+| Gây tê | Thường không | Khi sâu sâu | Có (trừ tủy đã hoại tử) | Có | Khi mài răng sống | Có | Không (trừ nhổ kèm) |
+| Labo | Không | Không | Khi bọc mão | Không | Có | Có | Hàm duy trì |
+| Điều kiện quan trọng | Hướng dẫn vệ sinh | Tủy chưa tổn thương không hồi phục | Ống tủy sạch mới trám bít | Không có chống chỉ định tạm thời | Răng trụ và nha chu ổn định | Đủ xương, trụ tích hợp mới gắn răng | Hết sâu răng, nha chu ổn định |
+| Biến chứng cần theo dõi | Ê buốt, chảy máu lợi | Ê buốt, cộm khớp | Đau, sưng, gãy dụng cụ | Chảy máu, khô ổ răng, tê môi | Cộm khớp, sút mão | Viêm quanh trụ, trụ không tích hợp | Sâu răng, tiêu chân răng, tái phát |
 
-Mốc thời lượng theo catalog: tủy răng 1 chân 60 phút, hàm nhỏ 75 phút, hàm lớn 90 phút.
+### 4.2 A. Khám và phòng ngừa
 
-### 4.3 Nhóm C: Phẫu thuật răng miệng (ví dụ nhổ răng khôn)
+![Khám và phòng ngừa](../architecture/diagrams/flow-01-exam-prevention.png)
 
-Thường **1 buổi nhổ** và **1 buổi cắt chỉ** sau 5–7 ngày. Chụp phim trước để đánh giá hướng mọc và vị trí so với dây thần kinh.
+- **Khám** gồm hỏi bệnh (lý do đến, bệnh toàn thân, dị ứng, thuốc), khám ngoài mặt, khớp cắn, niêm mạc, nha chu và từng răng; chỉ chụp phim khi có câu hỏi cần trả lời.
+- **Trẻ em:** hướng dẫn phụ huynh; trám răng sữa; chỉ lấy tủy răng sữa khi viêm tủy; bôi fluor; tái khám 3–6 tháng.
 
-```mermaid
-flowchart TD
-    A["Khám, hỏi bệnh sử<br/>Thuốc chống đông, đái tháo đường, dị ứng"] --> B["Chụp phim panorama"]
-    B --> C{"Độ khó"}
-    C -- "Độ 1-2, mọc lệch nhẹ" --> D["Nhổ răng khôn<br/>(hàm trên 45 phút, hàm dưới 60 phút)"]
-    C -- "Độ 3 trở lên, sát dây thần kinh" --> X(["Chuyển tuyến"])
-    D --> E["Dặn dò sau nhổ, kê thuốc"]
-    E --> F["Thu tiền"]
-    F --> G["Cắt chỉ, tái khám sau 5-7 ngày"]
-    G --> H{"Lành tốt?"}
-    H -- "Có" --> I(["Kết thúc"])
-    H -- "Viêm, đau nhiều" --> J["Xử lý biến chứng,<br/>hẹn tái khám lại"]
-    J --> G
-```
+### 4.3 B. Phục hồi và nội nha (chữa tủy)
 
-Nhánh khác của nhóm: rạch dẫn lưu áp xe lợi khu trú (30 phút) khi đau cấp, rồi tái khám sau 24–48 giờ và vào kế hoạch điều trị tủy hoặc nhổ răng. Nhổ răng không giữ được thì chờ lành thương 4–8 tuần rồi chuyển sang nhóm D (implant, cầu răng, hàm tháo lắp).
+![Chữa tủy](../architecture/diagrams/flow-02-endodontic.png)
 
-### 4.4 Nhóm D: Phục hình và Implant (ví dụ implant đơn lẻ)
+- **Phân biệt chẩn đoán:** viêm tủy *còn hồi phục* (ê buốt khi kích thích, hết ngay) chỉ cần trám, che tủy; viêm tủy *không hồi phục* (đau tự phát, kéo dài) hoặc tủy hoại tử mới chữa tủy.
+- **Các bước chính:** gây tê → đặt đê cao su → mở tủy → xác định chiều dài làm việc (máy định vị chóp hoặc phim) → sửa soạn, bơm rửa → đặt thuốc, trám tạm → trám bít → phim kiểm tra → phục hồi thân răng.
+- Răng một chân còn sống, không nhiễm trùng có thể làm xong trong một buổi (bác sĩ quyết định).
+- Răng hàm đã chữa tủy dễ vỡ nên thường cần bọc mão.
 
-Quy trình **dài nhất trong nhóm cấy ghép**, vì phải chờ trụ tích hợp xương: khoảng 3 tháng ở hàm dưới, 6 tháng ở hàm trên. Trong thời gian chờ không có buổi điều trị; hệ thống dùng chỉ định hẹn tiếp (`NeedsBooking`) cho mốc quay lại.
+### 4.4 C. Nhổ răng
 
-```mermaid
-flowchart TD
-    A["Khám, cạo vôi trước nếu cần"] --> B["Chụp CT Cone Beam<br/>Đánh giá xương"]
-    B --> C{"Đủ điều kiện<br/>ca đơn giản?"}
-    C -- "Không (cần ghép xương, nâng xoang)" --> X(["Chuyển tuyến"])
-    C -- "Có" --> D["Tư vấn, thỏa thuận giá, cọc"]
-    D --> E["Cắm trụ implant (60 phút)"]
-    E --> F["Cắt chỉ sau 7 ngày"]
-    F --> G["Chờ tích hợp xương<br/>Hàm dưới ~3 tháng, hàm trên ~6 tháng"]
-    G --> H{"Trụ tích hợp tốt?"}
-    H -- "Chưa" --> G2["Tái khám, chờ thêm"]
-    G2 --> H
-    H -- "Rồi" --> I["Gắn abutment"]
-    I --> J["Lấy dấu, thử khung"]
-    J --> K["Labo làm mão trên implant"]
-    K --> L["Gắn mão, chỉnh khớp cắn"]
-    L --> M["Tái khám định kỳ"]
-    M --> N(["Kết thúc, bảo hành theo hạng mục"])
-```
+![Nhổ răng](../architecture/diagrams/flow-03-extraction.png)
 
-Các dịch vụ khác của nhóm đi ngắn hơn:
-- **Cầu răng sứ:** mài 2 răng trụ và gắn cầu tạm, lấy dấu, thử khung, gắn cầu, tái khám sau 1–2 tuần. Giá tính 3 đơn vị (2 trụ và 1 răng thay).
-- **Hàm tháo lắp:** khoảng 3 buổi lấy dấu sơ khởi, dấu cá nhân, ghi khớp cắn, thử răng sáp; giao hàm; chỉnh đau 1–2 lần.
-- **Mão, veneer, inlay/onlay:** mài răng, lấy dấu, labo, gắn, tái khám.
+- **Chống chỉ định tạm thời:** nhiễm trùng cấp lan rộng, huyết áp hoặc đường huyết chưa kiểm soát, đang dùng thuốc chống đông chưa hội chẩn, thai kỳ ở giai đoạn cần trì hoãn.
+- **Nhổ đơn giản** khác **răng khôn lệch/ngầm** (rạch vạt, mở xương, chia răng, khâu).
+- **Dặn dò:** cắn gạc khoảng 30 phút, không súc mạnh hay khạc nhổ trong ngày đầu, chườm lạnh, dùng thuốc theo đơn, quay lại ngay khi chảy máu không cầm, sốt hoặc đau tăng sau vài ngày.
 
-### 4.5 Nhóm E: Chỉnh nha (niềng mắc cài kim loại, ca đơn giản)
+### 4.5 D. Phục hình và Implant
 
-Điều trị **dài hạn 18–24 tháng**: một buổi gắn mắc cài (90 phút), sau đó tái khám siết niềng 4–6 tuần một lần (khoảng 18–24 lần), cuối cùng tháo mắc cài và đeo hàm duy trì.
+![Phục hình và Implant](../architecture/diagrams/flow-04-prosthesis-implant.png)
 
-```mermaid
-flowchart TD
-    A["Khám, chụp phim, lấy dấu, tư vấn"] --> B{"Ca đơn giản?"}
-    B -- "Không (lệch khớp cắn nặng)" --> X(["Chuyển tuyến"])
-    B -- "Có" --> C["Cạo vôi, trám sâu trước khi gắn"]
-    C --> D["Tư vấn kế hoạch, thỏa thuận giá,<br/>chia đợt trả"]
-    D --> E["Gắn mắc cài (90 phút)"]
-    E --> F["Tái khám siết niềng<br/>mỗi 4-6 tuần"]
-    F --> G{"Đạt kết quả?"}
-    G -- "Chưa" --> H["Hẹn lần tái khám tiếp theo<br/>(NeedsBooking)"]
-    H --> F
-    G -- "Rồi" --> I["Tháo mắc cài"]
-    I --> J["Làm và giao hàm duy trì"]
-    J --> K["Tái khám duy trì"]
-    K --> L(["Kết thúc đợt điều trị"])
-```
-
-Đây là nhóm có **nhiều Visit nhất trên một hạng mục**, nên thu tiền theo nhiều đợt và theo dõi tiến độ tách khỏi số tiền đã trả.
-
-## 5. Đối chiếu với chức năng DCMS
-
-| Bước | Chức năng đã có | Ghi chú / chưa có |
+| Phương án | Chọn khi | Đánh đổi |
 | --- | --- | --- |
-| Đặt lịch | Đặt lịch khách hàng (web, app), "Bất kỳ nha sĩ", kiểm tra ghế và lịch làm việc | Chưa quản lý **máy điều trị** (X-quang, CT) như một tài nguyên riêng; chỉ có ghế |
-| Tiếp nhận | Reception, check-in, hàng chờ | |
-| Khám | Màn hình khám, odontogram, AI phát hiện sâu răng (tùy chọn) | |
-| Tư vấn / kế hoạch | Kế hoạch điều trị mẫu theo catalog (15+ kế hoạch), giá thỏa thuận, giảm giá theo quyền | Kế hoạch mẫu chưa có sơ đồ trực quan trên giao diện |
-| Điều trị | Ghi Actual, tiến độ hạng mục, đơn thuốc | |
-| Labo | Quản lý công việc labo, chuyển trạng thái | |
-| Thu tiền | Thu nhiều đợt, cọc, QR PayOS, hoàn tiền | |
-| Hẹn tiếp | `NeedsBooking`, nhắc lịch 24 giờ và 2 giờ | |
-| Báo cáo | Thống kê công việc/dịch vụ, thống kê tài chính cho chủ phòng khám | Chưa có báo cáo khám bệnh tổng hợp |
+| Implant | Đủ xương, bệnh nền ổn định, muốn giữ răng bên cạnh | Chờ tích hợp xương (hàm dưới khoảng 3 tháng, hàm trên khoảng 6 tháng), chi phí cao |
+| Cầu răng | Hai răng kề đủ khỏe làm trụ | Phải mài răng trụ |
+| Hàm tháo lắp | Mất nhiều răng, chi phí thấp, không phẫu thuật được | Ăn nhai kém hơn, phải tháo vệ sinh |
 
-## 6. Việc cần bác sĩ xác nhận
+### 4.6 E. Niềng răng
 
-1. Số buổi và khoảng cách tái khám cho từng nhóm (mục 4) có đúng với thực tế phòng khám không.
-2. Danh sách **ca không nhận** ở mục 2 (đặc biệt độ khó răng khôn, điều kiện implant ca đơn giản).
-3. Thời gian chờ tích hợp xương implant và thời gian lành thương sau nhổ.
-4. Có cung cấp thêm nhóm nào khác không (ví dụ niềng trong suốt, bọc răng toàn hàm, nha chu nâng cao).
+![Niềng răng](../architecture/diagrams/flow-05-orthodontic.png)
+
+- **Trước khi gắn:** ảnh mặt và răng, phim panorama và sọ nghiêng, mẫu hàm hoặc scan; phân loại khớp cắn; quyết định có nhổ răng không.
+- **Ba giai đoạn điều trị:** (1) sắp đều và làm phẳng cung răng; (2) đóng khoảng, chỉnh tương quan cắn; (3) hoàn thiện.
+- **Mỗi lần tái khám (4–6 tuần):** thay hoặc chỉnh dây cung, thay thun, kiểm tra vệ sinh và mắc cài bung.
+- **Sau tháo:** bắt buộc đeo hàm duy trì, nếu không răng dễ di chuyển lại.
+- **Thu tiền** theo đợt, tách khỏi tiến độ chuyên môn.
+
+## 5. Ví dụ lộ trình một bệnh nhân (dùng khi trình bày)
+
+Bệnh nhân 30 tuổi, đau răng hàm dưới về đêm, vôi răng nhiều, mất một răng hàm đã lâu.
+
+| Lần đến | Giai đoạn | Việc làm | Hẹn tiếp |
+| --- | --- | --- | --- |
+| 1 | Khám, cấp cứu | Khám, phim quanh chóp, chẩn đoán viêm tủy không hồi phục, mở tủy giảm đau, lập kế hoạch | Vài ngày |
+| 2 | Kiểm soát bệnh | Sửa soạn ống tủy, đặt thuốc; cạo vôi | 1 tuần |
+| 3 | Kiểm soát bệnh | Trám bít ống tủy, phim kiểm tra | 1–2 tuần |
+| 4 | Đánh giá lại, phục hồi | Hết triệu chứng; chốt, cùi, lấy dấu, răng tạm; gửi labo | Khi labo trả |
+| 5 | Phục hồi | Gắn mão răng đã chữa tủy; tư vấn răng mất (CT Cone Beam) | Theo kế hoạch implant |
+| 6 trở đi | Phục hồi | Cắm trụ → cắt chỉ → chờ tích hợp → abutment, mão | Theo mốc lành thương |
+| Sau cùng | Duy trì | Đóng hồ sơ, tái khám 6 tháng | 6 tháng |
+
+## 6. Dữ liệu mẫu trong DCMS
+
+Catalog phát triển có **17 kế hoạch điều trị mẫu** (sâu răng, chữa tủy và bọc mão, cạo vôi, răng khôn, implant, cầu răng, hàm tháo lắp, tẩy trắng, răng sữa, niềng răng, đau cấp, duy trì…). Bác sĩ chọn mẫu làm khung rồi sửa theo bệnh nhân.
+
+## 7. Điểm DCMS còn thiếu logic nghiệp vụ
+
+Đối chiếu mã nguồn ngày 27/11/2026.
+
+| # | Vấn đề | Hệ quả | Đề xuất | Ưu tiên |
+| --- | --- | --- | --- | --- |
+| 1 | Lượt check-in lý do **"Điều trị tiếp" không bắt đầu và không kết thúc được**. Chỉ phiếu khám đổi trạng thái lượt, mà phiếu khám từ chối lượt điều trị (MSG73); chức năng "buổi điều trị" mà thông báo nhắc tới không tồn tại | Lượt kẹt "Đang chờ", lịch hẹn kẹt "Đã check-in"; hồ sơ có lịch này không đóng được; lịch không hủy được; ghế bị coi là còn lượt nên không tạm ngừng được | Thêm thao tác bắt đầu / hoàn tất lượt điều trị | Cao (lỗi) |
+| 2 | Màn check-in mặc định lý do "Khám mới" kể cả với lịch tái khám gắn hồ sơ | Dễ chọn sai, bác sĩ phải điền lại phiếu khám | Tự chọn "Điều trị tiếp" khi lịch có hồ sơ (sau khi sửa #1) | Trung bình |
+| 3 | Thứ tự hạng mục chỉ để hiển thị và dời ngày | Ghi được "gắn mão" khi chữa tủy chưa xong | Cho khai báo hạng mục phụ thuộc, cảnh báo khi làm sai thứ tự | Trung bình |
+| 4 | Kế hoạch chưa có giai đoạn 0–4 | Không thấy lộ trình trên hệ thống | Thêm trường giai đoạn cho hạng mục và kế hoạch mẫu | Trung bình |
+| 5 | Tiền sử, dị ứng, phiếu đồng ý không bắt buộc trước thủ thuật | Thiếu chốt an toàn | Cảnh báo khi ghi phẫu thuật mà thiếu các mục này | Trung bình |
+| 6 | Không có khoảng chờ tối thiểu giữa các bước (cắt chỉ, tích hợp xương) | Có thể hẹn quá sớm | Khai báo số ngày tối thiểu trong kế hoạch mẫu, cảnh báo khi đặt lịch | Thấp |
+| 7 | Chưa có phiếu theo dõi chỉnh nha (giai đoạn, dây cung, thun) | Chỉ ghi được bằng ghi chú | Bổ sung nếu giữ niềng răng trong phạm vi | Thấp |
+| 8 | Catalog thiếu phim sọ nghiêng | Quy trình chỉnh nha thiếu bước chẩn đoán | Thêm dịch vụ hoặc ghi rõ chụp ngoài | Thấp |
+
+## 8. Việc cần bác sĩ xác nhận
+
+1. Phạm vi dịch vụ và danh sách ca chuyển tuyến ở mục 2.
+2. Số buổi, khoảng cách và thời gian ở mục 4.
+3. Chống chỉ định và dặn dò sau nhổ răng.
+4. Phòng khám có chụp được CT Cone Beam và sọ nghiêng tại chỗ không.
+5. Số ghế, số bác sĩ, trợ lý thực tế.
 
 Người xác nhận: ………………  Ngày: ………………
+
+## 9. Nguồn
+
+- Bộ Y tế, [Quyết định 3634/QĐ-BYT ngày 24/11/2025](https://luatvietnam.vn/y-te/quyet-dinh-3634-qd-byt-2025-ban-hanh-huong-dan-quy-trinh-ky-thuat-rang-ham-mat-tap-1-419683-d1.html): 320 quy trình kỹ thuật Răng Hàm Mặt, thay thế QĐ 3207/QĐ-BYT (2013) và 2121/QĐ-BYT (2020). **Chưa đọc được nội dung từng quy trình**; cần tải phụ lục và đối chiếu mục 4 với văn bản này.
+- [PMC3467905](https://pmc.ncbi.nlm.nih.gov/articles/PMC3467905): trình tự lập kế hoạch điều trị.
+- [Nghiên cứu kế hoạch điều trị của dự án](../research/reports/Kế%20hoạch%20điều%20trị%20nha%20khoa%20nhỏ.md).
+
+Sơ đồ có bản chỉnh sửa được (`.drawio`) và `.svg` cùng tên trong `docs/architecture/diagrams/`.

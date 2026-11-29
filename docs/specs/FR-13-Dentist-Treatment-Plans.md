@@ -45,7 +45,7 @@ This window opens from "Mở" in 13.1. It allows a dentist to:
 | Summary | Read-only. "n hạng mục · Tổng chi phí: … ₫". |
 | Sửa tên | Button. Opens the dialog 13.3 in rename mode. Disabled while an item is being edited. |
 | Xóa kế hoạch | Button. Asks "Bạn có muốn xóa kế hoạch điều trị này không?" (Đồng ý / Không đồng ý). |
-| Alert (error) | Read-only. Code and message. For the conflict MSG111 (someone else changed the plan) the text "Bản nhập vẫn được giữ. Đọc phiên bản mới để đối chiếu trước khi lưu lại." and the button "Xem phiên bản mới". |
+| Alert (error) | Read-only. The message, without its code. For the conflict MSG111 (someone else changed the plan) the text "Bản nhập vẫn được giữ. Đọc phiên bản mới để đối chiếu trước khi lưu lại." and the button "Xem phiên bản mới". |
 | Alert "Phiên bản mới" | Read-only. Shows the new version (name, version, number of items, total) and each item. Button "Giữ bản nhập để lưu lại". |
 | **Items table** | |
 | Ngày | Read-only. Planned date or "—". |

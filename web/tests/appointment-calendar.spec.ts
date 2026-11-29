@@ -70,7 +70,7 @@ test('S10 lưới 15 phút: card có mã/nguồn/trạng thái, không lộ lý 
 
   // Bấm ô trống trong giờ làm → mở S11 đã điền sẵn (dòng 7).
   await page.getByTitle('Đặt lịch 09:15').click();
-  await expect(page.getByText('Đặt lịch tại quầy')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Đặt lịch tại quầy' })).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Bấm lịch hẹn → mở drawer tại lưới, vẫn có đường tới trang chi tiết đầy đủ.

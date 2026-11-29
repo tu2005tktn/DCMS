@@ -139,7 +139,7 @@ export default function BookingScreen() {
       // Lịch hẹn và thông báo do server ghi nhận; danh sách đọc lại từ API (không ghi bản sao xuống thiết bị).
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
-      setError(e instanceof ApiError ? `${code ? `${code}: ` : ''}${e.message}` : 'Không thể kết nối máy chủ. Vui lòng thử lại.');
+      setError(e instanceof ApiError ? e.message : 'Không thể kết nối máy chủ. Vui lòng thử lại.');
       if (code && ['MSG19', 'MSG20', 'MSG21', 'MSG22', 'MSG23', 'MSG41'].includes(code)) {
         setSlot(null); setStep(0);
         if (branchId && dentistId && service) {

@@ -1,4 +1,5 @@
 using DCMS.Application.Features.Examinations;
+using DCMS.Application.Features.Treatment;
 
 namespace DCMS.Application.Features.FamilyMembers;
 
@@ -21,15 +22,20 @@ public sealed record FamilyReviewDetail(FamilyAccessDto Access, int AccountId, s
     string? VerificationNote, string? SharingBasis, string? DecisionReason, IReadOnlyList<FamilyBranch> Branches);
 public sealed record FamilyAuditDto(string Action, string ActorName, string? Reason, DateTimeOffset OccurredAt);
 public sealed record FamilyRecordHeader(string PatientCode, string FullName, DateOnly? BirthDate,
-    string BranchName, string[] Scopes, DateTimeOffset ExpiresAt);
+    string BranchName, string[] Scopes, DateTimeOffset ExpiresAt, string? Gender, string? Phone, string? Address,
+    string? GuardianName, string? GuardianRelationship, string? GuardianPhone);
 public sealed record FamilyAppointmentDto(string Code, DateTimeOffset StartAt, DateTimeOffset EndAt,
     string Status, string BranchName, string DentistName);
 public sealed record FamilyExaminationDto(Guid VisitId, DateTimeOffset ArrivalAt, string DentistName,
-    string BranchName, string? Symptoms, string[] Diagnoses, string? Conclusion, string? Advice);
+    string BranchName, string? Symptoms, string[] Diagnoses, string? Conclusion, string? Advice, string VisitStatus,
+    IReadOnlyList<OwnFinding> Findings, string? Disposition, string? ReturnNeed, string? ReferralDestination,
+    IReadOnlyList<OwnInvestigation> Investigations);
 public sealed record FamilyTreatmentItem(string ServiceName, string? Region, string Progress,
-    DateOnly? EstimatedStart, DateOnly? EstimatedEnd);
+    DateOnly? EstimatedStart, DateOnly? EstimatedEnd, decimal Quantity, string Unit);
+// Money is the same as on the patient's own record: what was received and the unused deposit, never item prices.
 public sealed record FamilyTreatmentDto(Guid Id, string Code, string Diagnosis, string State,
-    DateOnly StartedOn, IReadOnlyList<FamilyTreatmentItem> Items);
+    DateOnly StartedOn, IReadOnlyList<FamilyTreatmentItem> Items, IReadOnlyList<PerformedTreatmentItem> PerformedItems,
+    IReadOnlyList<OwnTreatmentPaymentItem> Payments, long AdvanceBalanceVnd);
 public sealed record FamilyMedicineDto(string MedicineName, string? Strength, string Unit, int Quantity, string Instructions);
 public sealed record FamilyPrescriptionDto(Guid Id, DateOnly PrescribedOn, string PrescriberName, string? Diagnosis,
     string? Advice, IReadOnlyList<FamilyMedicineDto> Items);

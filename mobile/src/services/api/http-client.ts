@@ -11,6 +11,8 @@
 import { env } from '@/config/env';
 import { ApiError, type ServerMessage } from './api-error';
 
+const fallbackMessage = 'Không thể hoàn tất thao tác. Vui lòng kiểm tra kết nối và thử lại.';
+
 function buildUrl(path: string): string {
   if (!path.startsWith('/') || path.startsWith('//')) {
     throw new Error('API path phải bắt đầu bằng một dấu / và không bắt đầu bằng //.');
@@ -50,15 +52,13 @@ async function send(path: string, options: RequestInit, accessToken?: string): P
     // Keep the server's System Message (code + text) when present; status stays available for S01 mapping.
     const body: unknown = await response.json().catch(() => null);
     const message = body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
-      ? body.message : `Yêu cầu API thất bại (${response.status}).`;
+      ? body.message : fallbackMessage;
     const code = body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'
       ? body.code : undefined;
     throw new ApiError(message, response.status, code);
   }
   return response;
 }
-
-const fallbackMessage = 'Không thể hoàn tất thao tác. Vui lòng kiểm tra kết nối và thử lại.';
 
 /**
  * Sends a request to the API and returns the parsed body.
