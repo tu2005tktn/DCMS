@@ -142,6 +142,8 @@ if (args.Contains("--migrate") || args.Contains("--seed-demo"))
         Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
         await scope.ServiceProvider.GetRequiredService<DevelopmentPatientLinkSeeder>().SeedAsync();
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Scheduling.DevelopmentSchedulingSeeder>().SeedAsync();
+        // Access groups need the branch memberships seeded just above (docs/specs/PERMISSION-MATRIX-SEED.md).
+        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Appointments.DevelopmentAppointmentSeeder>().SeedAsync();
         Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Prescriptions.DevelopmentPrescriptionSeeder>().SeedAsync());
     }

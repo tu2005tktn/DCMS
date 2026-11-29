@@ -7,7 +7,7 @@ if ($Migrate) { $appArguments += '--migrate' }
 if ($SeedDemo) { $appArguments += '--seed-demo' }
 # Sample services, treatment plans and instrument/material stock (needs -SeedDemo first). Development only.
 if ($SeedClinicCatalog) { $appArguments += '--seed-clinic-catalog' }
-# Access groups (dynamic permissions) from docs/specs/PERMISSION-MATRIX-SEED.md; assigns demo staff (needs -SeedDemo first).
+# Access groups only (dynamic permissions, docs/specs/PERMISSION-MATRIX-SEED.md); -SeedDemo already runs them.
 if ($SeedAccessGroups) { $appArguments += '--seed-access-groups' }
 # -Lan listens on all interfaces so a phone on the same Wi-Fi (Expo Go) can reach the API. Development only.
 if ($Lan) { $appArguments += @('--urls', 'http://0.0.0.0:5080') }

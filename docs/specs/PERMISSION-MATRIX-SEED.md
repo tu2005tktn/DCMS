@@ -1,11 +1,14 @@
 # Seed phân quyền động theo ma trận SRS (Development)
 
 Seeder: `backend/src/DCMS.Infrastructure/Features/Settings/DevelopmentAccessGroupSeeder.cs`.
-Chạy (cần `-SeedDemo` trước, chỉ môi trường Development):
+Chạy tự động trong `-SeedDemo` (chỉ môi trường Development), sau bước seed chi nhánh / thành viên. Ai pull code về chỉ cần
+chạy lại lệnh seed demo (chạy lại an toàn, không đổi tài khoản có sẵn):
 
 ```powershell
-& .\infrastructure\scripts\start-api.ps1 -SeedAccessGroups
+& .\infrastructure\scripts\start-api.ps1 -Migrate -SeedDemo
 ```
+
+Chỉ seed lại nhóm quyền: `& .\infrastructure\scripts\start-api.ps1 -SeedAccessGroups`.
 
 Seeder làm gì:
 - Tạo/cập nhật 3 nhóm quyền `MATRIX-ADMIN`, `MATRIX-DENTIST`, `MATRIX-ASSISTANT` theo ma trận vai trò / hành động
