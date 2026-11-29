@@ -229,10 +229,14 @@ export default function MaterialPurchasesPanel() {
         </Form.Item>
         <Space align="start" wrap>
           <Form.Item name="unitPriceVnd" label="Đơn giá (₫)" rules={[{ required: true, message: 'Vui lòng nhập đơn giá.' }]}>
-            <InputNumber aria-label="Đơn giá" min={0} max={1_000_000_000_000} precision={0} step={1000} style={{ width: 180 }} />
+            <InputNumber<number> aria-label="Đơn giá" min={0} max={1_000_000_000_000} precision={0} step={1000} decimalSeparator="," style={{ width: 180 }}
+              formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+              parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />
           </Form.Item>
           <Form.Item name="paidVnd" label="Đã thanh toán (₫)" rules={[{ required: true, message: 'Vui lòng nhập số đã thanh toán.' }]}>
-            <InputNumber aria-label="Đã thanh toán" min={0} max={1_000_000_000_000} precision={0} step={1000} style={{ width: 180 }} />
+            <InputNumber<number> aria-label="Đã thanh toán" min={0} max={1_000_000_000_000} precision={0} step={1000} decimalSeparator="," style={{ width: 180 }}
+              formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+              parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />
           </Form.Item>
         </Space>
         <p aria-live="polite">Tổng: <strong>{vnd(preview)}</strong> · Còn nợ: <strong>{vnd(Math.max(preview - previewPaid, 0))}</strong>

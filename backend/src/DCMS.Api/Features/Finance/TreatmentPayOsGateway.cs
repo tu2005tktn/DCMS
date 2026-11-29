@@ -84,4 +84,17 @@ public sealed class TreatmentPayOsGateway(IHttpClientFactory clients, IConfigura
             data.GetProperty("amount").GetInt64(), data.GetProperty("amountPaid").GetInt64(),
             data.GetProperty("status").GetString() ?? "");
     }
+
+    public async Task CancelAsync(long orderCode, CancellationToken ct)
+    {
+        if (!Configured) return;
+        try
+        {
+            using var client = Client();
+            using var _ = await client.PostAsJsonAsync(
+                $"v2/payment-requests/{orderCode.ToString(CultureInfo.InvariantCulture)}/cancel",
+                new { cancellationReason = "Chuyển sang thu tiền mặt" }, ct);
+        }
+        catch { /* Best-effort cancel on PayOS; local ledger still marks the order cancelled. */ }
+    }
 }

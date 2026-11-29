@@ -17,7 +17,7 @@ public sealed record TreatmentLabFee(Guid LabOrderId, Guid ActivityId, string Wo
 public sealed record TreatmentLabAllocation(Guid LabOrderId, long AmountVnd);
 public sealed record TreatmentPaymentContext(Guid DossierId, int PatientId, int BranchId,
     IReadOnlyList<TreatmentPaymentLine> Lines, long AdvanceReceivedVnd, IReadOnlyList<TreatmentLabFee> LabFees,
-    long TotalCostVnd, long LabReceivedVnd);
+    long TotalCostVnd, long LabReceivedVnd, long EstimatedTotalVnd = 0, long MaxAdvanceVnd = 0);
 public sealed record TreatmentPaymentInput(Guid ActivityId, long AmountVnd);
 public sealed record RecordTreatmentCashPayment(Guid RequestKey, DateOnly PaidOn,
     IReadOnlyList<TreatmentPaymentInput> Lines, IReadOnlyList<TreatmentLabAllocation>? LabLines);
@@ -423,8 +423,27 @@ public static class TreatmentPaymentEndpoints
                 activityDates[x.ActivityId]);
         }).ToArray();
         var advance = await TreatmentAdvanceBalance.ReadAsync(db, dossierId, ct);
+        var planItems = await db.TreatmentItems.AsNoTracking()
+            .Where(x => x.DossierId == dossierId)
+            .Select(x => new { x.Quantity, x.AgreedUnitPriceVnd, x.DiscountType, x.DiscountValue })
+            .ToArrayAsync(ct);
+        long plannedTotalVnd = 0;
+        foreach (var item in planItems)
+        {
+            var gross = checked((long)Math.Round(item.Quantity * item.AgreedUnitPriceVnd, MidpointRounding.AwayFromZero));
+            var discount = item.DiscountType == "Percent" && item.DiscountValue.HasValue
+                ? (long)Math.Round(gross * (item.DiscountValue.Value / 100m), MidpointRounding.AwayFromZero)
+                : (long)Math.Round(item.DiscountValue ?? 0m, MidpointRounding.AwayFromZero);
+            plannedTotalVnd = checked(plannedTotalVnd + Math.Max(0L, gross - discount));
+        }
+        var totalCostVnd = checked(lines.Sum(x => x.PriceVnd) + labFees.Sum(x => x.TotalFeeVnd));
+        var estimatedTotalVnd = Math.Max(totalCostVnd, plannedTotalVnd);
+        var totalPaidVnd = checked(lines.Sum(x => x.PaidVnd) + labFees.Sum(x => x.PaidVnd));
+        var maxAdvanceVnd = estimatedTotalVnd > 0
+            ? Math.Max(0L, estimatedTotalVnd - totalPaidVnd - advance)
+            : 0L;
         return new(dossier.Id, dossier.PatientId, dossier.BranchId, lines, advance, labFees,
-            checked(lines.Sum(x => x.PriceVnd) + labFees.Sum(x => x.TotalFeeVnd)), labFees.Sum(x => x.PaidVnd));
+            totalCostVnd, labFees.Sum(x => x.PaidVnd), estimatedTotalVnd, maxAdvanceVnd);
     }
 
     internal static bool ValidateLabPayment(TreatmentPaymentContext context,
