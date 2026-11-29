@@ -28,7 +28,12 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
     let active = true;
     setContext(null); setAmounts({}); setLabAmounts({}); setAdvanceAmount(0); setOrder(null); setTab('due'); setError(''); setLoading(true); pending.current = null;
     api<PaymentContext>(`/api/dossiers/${dossierId}/payments/context`)
-      .then(value => { if (active) setContext(value); })
+      .then(value => {
+        if (!active) return;
+        setContext(value);
+        // Nothing has been performed yet: the only possible collection is a deposit.
+        if (!value.lines.length && !value.labFees.length) setTab('advance');
+      })
       .catch(reason => { if (active) setError(reason instanceof ApiError ? reason.message : 'Không tải được dữ liệu thanh toán.'); })
       .finally(() => { if (active) setLoading(false); });
     Promise.all(['payos-orders', 'advance-payos-orders'].map(kind => api<PayOsState | null>(`/api/dossiers/${dossierId}/payments/${kind}/active`)))
@@ -63,6 +68,10 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
   const labRemaining = labFees.reduce((sum, lab) => sum + lab.priorityRemainingVnd, 0);
   const violatesLabPriority = selected.length > 0 && labFees.some(lab =>
     lab.paidVnd + (labAmounts[lab.labOrderId] ?? 0) < lab.minimum30PercentVnd);
+
+  // An error belongs to the attempt that raised it; keep it only while the data itself failed to load.
+  const clearActionError = () => { if (context) setError(''); };
+  const chooseMethod = (value: string | number) => { setMethod(value as 'Cash' | 'Transfer'); clearActionError(); };
 
   async function save() {
     if ((tab === 'advance' ? advanceAmount <= 0 : total <= 0 || violatesLabPriority) || saving) return;
@@ -134,8 +143,10 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
       {order.status === 'PENDING' && <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
         <QRCode value={order.order.qrCode} size={200} /><div><p>Ngân hàng BIN: {order.order.bankBin}</p><p>Số tài khoản: {order.order.accountNumber}</p><p>Chủ tài khoản: {order.order.accountName}</p>
         <p>Hết hạn: {new Date(order.order.expiresAt).toLocaleString('vi-VN')}</p></div></div>}
+      {order.status === 'PENDING' && method === 'Cash' && <Alert type="warning" showIcon style={{ marginTop: 12 }}
+        message={`Đang có mã QR chờ chuyển khoản nên chưa thu thêm được. Chờ khách chuyển xong, hoặc sau ${new Date(order.order.expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} đóng cửa sổ này rồi mở lại.`} />}
     </div>}
-    {loading ? <Spin /> : <Tabs activeKey={tab} onChange={setTab} items={[
+    {loading ? <Spin /> : <Tabs activeKey={tab} onChange={key => { setTab(key); clearActionError(); }} items={[
       { key: 'due', label: `Cần thanh toán (${due.length + labFees.length})`, children: <>
         <p><strong>Tổng chi phí gồm dịch vụ và labo: {money(context?.totalCostVnd ?? 0)}</strong></p>
         {!!labFees.length && <div style={{ overflowX: 'auto', marginBottom: 16 }}><h4>Phí labo cần thu riêng</h4>
@@ -152,14 +163,14 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
         <span>Số dư cọc: {money(context?.advanceReceivedVnd ?? 0)}</span>
         <Button loading={saving} disabled={total <= 0 || total > (context?.advanceReceivedVnd ?? 0) || violatesLabPriority || order?.status === 'PENDING'}
           onClick={() => void applyAdvance()}>Dùng cọc</Button>
-        <Segmented value={method} onChange={value => setMethod(value as 'Cash' | 'Transfer')} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} />
+        <Segmented value={method} onChange={chooseMethod} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} />
         <Button type="primary" loading={saving} disabled={total <= 0 || violatesLabPriority || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Xác nhận thu tiền mặt' : 'Tạo QR và xem bill'}</Button>
       </div></> },
       { key: 'paid', label: `Lịch sử dịch vụ đã thanh toán (${paid.length + paidLabs.length})`, children: <>{columns(paid, false)}{paidLabs.length > 0 && <div><h4>Phí labo đã thanh toán</h4><ul>{paidLabs.map(lab => <li key={lab.labOrderId}>{lab.workName}: {money(lab.paidVnd)}</li>)}</ul></div>}</> },
       { key: 'advance', label: 'Nhận trước (cọc)', children: <><p>Số dư cọc có thể dùng: <strong>{money(context?.advanceReceivedVnd ?? 0)}</strong>. Để dùng cọc, chọn số tiền cho từng dịch vụ hoặc labo tại tab Cần thanh toán rồi bấm Dùng cọc.</p>
         {!!labFees.length && <p>Khoản nhận trước mới sẽ ưu tiên thu riêng tối đa {money(labRemaining)} phí labo; phần còn lại ghi là tiền cọc.</p>}
         <InputNumber aria-label="Số tiền cọc" min={1} precision={0} value={advanceAmount} onChange={value => setAdvanceAmount(value ?? 0)} style={{ width: 180 }} />
-        <Segmented value={method} onChange={value => setMethod(value as 'Cash' | 'Transfer')} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} style={{ margin: '0 12px' }} />
+        <Segmented value={method} onChange={chooseMethod} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} style={{ margin: '0 12px' }} />
         <Button type="primary" loading={saving} disabled={advanceAmount <= 0 || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Ghi nhận tiền cọc' : 'Tạo QR cọc'}</Button></> },
     ]} />}
   </Modal>;

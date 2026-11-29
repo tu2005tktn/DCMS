@@ -1,6 +1,6 @@
 import { usePermissions } from '../authentication/usePermissions';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
-import { Alert, Button, Card, Empty, Input, Modal, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Button, Empty, Input, Modal, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd';
 import { CalendarOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -183,7 +183,6 @@ export default function WorkingSchedulesPage() {
     {options && !options.employees.some(e => (e.canView ?? e.canEdit)) && <Empty description="Chưa có nhân viên được phân quyền" />}
     {saved && <>
       <Space wrap><Tag color={revision ? 'green' : 'default'}>{revision ? 'Đã công bố' : 'Chưa công bố'}</Tag>{dirty && <Typography.Text>Có thay đổi chưa lưu</Typography.Text>}</Space>
-      {!!saved.futureChanges.length && <Card size="small" title="Thay đổi đã công bố trong tương lai">{saved.futureChanges.map(r => <div key={r.id}>{r.date} · {r.kind === 'Template' ? 'Mẫu lặp' : 'Ngoại lệ'} · Version {r.version}{r.reason ? ` · ${r.reason}` : ''}</div>)}</Card>}
       {kind === 'Exception' && <label>Lý do ngoại lệ <Input aria-label="Lý do ngoại lệ" value={reason} maxLength={500} disabled={!has('working-schedules.manage') || busy} onChange={e => { setReason(e.target.value); clearResults(); }} /></label>}
       <section className="working-week-editor" aria-label="Chỉnh lịch làm việc">
         <div className="working-week-heading">

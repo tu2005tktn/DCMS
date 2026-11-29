@@ -130,7 +130,7 @@ The body of an open sheet, shown inside the card. It has the sections KẾ HOẠ
 | Icon "Phiếu labo" | In the Labo cell. Opens 9.11. |
 | Buttons "✎", "×" | Edit a row (9.5.3), or delete it after the confirmation "Bạn có muốn xóa dòng này không?". |
 | Button "+ Thêm việc đã làm" | Adds a row of work done (9.5.3). |
-| Button "Trả tiền" | Opens the payment dialog. Shown to the clinic owner only, so a dentist does not see it. |
+| Button "Trả tiền" | Opens the payment dialog. Shown to the clinic owner only, so a dentist does not see it. Enabled on an open sheet when the plan, the work done or a lab fee has an amount above zero; with a plan only, the dialog opens on the deposit tab "Nhận trước (cọc)". |
 | Paging | Shown when there are more than 20 rows. |
 | Empty row | "Phiếu chưa có việc điều trị." |
 | **HÌNH ẢNH** | |
