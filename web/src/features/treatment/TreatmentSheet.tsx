@@ -66,8 +66,8 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
     if (!canCollect || dossier?.state === 'Cancelled') return;
     let live = true;
     setBillableService(null);
-    void api<{ lines: { priceVnd: number }[] }>(`/api/dossiers/${dossierId}/payments/context`)
-      .then(value => { if (live) setBillableService({ dossierId, available: value.lines.some(line => line.priceVnd > 0) }); })
+    void api<{ lines: { priceVnd: number }[]; labFees?: { totalFeeVnd: number }[] }>(`/api/dossiers/${dossierId}/payments/context`)
+      .then(value => { if (live) setBillableService({ dossierId, available: value.lines.some(line => line.priceVnd > 0) || !!value.labFees?.some(lab => lab.totalFeeVnd > 0) }); })
       .catch(() => { if (live) setBillableService({ dossierId, available: false }); });
     return () => { live = false; };
   }, [dossierId, dossier?.state, reload, canCollect]);
@@ -239,8 +239,10 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
     ...drafts.filter(d=>d.kind==='Plan').map(draft=>({id:draft.id,day:draft.row.date?.slice(0,10) ?? '',order:1000000,item:null as TreatmentItem|null,draft}))
   ].sort((a,b)=>a.day===b.day ? a.order-b.order || a.id.localeCompare(b.id) : !a.day ? 1 : !b.day ? -1 : a.day.localeCompare(b.day));  const gross = items.reduce((s,i) => s + Math.round(i.quantity * i.agreedUnitPriceVnd), 0);
   const discount = items.reduce((s,i) => s + (i.discount?.amountVnd ?? 0), 0);
-  const canPay = dossier.id === dossierId && dossier.state === 'Open' && (activities?.total ?? 0) > 0
-    && billableService?.dossierId === dossierId && billableService.available;
+  // Payment (including a deposit) opens as soon as the plan or the work done carries money.
+  const planHasMoney = items.some(i => Math.round(i.quantity * i.agreedUnitPriceVnd) - (i.discount?.amountVnd ?? 0) > 0);
+  const canPay = dossier.id === dossierId && dossier.state === 'Open'
+    && (planHasMoney || (billableService?.dossierId === dossierId && billableService.available));
   const member = (id?: number | null) => context.members.find(m => m.id === id)?.name ?? '—';
   const canWrite = context.allowedActions.includes('Draft');
   const closeEditor = () => { setEditor(null); write.current = null; refresh(); };
@@ -289,7 +291,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
         {rowEditor('actual')}
       </tbody></table></div><Button className="treatment-sheet-create" aria-label="Thêm quá trình điều trị" disabled={!has('treatment.actuals.create') || !canWrite || !!editor || busy} onClick={() => setEditor({kind:'actual'})}>+ Thêm việc đã làm</Button>
       {canCollect && <Button type="primary" style={{ marginLeft: 12 }}
-        disabled={!canPay} title={!canPay ? 'Cần có dịch vụ có phí trong kế hoạch và quá trình điều trị trước khi thu tiền.' : undefined}
+        disabled={!canPay} title={!canPay ? 'Chưa có khoản nào có phí trong kế hoạch hoặc quá trình điều trị nên chưa thu tiền được.' : undefined}
         onClick={() => { if (canPay) setPaymentOpen(true); }}>Trả tiền</Button>}
       {(activities?.total ?? 0) > 20 && <Pagination current={page} total={activities?.total} pageSize={20} onChange={setPage} />}</section>
     <section className="treatment-sheet-images"><h3 className="treatment-sheet-section-title">HÌNH ẢNH</h3>{has('documents.read') && <PatientImageGallery patientId={patientId} dossierId={dossierId} canUpload={has('documents.upload')} canDelete={has('documents.delete')} />}</section>

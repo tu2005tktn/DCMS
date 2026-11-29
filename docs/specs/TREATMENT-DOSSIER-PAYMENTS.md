@@ -1,5 +1,13 @@
 # Thanh toán theo phiếu điều trị — 03/11/2026
 
+## Đổi phương thức thu trong popup — 29/11/2026
+
+Khi đổi giữa **Tiền mặt** và **Chuyển khoản**, hoặc đổi tab, popup xóa thông báo lỗi của lần thao tác trước (ví dụ lỗi chưa cấu hình khóa chuyển khoản). Lỗi không tải được dữ liệu thanh toán vẫn được giữ. Khi đang có mã QR chờ chuyển khoản mà chọn Tiền mặt, popup giải thích vì sao chưa thu thêm được và mốc giờ mã hết hạn; hệ thống chưa có chức năng hủy mã QR.
+
+## Mở thu cọc ngay khi kế hoạch có phí — 29/11/2026
+
+Nút **Trả tiền** bật khi phiếu đang mở và có ít nhất một khoản lớn hơn 0: một hạng mục đã lưu trong **Kế hoạch điều trị/dịch vụ** (thành tiền sau giảm giá), một việc trong **Quá trình điều trị/Dịch vụ** (thành tiền sau giảm giá) hoặc một phí labo. Không cần có việc đã làm: khi mới lập kế hoạch, popup mở thẳng tab **Nhận trước (cọc)** để thu tiền cọc bằng tiền mặt hoặc PayOS. Nút chỉ bị khóa khi tất cả các khoản của cả hai phần đều không có tiền (hoặc chưa có khoản nào, hoặc phiếu đã hủy). Dòng kế hoạch còn **Nháp** không được tính. Quyền thu tiền không đổi. Điều kiện này do giao diện web kiểm tra; API nhận trước của máy chủ không đổi.
+
 ## Dùng cọc để thanh toán dịch vụ và labo — 15/11/2026
 
 Chỉ số **Tiền thực thu** trên màn Tài chính cộng toàn bộ tiền bệnh nhân đã trả thành công cho dịch vụ, labo và cọc, tính mỗi giao dịch thu một lần. **Tiền nhận trước** là số dư cọc chưa phân bổ. Khi dùng cọc, Tiền nhận trước và công nợ cùng giảm; Tiền thực thu không cộng lại khoản đã nhận. Chỉ các phiếu đã phân bổ đủ mới đóng góp phần thu trừ phí labo vào lãi. Ô **Tiền dụng cụ vật liệu** cộng toàn bộ giá trị các lần nhập hàng chưa xóa theo ngày nhập; khoản này được trừ một lần khỏi tổng lãi, không trừ thêm giá vật liệu dùng theo phiếu. Khoản nhập chưa có chi nhánh nên chỉ số này là toàn phòng khám.
