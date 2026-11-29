@@ -272,7 +272,7 @@ export default function MedicalRecordsScreen() {
               {transactions.slice(0, showAllPayments ? undefined : 10).map(payment => (
                 <View key={`${payment.source}:${payment.id}`} style={styles.paymentRow}>
                   <View style={styles.paymentInfo}>
-                    <Text style={styles.paymentMethod}>{paymentMethodLabel(payment.method)}</Text>
+                    <Text style={styles.paymentMethod}>{payment.source === 'Advance' ? 'Tiền cọc · ' : ''}{paymentMethodLabel(payment.method)}</Text>
                     <Text style={styles.muted}>{formatDate(payment.paidOn)} · Hồ sơ {payment.dossierCode}</Text>
                   </View>
                   <Text style={styles.paymentAmount}>{payment.totalVnd.toLocaleString('vi-VN')} đ</Text>

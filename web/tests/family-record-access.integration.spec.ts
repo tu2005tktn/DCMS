@@ -81,7 +81,7 @@ test('web: book for a relative without an account, read records by default after
   const records = page.getByRole('dialog', { name: `Hồ sơ của ${name}`, exact: true });
   await expect(records.getByText('Đã được cấp quyền', { exact: true })).toBeVisible();
   await expect(records.getByRole('button', { name: 'Yêu cầu quyền xem hồ sơ', exact: true })).toHaveCount(0);
-  await expect(records.getByRole('tab', { name: 'Lịch sử khám', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(records.getByRole('tab', { name: 'Thông tin cơ bản', exact: true })).toHaveAttribute('aria-selected', 'true');
   console.log('Family flow: reception established default access without a separate request or approval.');
 
   const staffContext = await browser.newContext(); const staffPage = await staffContext.newPage();
@@ -97,8 +97,8 @@ test('web: book for a relative without an account, read records by default after
     await expect(review.getByText('Đã được cấp quyền', { exact: true })).toBeVisible();
     console.log('Family flow: assistant can inspect default access through staff UI.');
     await records.getByRole('button', { name: 'Tải lại trạng thái', exact: true }).click();
-    await records.getByRole('tab', { name: 'Lịch sử khám', exact: true }).click();
-    await records.locator('.family-record-section .ant-collapse-header').first().click();
+    await records.getByRole('tab', { name: 'Khám', exact: true }).click();
+    await records.getByRole('button', { name: 'Xem kết quả khám', exact: true }).first().click();
     await expect(records.getByText('SYNTHETIC hướng dẫn chăm sóc', { exact: true })).toBeVisible();
     await expect(records.getByText('SYNTHETIC INTERNAL NOTE', { exact: true })).toHaveCount(0);
     await expect(records.getByRole('tab', { name: 'Đơn thuốc', exact: true })).toBeVisible();
@@ -111,7 +111,7 @@ test('web: book for a relative without an account, read records by default after
     await review.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
     await expect(review.getByText('Đã thu hồi', { exact: true })).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(records.getByRole('tab', { name: 'Lịch sử khám', exact: true })).toHaveCount(0);
+    await expect(records.getByRole('tab', { name: 'Khám', exact: true })).toHaveCount(0);
     await expect(records.getByText('SYNTHETIC hướng dẫn chăm sóc', { exact: true })).toHaveCount(0);
     expect((await request.get(`${apiUrl}/api/me/family-members/${relative.id}/record/examinations`, { headers: owner })).status()).toBe(403);
     expect(runtimeErrors).toEqual([]);

@@ -178,7 +178,7 @@ test('signed-in customer booking retains form after a slot conflict and confirms
   await expect(errorSummary).toHaveCount(0);
   await page.getByRole('button', { name: 'Xem lại' }).click();
   await page.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
-  await expect(page.getByText('MSG20: Khung giờ không còn khả dụng.')).toBeVisible();
+  await expect(page.getByText('Khung giờ không còn khả dụng.')).toBeVisible();
   await page.locator('.customer-slots button').last().click();
   await page.getByRole('button', { name: 'Tiếp tục' }).click();
   await expect(page.getByLabel('Họ tên người đặt')).toHaveValue('Khách A');

@@ -17,7 +17,8 @@ import { useSession } from '@/features/auth/session/useSession';
 import { colors } from '@/theme/colors';
 import { spacing } from '@/theme/spacing';
 import { medicalRecordsApi, RecordApiError } from './medical-records.api';
-import { dossierStateLabels, money, type OwnTreatmentSummaryItem } from './medical-records.types';
+import { dossierStateLabels, type OwnTreatmentSummaryItem } from './medical-records.types';
+import PaymentList from './PaymentList';
 
 export default function MedicalRecordDetailScreen() {
   const { dossierId } = useLocalSearchParams<{ dossierId: string }>();
@@ -110,11 +111,7 @@ export default function MedicalRecordDetailScreen() {
       </Card>
 
       <Card title="Thanh toán đã ghi">
-        {(item.payments ?? []).length === 0 ? <Text style={styles.muted}>Chưa có khoản thanh toán trên phiếu điều trị.</Text>
-          : item.payments.map(payment => <View key={payment.id} style={styles.itemBox}>
-            <Text style={styles.itemTitle}>{money(payment.totalVnd)}</Text>
-            <Text style={styles.muted}>{payment.paidOn} · {payment.method}</Text>
-          </View>)}
+        <PaymentList payments={item.payments ?? []} advanceBalanceVnd={item.advanceBalanceVnd} />
       </Card>
 
       <Card title="Đơn thuốc">

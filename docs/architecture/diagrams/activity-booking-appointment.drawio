@@ -1,0 +1,174 @@
+<mxfile host="app.diagrams.net" modified="2026-11-27T00:19:00.000Z" agent="Antigravity" version="24.7.17">
+  <diagram id="appointment-booking-activity" name="Dental Appointment Booking">
+    <mxGraphModel dx="1200" dy="1300" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1110" pageHeight="1180" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="pool" value="Dental Appointment Booking" style="swimlane;childLayout=stackLayout;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=30;horizontalStack=1;html=1;fillColor=#ffffff;strokeColor=#111111;fontStyle=1;fontSize=13;fontColor=#111111;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1110" height="1180" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-patient" value="Patient" style="swimlane;html=1;startSize=30;horizontal=1;fillColor=#ffffff;strokeColor=#111111;fontStyle=1;fontSize=13;fontColor=#111111;" vertex="1" parent="pool">
+          <mxGeometry x="0" y="30" width="360" height="1150" as="geometry" />
+        </mxCell>
+        <mxCell id="start" value="" style="ellipse;fillColor=#111111;strokeColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="166" y="48" width="28" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="g1" value="Booking&#xa;Channel?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="110" y="104" width="140" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="p1" value="Sign in / Register account" style="rounded=1;whiteSpace=wrap;html=1;arcSize=18;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="65" y="218" width="230" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="p2" value="Select examinee (self / child / relative),&#xa;branch, dentist (or Any) &amp; date&#xa;(Initial Dental Exam only)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=15;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="45" y="292" width="270" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="p3" value="Select slot, enter dental concern&#xa;(e.g. toothache, scaling) &amp; confirm contact" style="rounded=1;whiteSpace=wrap;html=1;arcSize=16;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="45" y="506" width="270" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="p4" value="Click &quot;Confirm booking&quot;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=18;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="70" y="588" width="220" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="p5" value="Receive confirmation &amp;&#xa;appointment code" style="rounded=1;whiteSpace=wrap;html=1;arcSize=16;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="60" y="1006" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="end" value="" style="ellipse;shape=doubleEllipse;fillColor=#111111;strokeColor=#111111;" vertex="1" parent="lane-patient">
+          <mxGeometry x="165" y="1087" width="30" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="lane-assistant" value="Clinic Assistant" style="swimlane;html=1;startSize=30;horizontal=1;fillColor=#ffffff;strokeColor=#111111;fontStyle=1;fontSize=13;fontColor=#111111;" vertex="1" parent="pool">
+          <mxGeometry x="360" y="30" width="360" height="1150" as="geometry" />
+        </mxCell>
+        <mxCell id="a1" value="Identify patient: New Dental Exam&#xa;or next due item on Open Treatment Dossier" style="rounded=1;whiteSpace=wrap;html=1;arcSize=16;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-assistant">
+          <mxGeometry x="40" y="111" width="280" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="a2" value="Select branch, dental service (Initial Exam /&#xa;Follow-up: root canal, braces, crown...),&#xa;dentist (or Any) &amp; date" style="rounded=1;whiteSpace=wrap;html=1;arcSize=15;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-assistant">
+          <mxGeometry x="40" y="204" width="280" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="a3" value="Select slot (assign Dental Chair if needed)&#xa;&amp; enter clinical / follow-up note" style="rounded=1;whiteSpace=wrap;html=1;arcSize=16;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-assistant">
+          <mxGeometry x="45" y="506" width="270" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="a4" value="Click &quot;Confirm booking&quot;" style="rounded=1;whiteSpace=wrap;html=1;arcSize=18;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-assistant">
+          <mxGeometry x="70" y="588" width="220" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="lane-dcms" value="DCMS" style="swimlane;html=1;startSize=30;horizontal=1;fillColor=#ffffff;strokeColor=#111111;fontStyle=1;fontSize=13;fontColor=#111111;" vertex="1" parent="pool">
+          <mxGeometry x="720" y="30" width="390" height="1150" as="geometry" />
+        </mxCell>
+        <mxCell id="d1" value="Compute dental slots&#xa;(dentist shift, Dental Chair capacity&#xa;&amp; procedure duration: 30–90 min)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=15;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-dcms">
+          <mxGeometry x="20" y="346" width="280" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="g2" value="Dentist, Dental Chair&#xa;&amp; rules valid?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-dcms">
+          <mxGeometry x="17" y="677" width="186" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="d_err" value="Display conflict /&#xa;rule error &amp;&#xa;reload slots" style="rounded=1;whiteSpace=wrap;html=1;arcSize=15;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-dcms">
+          <mxGeometry x="222" y="794" width="146" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="d4" value="Lock &amp; save Confirmed&#xa;appointment (reserve&#xa;Dentist &amp; Dental Chair)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=15;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-dcms">
+          <mxGeometry x="15" y="796" width="190" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="d5" value="Display success &amp;&#xa;booking code" style="rounded=1;whiteSpace=wrap;html=1;arcSize=16;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-dcms">
+          <mxGeometry x="15" y="876" width="190" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="d6" value="Send confirmation &amp;&#xa;schedule 24h / 2h reminders" style="rounded=1;whiteSpace=wrap;html=1;arcSize=16;fillColor=#ffffff;strokeColor=#111111;fontSize=12;fontColor=#111111;" vertex="1" parent="lane-dcms">
+          <mxGeometry x="15" y="944" width="190" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Edges -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="start" target="g1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="App / Web" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;labelBackgroundColor=#ffffff;fontSize=11;" edge="1" parent="pool" source="g1" target="p1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="Desk / Phone / Follow-up" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;labelBackgroundColor=#ffffff;fontSize=11;" edge="1" parent="pool" source="g1" target="a1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="p1" target="p2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="p2" target="d1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="700" y="355" />
+              <mxPoint x="700" y="409" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="a1" target="a2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="a2" target="d1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="Return slots (Online)" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;labelBackgroundColor=#ffffff;fontSize=11;" edge="1" parent="pool" source="d1" target="p3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="800" y="476" />
+              <mxPoint x="180" y="476" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" value="Return slots (Desk / Follow-up)" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;labelBackgroundColor=#ffffff;fontSize=11;" edge="1" parent="pool" source="d1" target="a3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="920" y="510" />
+              <mxPoint x="540" y="510" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="p3" target="p4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="a3" target="a4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="p4" target="g2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="180" y="684" />
+              <mxPoint x="830" y="684" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="a4" target="g2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="540" y="684" />
+              <mxPoint x="830" y="684" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" value="Yes" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;labelBackgroundColor=#ffffff;fontSize=11;" edge="1" parent="pool" source="g2" target="d4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="No" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;labelBackgroundColor=#ffffff;fontSize=11;" edge="1" parent="pool" source="g2" target="d_err">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="d_err" target="d1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1098" y="855" />
+              <mxPoint x="1098" y="409" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="d4" target="d5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="d5" target="d6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="d6" target="p5">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="830" y="1061" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e21" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#111111;" edge="1" parent="pool" source="p5" target="end">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

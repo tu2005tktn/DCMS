@@ -48,7 +48,7 @@ This tab (title "Lịch sử khám") allows a dentist to see the visits of the p
 | Button "Tải lại phiếu khám" | Reloads the list. The list also reloads when the browser tab regains focus. |
 | Link "Mở hàng chờ tiếp nhận" | Opens the reception list (5.1). |
 | **List** | |
-| Table | Columns Nội dung, Ngày đến / lịch hẹn, Bác sĩ / chi nhánh, Phiếu khám (Chưa lập, Bản nháp, Đã hoàn tất khám, with the version), Chẩn đoán / hướng xử trí, Lượt đến / kết thúc, Thao tác. |
+| Table | Columns Nội dung, Ngày đến / lịch hẹn, Bác sĩ, Phiếu khám (Chưa lập, Bản nháp, Đã hoàn tất khám, with the version), Chẩn đoán / hướng xử trí, Lượt đến / kết thúc, Thao tác. |
 | Button "Xem" | Opens 9.4. Shown when the visit has an examination form. |
 | Link "Mở khám" / "Xem phiếu khám" | Opens the visit; "Mở khám" for a visit still in the queue. |
 | Paging | 10 per page. |

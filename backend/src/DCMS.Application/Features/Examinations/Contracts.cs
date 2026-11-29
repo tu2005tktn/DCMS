@@ -92,7 +92,11 @@ public interface IDentalAiClient
     // Throws DentalAiUnavailableException when the service is not configured, unreachable, times out or rejects the image.
     Task<DentalAiResult> AnalyzeXRayAsync(byte[] image, string contentType, string fileName, CancellationToken ct);
 }
-public sealed class DentalAiUnavailableException(string reason, Exception? inner = null) : Exception(reason, inner);
+public sealed class DentalAiUnavailableException(string reason, Exception? inner = null, string? userReason = null) : Exception(reason, inner)
+{
+    // Text shown to the user when the reason carries a technical detail such as an HTTP status.
+    public string UserReason => userReason ?? Message;
+}
 public interface IClinicalFileScanner
 {
     // Ready only after an affirmative clean result. Unknown/unavailable remains PendingScan.

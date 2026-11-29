@@ -247,7 +247,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
     : branchDentists;
 
   return <Modal open={open} onCancel={() => { if (!busy) onClose(); }} width={760} centered maskClosable={false} destroyOnClose styles={{ body: { maxHeight: '70vh', overflowY: 'auto', paddingRight: 4 } }}
-    title={replacement ? 'Đặt lịch thay thế' : 'Đặt lịch tại quầy (S11)'} aria-label={replacement ? 'Đặt lịch thay thế' : 'Đặt lịch tại quầy (S11)'}
+    title={replacement ? 'Đặt lịch thay thế' : 'Đặt lịch tại quầy'} aria-label={replacement ? 'Đặt lịch thay thế' : 'Đặt lịch tại quầy'}
     footer={<Space><Button onClick={onClose} disabled={busy}>Hủy</Button>
       {reviewing ? <Button type="primary" loading={busy} onClick={() => void confirm()}>Xác nhận đặt lịch</Button>
         : <Button type="primary" disabled={!slot || (isFollowUp && (!selectedCandidate || !patientConsent))} onClick={() => void review()}>Xem lại</Button>}</Space>}>

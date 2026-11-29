@@ -144,7 +144,7 @@ test('S04 searches staff code, filters roles/status, sorts on server and opens r
   await expect(drawer).toContainText(account.employeeCode);
   await expect(drawer).toContainText(account.email);
   await expect(drawer).toContainText('Phiên bản');
-  await expect(drawer.getByRole('button', { name: 'Hỗ trợ khôi phục (S03 chưa sẵn sàng)' })).toBeDisabled();
+  await expect(drawer.getByRole('button', { name: 'Hỗ trợ khôi phục (chưa sẵn sàng)' })).toBeDisabled();
   await expect(page.locator('.ant-drawer-content-wrapper')).toHaveCSS('transform', 'none');
   await page.screenshot({ path: 'test-results/s04-detail.png', fullPage: true });
   await page.getByRole('button', { name: 'Close', exact: true }).click();

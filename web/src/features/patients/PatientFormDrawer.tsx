@@ -60,6 +60,9 @@ export default function PatientFormDrawer({ open, patient, prefill, onClose, onS
     catch (failure) { setPolicy(null); setPolicyError((failure as Error).message); }
   }
 
+  // Parents may build `prefill` inline and re-render every second (session countdown). Reset the form only when the
+  // drawer opens or the content changes, never because a new object arrived, or typed values would be lost.
+  const prefillKey = JSON.stringify(prefill ?? null);
   useEffect(() => {
     if (!open) return;
     form.resetFields();
@@ -73,7 +76,7 @@ export default function PatientFormDrawer({ open, patient, prefill, onClose, onS
     } : { profileDate: today(), ...prefill });
     setError(null); setDuplicates(null); setReviewed(false);
     void loadPolicy(); void loadCatalogs();
-  }, [open, patient, prefill]);
+  }, [open, patient?.id, patient?.version, prefillKey]);
 
   function close() {
     if (!form.isFieldsTouched()) { onClose(); return; }

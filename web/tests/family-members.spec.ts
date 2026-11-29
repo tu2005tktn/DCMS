@@ -56,7 +56,7 @@ async function pickSchedule(page: Page) {
   await page.locator('.customer-slots button').first().click(); await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
 }
 
-test('hồ sơ đã liên kết được xem ngay, không cần gửi yêu cầu và tự mở lịch sử khám', async ({ page }) => {
+test('hồ sơ đã liên kết được xem ngay, không cần gửi yêu cầu, hiện đủ khám và thanh toán như hồ sơ của mình', async ({ page }) => {
   await mock(page);
   const access = { id: 'automatic-access', familyMemberId: member.id, code: 'FA-SYNTHETIC', status: 'Verified', fullName: member.fullName,
     birthDate: member.birthDate, patientCode: 'BN-SYNTHETIC', requestedAt: '2026-11-09T01:00:00Z', expiresAt: '2099-01-01T00:00:00Z',
@@ -68,17 +68,25 @@ test('hồ sơ đã liên kết được xem ngay, không cần gửi yêu cầu
     if (path.endsWith('/record')) return route.fulfill({ json: { patientCode: access.patientCode, fullName: member.fullName, birthDate: member.birthDate,
       branchName: 'Chi nhánh thử nghiệm', scopes: access.scopes, expiresAt: access.expiresAt } });
     if (path.endsWith('/record/examinations')) return route.fulfill({ json: { items: [{ visitId: 'visit', arrivalAt: '2026-11-09T01:00:00Z',
-      dentistName: 'Bác sĩ mẫu', branchName: 'Chi nhánh thử nghiệm', symptoms: 'Kiểm tra', diagnoses: ['Bình thường'], conclusion: 'Kết quả mẫu', advice: 'Lời dặn mẫu' }], total: 1, page: 1, pageSize: 20 } });
+      dentistName: 'Bác sĩ mẫu', branchName: 'Chi nhánh thử nghiệm', visitStatus: 'Completed', symptoms: 'Kiểm tra', diagnoses: ['Bình thường'], conclusion: 'Kết quả mẫu', advice: 'Lời dặn mẫu', findings: [], investigations: [] }], total: 1, page: 1, pageSize: 50 } });
+    if (path.endsWith('/record/treatment')) return route.fulfill({ json: { items: [{ id: 'dossier', code: 'TR-SYNTHETIC', diagnosis: 'Sâu răng mẫu', state: 'Open', startedOn: '2026-11-09',
+      items: [{ serviceName: 'Trám răng', progress: 'Planned', quantity: 1, unit: 'răng' }], performedItems: [], advanceBalanceVnd: 200000,
+      payments: [{ id: 'cash', paidOn: '2026-11-09', method: 'Cash', totalVnd: 100000 }, { id: 'deposit', paidOn: '2026-11-09', method: 'Cash', totalVnd: 200000, source: 'Advance' }] }], total: 1, page: 1, pageSize: 50 } });
+    if (path.endsWith('/record/prescriptions') || path.endsWith('/record/documents')) return route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 50 } });
     return route.fallback();
   });
   await page.goto('/customer/family-members');
   await page.getByRole('button', { name: 'Xem hồ sơ', exact: true }).click();
   const modal = page.getByRole('dialog', { name: `Hồ sơ của ${member.fullName}`, exact: true });
-  await expect(modal.getByRole('tab', { name: 'Lịch sử khám', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(modal.getByRole('tab', { name: 'Thông tin cơ bản', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(modal.getByRole('tab', { name: 'Đơn thuốc', exact: true })).toBeVisible();
   await expect(modal.getByRole('button', { name: 'Yêu cầu quyền xem hồ sơ', exact: true })).toHaveCount(0);
-  await modal.locator('.family-record-section .ant-collapse-header').first().click();
+  await modal.getByRole('tab', { name: 'Khám', exact: true }).click();
+  await modal.getByRole('button', { name: 'Xem kết quả khám', exact: true }).click();
   await expect(modal.getByText('Lời dặn mẫu', { exact: true })).toBeVisible();
+  await modal.getByRole('tab', { name: 'Điều trị & Thanh toán', exact: true }).click();
+  await expect(modal.getByText('Đã thanh toán: 100.000 đ', { exact: true })).toBeVisible();
+  await expect(modal.getByText('Tiền cọc còn lại: 200.000 đ', { exact: true })).toBeVisible();
 });
 
 test('người thân chưa tiếp nhận giải thích quyền mặc định, đóng bằng bàn phím/nút và giữ lịch đặt hộ', async ({ page }) => {
@@ -157,7 +165,7 @@ test('deep link chọn người thân, giữ định danh chỉ đọc và retry
   await expect(page.getByLabel('Họ tên người khám')).toHaveJSProperty('readOnly', true); await expect(page.getByLabel('Ngày sinh người khám (không bắt buộc)')).toHaveJSProperty('readOnly', true);
   await page.getByRole('button', { name: 'Xem lại', exact: true }).click(); await expect(page.getByText('12/03/2015', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sửa thông tin' }).click(); await expect(page.getByLabel('Họ tên người khám')).toHaveValue(member.fullName); await page.getByRole('button', { name: 'Xem lại', exact: true }).click();
-  await page.getByRole('button', { name: 'Xác nhận đặt lịch', exact: true }).click(); await expect(page.getByText(/MSG20:/)).toBeVisible();
+  await page.getByRole('button', { name: 'Xác nhận đặt lịch', exact: true }).click(); await expect(page.getByText('Khung giờ không còn khả dụng.')).toBeVisible();
   await page.locator('.customer-slots button').first().click(); await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click(); await expect(page.getByLabel('Họ tên người khám')).toHaveValue(member.fullName);
   await page.getByRole('button', { name: 'Xem lại', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận đặt lịch', exact: true }).click(); await expect(page.getByText('AP-FAMILY', { exact: true })).toBeVisible();
   expect(calls).toHaveLength(2); expect(calls[1].body.attendee).toEqual({ patientId: null, name: member.fullName, birthDate: '2015-03-12' }); expect(calls[1].body.attendeeRelation).toBe('Relative'); expect(calls[1].body.familyMemberId).toBe(member.id);

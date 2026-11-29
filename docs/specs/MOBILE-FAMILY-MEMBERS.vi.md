@@ -52,19 +52,19 @@ Nằm trong màn chi tiết người thân, bên dưới phần thông tin.
 
 ### Quyền xem hồ sơ
 
-- `GET /api/me/family-members/{id}/record-access` cho trạng thái hiện tại: Chưa có hồ sơ liên kết, Chờ phòng khám xác minh, Đã được cấp quyền, Bị từ chối, Đã thu hồi, Đã rút yêu cầu, Đã hết hạn. Có nút **Tải lại trạng thái**; ghi chú công khai của phòng khám (nếu có) hiện ngay dưới trạng thái.
+- `GET /api/me/family-members/{id}/record-access` cho trạng thái hiện tại: Chưa có hồ sơ liên kết, Chờ phòng khám xác minh, Đã được cấp quyền, Bị từ chối, Đã thu hồi, Đã rút yêu cầu, Đã hết hạn. Có nút **Tải lại trạng thái**; ghi chú công khai của phòng khám (nếu có) hiện ngay dưới trạng thái, trừ khi đã được cấp quyền (cập nhật 29/11/2026).
 - Giải thích cho người dùng: hồ sơ tự hiển thị sau khi phòng khám tiếp nhận đúng người thân từ lịch đặt hộ; không cần gửi yêu cầu cho trường hợp đó.
 - Khi `canRequest = true` có mục **Liên kết hồ sơ đã có tại phòng khám**: Mã hồ sơ người thân (không bắt buộc, tối đa 40 ký tự) và Thông tin giúp phòng khám đối chiếu (không bắt buộc, tối đa 1000 ký tự); gửi `POST .../record-access/requests`.
-- Đang Chờ xác minh hoặc Đã được cấp quyền thì có nút **Rút yêu cầu** / **Chấm dứt quyền truy cập**, hỏi xác nhận trên màn hình rồi gọi `POST .../requests/{requestId}/withdraw` với `expectedVersion`.
-- Mỗi thao tác ghi có `requestKey` theo quy tắc như form người thân. Có **Lịch sử yêu cầu** khi máy chủ trả về.
+- Đang Chờ xác minh thì có nút **Rút yêu cầu** (từ 29/11/2026 không còn nút chấm dứt quyền đã cấp; phòng khám thu hồi), hỏi xác nhận trên màn hình rồi gọi `POST .../requests/{requestId}/withdraw` với `expectedVersion`.
+- Mỗi thao tác ghi có `requestKey` theo quy tắc như form người thân. Từ 29/11/2026 màn hình không còn mục **Lịch sử yêu cầu** (giống web).
 
 ### Nội dung hồ sơ
 
-- Chỉ khi trạng thái là Đã được cấp quyền: gọi `GET .../record` lấy bệnh nhân, chi nhánh, thời hạn và các phạm vi được cấp. Mỗi phạm vi là một tab; phạm vi không được cấp thì không có tab.
-- Tab gọi `GET .../record/{section}?page=&pageSize=10` với `section` là `examinations`, `treatment`, `prescriptions`, `documents`; có **Xem thêm** khi còn trang.
-  - Lịch sử khám: thời gian, nha sĩ, chi nhánh, triệu chứng, chẩn đoán, kết luận, lời dặn.
-  - Điều trị: mã phiếu, ngày, chẩn đoán, từng dịch vụ với vùng răng, tiến độ và ngày dự kiến. Không có giá tiền.
-  - Đơn thuốc: ngày, chẩn đoán, từng thuốc với liều dùng, lời dặn.
+- Chỉ khi trạng thái là Đã được cấp quyền: gọi `GET .../record` lấy bệnh nhân (kể cả thông tin cá nhân và người giám hộ), chi nhánh, thời hạn và các phạm vi được cấp. Tab đầu là **Thông tin cơ bản** (mở mặc định), sau đó mỗi phạm vi là một tab; phạm vi không được cấp thì không có tab.
+- Từ 29/11/2026 nội dung giống hồ sơ của chính bệnh nhân, kể cả tiền. Tab gọi `GET .../record/{section}?page=&pageSize=10` với `section` là `examinations`, `treatment`, `prescriptions`, `documents`; có **Xem thêm** khi còn trang.
+  - Lịch sử khám: thời gian, nha sĩ, chi nhánh, trạng thái lượt khám, chẩn đoán; bấm **Xem kết quả khám** để xem cùng nội dung như màn kết quả khám của mình (lý do khám, kết quả theo răng/vùng, kết luận, dặn dò, hướng xử trí, tái khám, chuyển khám, cận lâm sàng).
+  - Điều trị & Thanh toán: chẩn đoán, mã phiếu, ngày bắt đầu, trạng thái, tiến độ, hạng mục bác sĩ đã làm, kế hoạch đã đồng ý, các khoản đã thu cùng "Đã thanh toán" và "Tiền cọc còn lại" (dùng chung thành phần với màn chi tiết hồ sơ của mình). Không có đơn giá hạng mục.
+  - Đơn thuốc: ngày, bác sĩ, chẩn đoán, từng thuốc (tên, hàm lượng, số lượng, hướng dẫn), lời dặn.
   - Ảnh và tài liệu: tên, loại, ngày, dung lượng. Tệp ảnh mở xem ngay trong ứng dụng; nội dung tải bằng token của phiên qua `GET .../record/documents/{documentId}/content` và chỉ giữ trong bộ nhớ. Tệp không phải ảnh (ví dụ PDF) chưa mở được trên mobile, ứng dụng nói rõ là xem trên web khách hàng.
 - Luôn phân biệt **chưa được cấp quyền** với **hồ sơ rỗng** ("Chưa có nội dung chính thức trong phạm vi đã cấp.").
 - Máy chủ trả 403 hoặc 404 ở bất kỳ lần gọi nào thì ứng dụng xóa nội dung hồ sơ đang hiện và tải lại trạng thái quyền. Trả 401 thì đăng xuất như các màn khác. Đăng xuất hoặc rời màn hình là nội dung hồ sơ mất theo trạng thái màn hình; không lưu xuống máy.

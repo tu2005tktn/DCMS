@@ -7,10 +7,12 @@ import { Banner, Button, Card, Field, formatTime, palette } from '@/features/pat
 import { base64 } from '@/features/visit-results/useAuthorizedImage';
 import { FamilyApiError, familyApi, keyFor } from './family-members.api';
 import {
-  accessLabels, appointmentLabels, displayDate, mealLabels, progressLabels, scopeLabels,
+  accessLabels, appointmentLabels, displayDate, scopeLabels,
   type AccessOverview, type FamilyAppointment, type FamilyDocument, type FamilyExamination, type FamilyPrescription,
   type FamilyTreatment, type Page, type RecordHeader, type Scope,
 } from './family-members.types';
+import { BasicInfo, ExaminationItem, PrescriptionItem, TreatmentItem } from './FamilyRecordItems';
+import { documentTypeLabels } from '@/features/visit-results/visit-results.types';
 import { messageOf, useFamilySession } from './useFamilySession';
 
 const denied = (failure: unknown) => failure instanceof FamilyApiError && [403, 404].includes(failure.status);
@@ -25,7 +27,7 @@ export default function FamilyRecordPanel({ memberId }: { memberId: string }) {
   const [overview, setOverview] = useState<AccessOverview | null>(null), [header, setHeader] = useState<RecordHeader | null>(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState<string | null>(null), [revision, setRevision] = useState(0);
   const [patientCode, setPatientCode] = useState(''), [matching, setMatching] = useState(''), [showRequest, setShowRequest] = useState(false);
-  const [saving, setSaving] = useState(false), [confirmWithdraw, setConfirmWithdraw] = useState(false), [tab, setTab] = useState<Scope | null>(null);
+  const [saving, setSaving] = useState(false), [confirmWithdraw, setConfirmWithdraw] = useState(false), [tab, setTab] = useState<Scope | 'Basic'>('Basic');
   const pending = useRef<{ text: string; key: string } | null>(null);
 
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function FamilyRecordPanel({ memberId }: { memberId: string }) {
         setOverview(value);
         if (value.current?.status !== 'Verified') { setHeader(null); return; }
         const record = await familyApi.header(token, memberId);
-        if (live) { setHeader(record); setTab(current => current && record.scopes.includes(current) ? current : record.scopes[0] ?? null); }
+        if (live) { setHeader(record); setTab(current => current !== 'Basic' && record.scopes.includes(current) ? current : 'Basic'); }
       } catch (failure) { if (live && !handleAuth(failure)) { setHeader(null); setError(messageOf(failure)); } }
       finally { if (live) setLoading(false); }
     })();
@@ -89,7 +91,8 @@ export default function FamilyRecordPanel({ memberId }: { memberId: string }) {
           <View style={[styles.badge, { backgroundColor: background }]}><Text style={[styles.badgeText, { color }]}>{current ? accessLabels[current.status] : 'Chưa có hồ sơ liên kết'}</Text></View>
           <Pressable accessibilityRole="button" onPress={reload}><Text style={styles.link}>Tải lại trạng thái</Text></Pressable>
         </View>
-        {current?.publicNote && <Banner tone="info" message={current.publicNote} />}
+        {/* The clinic's note explains a pending or ended request; a granted access needs no notice. */}
+        {current?.publicNote && current.status !== 'Verified' && <Banner tone="info" message={current.publicNote} />}
         {current?.status === 'Pending' && <Text style={styles.text}>Yêu cầu đã gửi. Khi người thân đến khám, vui lòng phối hợp với phòng khám để đối chiếu danh tính và xác nhận phạm vi chia sẻ.</Text>}
 
         {overview.canRequest && (!showRequest
@@ -102,32 +105,28 @@ export default function FamilyRecordPanel({ memberId }: { memberId: string }) {
             <Button title="Hủy" variant="secondary" disabled={saving} onPress={() => setShowRequest(false)} />
           </View>)}
 
-        {current && (current.status === 'Pending' || current.status === 'Verified') && (!confirmWithdraw
-          ? <Button title={current.status === 'Pending' ? 'Rút yêu cầu' : 'Chấm dứt quyền truy cập'} variant="danger" onPress={() => setConfirmWithdraw(true)} />
+        {/* Only a request still waiting for the clinic can be taken back here; a granted access is ended by the clinic. */}
+        {current?.status === 'Pending' && (!confirmWithdraw
+          ? <Button title="Rút yêu cầu" variant="danger" onPress={() => setConfirmWithdraw(true)} />
           : <View style={styles.box}>
-            <Text style={styles.strong}>{current.status === 'Pending' ? 'Rút yêu cầu xác minh?' : 'Chấm dứt quyền xem hồ sơ?'}</Text>
+            <Text style={styles.strong}>Rút yêu cầu xác minh?</Text>
             <Button title="Xác nhận" variant="danger" busy={saving} onPress={() => void withdraw()} />
             <Button title="Hủy" variant="secondary" disabled={saving} onPress={() => setConfirmWithdraw(false)} />
           </View>)}
 
-        {header && <View style={styles.box}>
-          <Text style={styles.strong}>{header.fullName} · {header.patientCode}</Text>
-          <Text style={styles.text}>Ngày sinh: {displayDate(header.birthDate)}</Text>
-          <Text style={styles.text}>Chi nhánh: {header.branchName}</Text>
-          <Text style={styles.text}>Có hiệu lực đến: {formatTime(header.expiresAt)}</Text>
-        </View>}
-        {header && header.scopes.length > 0 && <>
-          <View style={styles.tabs} accessibilityRole="tablist">{header.scopes.map(scope =>
-            <Pressable key={scope} accessibilityRole="tab" accessibilityState={{ selected: tab === scope }} onPress={() => setTab(scope)}
-              style={[styles.tab, tab === scope && styles.tabActive]}><Text style={[styles.tabText, tab === scope && styles.tabTextActive]}>{scopeLabels[scope]}</Text></Pressable>)}
+        {header && <>
+          <View style={styles.box}>
+            <Text style={styles.strong}>{header.fullName} · {header.patientCode}</Text>
+            <Text style={styles.text}>Chi nhánh: {header.branchName}</Text>
+            <Text style={styles.text}>Có hiệu lực đến: {formatTime(header.expiresAt)}</Text>
           </View>
-          {tab && <ScopeContent key={tab} token={token} memberId={memberId} scope={tab} onDenied={reload} />}
+          <View style={styles.tabs} accessibilityRole="tablist">{(['Basic', ...header.scopes] as const).map(scope =>
+            <Pressable key={scope} accessibilityRole="tab" accessibilityState={{ selected: tab === scope }} onPress={() => setTab(scope)}
+              style={[styles.tab, tab === scope && styles.tabActive]}><Text style={[styles.tabText, tab === scope && styles.tabTextActive]}>
+                {scope === 'Basic' ? 'Thông tin cơ bản' : scopeLabels[scope]}</Text></Pressable>)}
+          </View>
+          {tab === 'Basic' ? <BasicInfo header={header} /> : <ScopeContent key={tab} token={token} memberId={memberId} scope={tab} onDenied={reload} />}
         </>}
-
-        {overview.history.length > 0 && <View style={styles.history}>
-          <Text style={styles.strong}>Lịch sử yêu cầu</Text>
-          {overview.history.map(item => <Text key={item.id} style={styles.muted}>{accessLabels[item.status]} · {formatTime(item.requestedAt)}{item.publicNote ? ` · ${item.publicNote}` : ''}</Text>)}
-        </View>}
       </>}
     </Card>
   </>;
@@ -136,30 +135,11 @@ export default function FamilyRecordPanel({ memberId }: { memberId: string }) {
 function ScopeContent({ token, memberId, scope, onDenied }: { token: string; memberId: string; scope: Scope; onDenied: () => void }) {
   const empty = 'Chưa có nội dung chính thức trong phạm vi đã cấp.';
   if (scope === 'Examinations') return <SectionList<FamilyExamination> token={token} memberId={memberId} section="examinations" onDenied={onDenied} empty={empty}
-    render={item => <View key={item.visitId} style={styles.item}>
-      <Text style={styles.strong}>{formatTime(item.arrivalAt)} · {item.dentistName}</Text>
-      <Text style={styles.muted}>{item.branchName}</Text>
-      <Line label="Triệu chứng" value={item.symptoms} /><Line label="Chẩn đoán" value={item.diagnoses.join('; ')} />
-      <Line label="Kết luận" value={item.conclusion} /><Line label="Lời dặn" value={item.advice} />
-    </View>} />;
+    render={item => <ExaminationItem key={item.visitId} item={item} />} />;
   if (scope === 'Treatment') return <SectionList<FamilyTreatment> token={token} memberId={memberId} section="treatment" onDenied={onDenied} empty={empty}
-    render={item => <View key={item.id} style={styles.item}>
-      <Text style={styles.strong}>{item.code} · {displayDate(item.startedOn)}</Text>
-      {!!item.diagnosis && <Text style={styles.text}>{item.diagnosis}</Text>}
-      {item.items.map((line, index) => <Text key={index} style={styles.text}>• {line.serviceName}{line.region ? ` · ${line.region}` : ''} · {progressLabels[line.progress] ?? line.progress}
-        {line.estimatedStart || line.estimatedEnd ? `\n   Dự kiến ${displayDate(line.estimatedStart)} – ${displayDate(line.estimatedEnd)}` : ''}</Text>)}
-    </View>} />;
+    render={item => <TreatmentItem key={item.id} item={item} />} />;
   if (scope === 'Prescriptions') return <SectionList<FamilyPrescription> token={token} memberId={memberId} section="prescriptions" onDenied={onDenied} empty={empty}
-    render={item => <View key={item.id} style={styles.item}>
-      <Text style={styles.strong}>Đơn ngày {formatTime(item.finalizedAt)}</Text>
-      {!!item.diagnosis && <Text style={styles.muted}>{item.diagnosis}</Text>}
-      {item.lines.map((line, index) => <View key={index} style={styles.medicine}>
-        <Text style={styles.strong}>{line.medicineName}{line.strength ? ` ${line.strength}` : ''} · {line.quantity} {line.unit}</Text>
-        <Text style={styles.text}>{line.route} · {line.days} ngày · Sáng {line.morningDose}, trưa {line.noonDose}, chiều {line.afternoonDose}, tối {line.eveningDose} · {mealLabels[line.mealTiming] ?? line.mealTiming}</Text>
-        {!!line.instructions && <Text style={styles.muted}>{line.instructions}</Text>}
-      </View>)}
-      {!!item.generalAdvice && <Line label="Lời dặn" value={item.generalAdvice} />}
-    </View>} />;
+    render={item => <PrescriptionItem key={item.id} item={item} />} />;
   return <Documents token={token} memberId={memberId} onDenied={onDenied} />;
 }
 
@@ -169,7 +149,7 @@ function Documents({ token, memberId, onDenied }: { token: string; memberId: str
     <SectionList<FamilyDocument> token={token} memberId={memberId} section="documents" onDenied={onDenied} empty="Chưa có nội dung chính thức trong phạm vi đã cấp."
       render={item => <Pressable key={item.id} accessibilityRole="button" onPress={() => setOpen(item)} style={styles.item}>
         <Text style={styles.strong}>{item.fileName}</Text>
-        <Text style={styles.muted}>{displayDate(item.sourceDate)} · {Math.max(1, Math.ceil(item.sizeBytes / 1024))} KB</Text>
+        <Text style={styles.muted}>{documentTypeLabels[item.documentType] ?? item.documentType} · {displayDate(item.sourceDate)} · {Math.max(1, Math.ceil(item.sizeBytes / 1024))} KB</Text>
         <Text style={styles.link}>{item.contentType.startsWith('image/') ? 'Xem ảnh' : 'Tệp này xem trên web khách hàng'}</Text>
       </Pressable>} />
     {open && <DocumentViewer token={token} memberId={memberId} document={open} onClose={() => setOpen(null)} onDenied={() => { setOpen(null); onDenied(); }} />}
@@ -240,10 +220,6 @@ function AppointmentRow({ item }: { item: FamilyAppointment }) {
   </Pressable>;
 }
 
-function Line({ label, value }: { label: string; value: string | null }) {
-  return <Text style={styles.text}><Text style={styles.muted}>{label}: </Text>{value || '—'}</Text>;
-}
-
 const styles = StyleSheet.create({
   muted: { color: palette.muted, lineHeight: 20 },
   text: { color: palette.text, lineHeight: 20 },
@@ -260,8 +236,6 @@ const styles = StyleSheet.create({
   tabTextActive: { color: palette.primary, fontWeight: '700' },
   list: { gap: spacing.sm },
   item: { gap: 3, borderTopWidth: 1, borderTopColor: palette.border, paddingTop: spacing.sm },
-  medicine: { gap: 2, paddingLeft: spacing.sm },
-  history: { gap: 4 },
   viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center', padding: spacing.md, gap: spacing.md },
   viewerTitle: { color: '#fff', fontWeight: '700', fontSize: 16, textAlign: 'center' },
   viewerText: { color: '#fff', textAlign: 'center' },

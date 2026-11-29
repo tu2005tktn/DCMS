@@ -1,6 +1,6 @@
 # System message codes (22 November 2026)
 
-Decision: the codes in [DCMS_System_Messages.docx](DCMS_System_Messages.docx) are the only message codes the system uses. Every message the backend returns, web and mobile show, and tests check uses these codes, numbered MSG01 to MSG116 in table order.
+Decision: the codes in [DCMS_System_Messages.docx](DCMS_System_Messages.docx) are the only message codes the system uses. Every message the backend returns, and every code web, mobile and tests check, uses these codes, numbered MSG01 to MSG116 in table order.
 
 ## Rules
 
@@ -13,6 +13,10 @@ Decision: the codes in [DCMS_System_Messages.docx](DCMS_System_Messages.docx) ar
 
 - MSG117–MSG121 were added after the Word table and are not in it yet: MSG117 not enough chairs for a working-schedule interval, MSG118 one open booking per person, MSG119–MSG121 refusals of "undo no-show" (another day, interval booked again, treatment sheet removed; MSG121 and MSG118 also refuse moving a missed appointment).
 
+## Display (29 November 2026)
+
+Users see only the message text. Web and mobile do not show the message code, an HTTP status or an internal screen or rule code next to an error or warning. The code stays in the API response for program logic and tests.
+
 ## Old codes
 
 Older specifications, implementation notes, evidence files and the v2.5 Word documents use the old numbering. [SYSTEM-MESSAGE-CODE-MAP.md](SYSTEM-MESSAGE-CODE-MAP.md) maps each new code to its old code. Those older documents are not rewritten.
@@ -21,5 +25,5 @@ Older specifications, implementation notes, evidence files and the v2.5 Word doc
 
 - The backend, web and mobile contain no message code outside MSG01–MSG121 (test mocks that invent their own codes excepted).
 - Each backend catalog entry from MSG01 to MSG116 has the same number and wording as the Word table.
-- A payment request that breaks a rule (for example paying other services before 30% of a lab fee) returns its MSG code and wording, and the payment dialog shows that wording.
+- A payment request that breaks a rule (for example paying other services before 30% of a lab fee) returns its MSG code and wording, and the payment dialog shows that wording only.
 - The backend builds and its tests pass; the web builds.

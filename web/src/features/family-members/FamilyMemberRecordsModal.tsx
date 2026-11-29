@@ -1,9 +1,8 @@
 import { Button, Modal } from 'antd';
-import type { FamilyMember } from './types';
-import FamilyRecordContent from './FamilyRecordContent';
+import FamilyRecordContent, { type RecordMember } from './FamilyRecordContent';
 
 type Props = {
-  member: Pick<FamilyMember, 'id' | 'fullName'> | null;
+  member: RecordMember | null;
   onClose: () => void;
 };
 

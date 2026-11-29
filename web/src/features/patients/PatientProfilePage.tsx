@@ -174,7 +174,7 @@ export default function PatientProfilePage() {
           </Typography.Paragraph>}
           {!patient.link.verifiedAccountUserName && !patient.link.delegatedLinks?.length && <Typography.Paragraph>
             Chưa có tài khoản nào được xác minh liên kết với hồ sơ này.{' '}
-            <Typography.Text type="secondary">Liên kết tự động cập nhật khi tiếp nhận lịch đặt qua ứng dụng hoặc xác minh tại màn Xác minh liên kết hồ sơ (S08).</Typography.Text>
+            <Typography.Text type="secondary">Liên kết tự động cập nhật khi tiếp nhận lịch đặt qua ứng dụng hoặc xác minh tại màn Xác minh liên kết hồ sơ.</Typography.Text>
           </Typography.Paragraph>}
           <Typography.Paragraph type="secondary">Tạo lúc {formatTime(patient.createdAt)} · Cập nhật lúc {formatTime(patient.updatedAt)} · Phiên bản {patient.version}</Typography.Paragraph>
           <Button onClick={() => setAuditOpen(value => !value)} aria-expanded={auditOpen}>

@@ -1,0 +1,39 @@
+/* Family member record window. The record itself is styled by customer-treatment/customerRecords.css.
+   The window renders outside .customer-portal, so the portal colors are repeated here. */
+.family-view {
+  --customer-blue: #175cd3;
+  --customer-ink: #101828;
+  --customer-muted: #475467;
+  --customer-tint: #eaf2ff;
+  --customer-line: #eaecf0;
+  --customer-success: #15803d;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; color: var(--customer-ink); font-family: Inter, system-ui, sans-serif; overflow-wrap: anywhere;
+}
+.family-view .ant-btn { border-radius: 10px; font-weight: 600; }
+.family-view .record-hero { margin-bottom: 0; }
+.family-loading { display: grid; place-items: center; min-height: 120px; }
+
+/* Access status under the banner. */
+.family-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border: 1px solid var(--customer-line); border-radius: 14px; background: #f9fafb; }
+.family-status .ant-tag { margin: 0; white-space: normal; font-weight: 600; }
+.family-status > span:not(.ant-tag) { flex: 1 1 220px; min-width: 0; color: var(--customer-muted); font-size: 14px; }
+.family-status .ant-btn { margin-left: auto; }
+
+/* Parts only a family record has: other documents, prescription advice and bookings made for the relative. */
+.family-files li { flex-wrap: wrap; align-items: center; }
+.family-view .family-files li > div { flex: 1 1 200px; }
+.family-files li .ant-btn { margin-left: auto; }
+.family-rx-advice { margin-top: 14px; }
+.family-booking { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.family-booking .record-title-row { justify-content: flex-start; }
+.family-view .family-booking h4 { margin: 0; font-size: 16px; }
+/* Real appointment codes are long, so they stay on one line and are cut with an ellipsis. */
+.family-view a.family-code { display: block; max-width: 240px; padding: 0 14px; border: 1px solid #b2ccff; border-radius: 10px; color: var(--customer-blue); font-size: 13px; font-weight: 700; line-height: 42px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.family-view a.family-code:hover { background: var(--customer-tint); }
+
+/* Taking back a pending request. */
+.family-manage { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--customer-line); }
+
+@media (max-width: 680px) {
+  .family-booking a.family-code { width: 100%; max-width: 100%; text-align: center; }
+}

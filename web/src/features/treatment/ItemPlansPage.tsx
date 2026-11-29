@@ -79,7 +79,7 @@ function ItemPlansWorkspace() {
       <Space wrap>{canPickBranch && branches.length > 1 && <Select aria-label="Chi nhánh" value={branch} disabled={busy}
         options={branches.map(x => ({ value: x.id, label: x.name }))} onChange={id => { if (canLeave()) { setBranch(id); setPlan(null); setEditing(null); setDirty(false); setPage(1); setData(null); setOptions(null); setError(null); } }} />}</Space></div>
     {listError && <Alert showIcon type="error" message={listError} action={<Button onClick={() => branch ? setRevision(r => r + 1) : window.location.reload()}>Thử lại</Button>} />}
-    {!plan && error && <Alert showIcon type="error" message={`${error.code ?? ''}: ${error.message}`} description={error.code === 'MSG41' ? 'Bản nhập vẫn được giữ. Đọc phiên bản mới để đối chiếu trước khi lưu lại.' : undefined}
+    {!plan && error && <Alert showIcon type="error" message={error.message} description={error.code === 'MSG41' ? 'Bản nhập vẫn được giữ. Đọc phiên bản mới để đối chiếu trước khi lưu lại.' : undefined}
       action={error.code === 'MSG41' && plan ? <Button disabled={busy} onClick={readLatest}>Xem phiên bản mới</Button> : undefined} />}
     {!plan && !nameDialog && comparison}
     <Card title="Danh sách kế hoạch" extra={<Button type="primary" disabled={!canManage || !branch || busy} onClick={() => { if (canLeave()) { setEditing(null); setName(''); setNameDialog('create'); setDirty(false); setError(null); } }}>Tạo kế hoạch</Button>}>
@@ -94,7 +94,7 @@ function ItemPlansWorkspace() {
     <Modal open={!!plan} centered width={1180} destroyOnClose title={plan?.name} footer={null} styles={{ body: { maxHeight: '75vh', overflowY: 'auto' } }}
       onCancel={() => { if (!busy && canLeave()) { setPlan(null); setEditing(null); setDirty(false); setError(null); setLatest(null); } }}>
       {plan && <>
-      {error && !nameDialog && <Alert showIcon type="error" message={`${error.code ?? ''}: ${error.message}`} description={error.code === 'MSG41' ? 'Bản nhập vẫn được giữ. Đọc phiên bản mới để đối chiếu trước khi lưu lại.' : undefined}
+      {error && !nameDialog && <Alert showIcon type="error" message={error.message} description={error.code === 'MSG41' ? 'Bản nhập vẫn được giữ. Đọc phiên bản mới để đối chiếu trước khi lưu lại.' : undefined}
         action={error.code === 'MSG41' ? <Button disabled={busy} onClick={readLatest}>Xem phiên bản mới</Button> : undefined} style={{ marginBottom: 12 }} />}
       {!nameDialog && comparison}
       <Space wrap style={{ marginBottom: 12, justifyContent: 'space-between', width: '100%' }}>

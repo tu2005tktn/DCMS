@@ -20,7 +20,7 @@ This screen (/settings, menu "Thiết lập hệ thống", group "Quản trị")
 | Nhóm Bảo mật và lịch sử | Cards: "Phân quyền truy cập", "Lịch sử thiết lập". |
 | Card | Button. Shows an icon, the name and a short description of the section. Opens the section page (20.2 for "Thiết lập chung"). |
 | Alert (error) | Read-only. The error message with the button "Thử lại" when the permissions of the screen cannot be loaded. |
-| No permission | "Bạn không có quyền thực hiện thao tác này (403 MSG06)." with the link "Về trang chủ". |
+| No permission | "Bạn không có quyền thực hiện thao tác này." with the link "Về trang chủ". |
 
 ### 20.2 General Settings (/settings/general)
 

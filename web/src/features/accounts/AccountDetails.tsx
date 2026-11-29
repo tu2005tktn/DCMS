@@ -38,9 +38,9 @@ export default function AccountDetails({ id, onClose, onEdit }: {
       <Typography.Paragraph style={{ marginTop: 16 }}>Quản lý tài khoản không xác minh liên kết hồ sơ bệnh nhân.</Typography.Paragraph>
       <Space wrap>
         {account.accountType === 'Staff' && <Button type="primary" onClick={() => onEdit(account)}>Sửa tài khoản</Button>}
-        <Button disabled>Hỗ trợ khôi phục (S03 chưa sẵn sàng)</Button>
+        <Button disabled>Hỗ trợ khôi phục (chưa sẵn sàng)</Button>
       </Space>
-      <Typography.Paragraph type="secondary">Hoãn khôi phục đến khi có quy trình xác minh S03. Không đặt lại mật khẩu qua màn hình này.</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">Hoãn khôi phục đến khi có quy trình xác minh. Không đặt lại mật khẩu qua màn hình này.</Typography.Paragraph>
     </>}
   </Drawer>;
 }

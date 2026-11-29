@@ -190,7 +190,7 @@ function BookingForm() {
         const code = failure instanceof ApiError ? failure.code : '';
         // One open booking per person: shown as a pop-up so the customer cannot miss it.
         if (code === 'MSG118') setNotice((failure as Error).message);
-        else setError(`${code ? `${code}: ` : ''}${(failure as Error).message}`);
+        else setError((failure as Error).message);
         if (['MSG19', 'MSG20', 'MSG21', 'MSG22', 'MSG23', 'MSG41'].includes(code)) {
           setSlot(null); setStep(1); retryRef.current = null;
           const query = new URLSearchParams({ branchId: String(branchId), dentistId: String(dentistId),

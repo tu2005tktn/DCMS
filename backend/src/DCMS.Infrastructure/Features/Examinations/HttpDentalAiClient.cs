@@ -33,7 +33,7 @@ public sealed class HttpDentalAiClient(IHttpClientFactory factory, IConfiguratio
         Response? body;
         try {
             using var response = await client.SendAsync(request, timeout.Token);
-            if (!response.IsSuccessStatusCode) throw new DentalAiUnavailableException($"Dịch vụ AI trả lỗi {(int)response.StatusCode}.");
+            if (!response.IsSuccessStatusCode) throw new DentalAiUnavailableException($"Dịch vụ AI trả lỗi {(int)response.StatusCode}.", userReason: "Dịch vụ AI đang gặp lỗi.");
             body = await response.Content.ReadFromJsonAsync<Response>(new JsonSerializerOptions(JsonSerializerDefaults.Web), timeout.Token);
         } catch (OperationCanceledException e) when (!ct.IsCancellationRequested) {
             throw new DentalAiUnavailableException("Dịch vụ AI phản hồi quá thời gian.", e);
