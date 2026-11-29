@@ -80,13 +80,26 @@ push/merge vào main
 - Workflow: `.github/workflows/deploy-server.yml`, chạy khi push vào `main` hoặc chạy tay (`workflow_dispatch`). Không chạy cho pull request.
 - Image gắn tag bằng SHA commit đầy đủ (`DCMS_TAG`), nên bản đang chạy luôn khớp đúng commit. Quay lại bản cũ: chạy tay workflow trên commit cũ, hoặc trên server đặt `DCMS_TAG=<sha cũ>` rồi `docker compose ... pull api web && docker compose ... up -d`.
 - `compose.prod.yaml`: `api`, `web`, `migrate`, `seed` dùng `${DCMS_REGISTRY:-ghcr.io/tu2005tktn}/dcms-api|dcms-web:${DCMS_TAG:-latest}`. Khối `build:` vẫn giữ để có thể build tay khi cần (`docker compose ... build`), nhưng pipeline không dùng.
-- Đăng nhập registry: job build dùng `GITHUB_TOKEN` với quyền `packages: write`; job deploy dùng `GITHUB_TOKEN` với quyền `packages: read` rồi `docker logout` cuối job. Không cần lưu thêm secret hay mật khẩu nào trên server hoặc GitHub. Image chỉ chứa mã ứng dụng (đã công khai trong repo); mật khẩu, dữ liệu bệnh nhân và model AI nằm ở `/opt/dcms/.env` và volume trên server, không nằm trong image.
+- Đăng nhập registry: job build dùng `GITHUB_TOKEN` với quyền `packages: write`; job deploy dùng `GITHUB_TOKEN` với quyền `packages: read` rồi `docker logout` cuối job. Ngoài secret tùy chọn `FIREBASE_SERVICE_ACCOUNT_JSON` (mục Push notification bên dưới), không cần lưu thêm secret hay mật khẩu nào trên server hoặc GitHub. Image chỉ chứa mã ứng dụng (đã công khai trong repo); mật khẩu, dữ liệu bệnh nhân và model AI nằm ở `/opt/dcms/.env` và volume trên server, không nằm trong image.
 - Build dùng cache của GitHub Actions (`type=gha`), lần sau nhanh hơn.
 - Self-hosted runner chạy dưới user `github-runner` (thuộc nhóm `docker`) dưới dạng systemd service, tự kết nối ra GitHub nên server không mở cổng. Compose chạy trong thư mục checkout của runner với project name `dcms` và `--env-file /opt/dcms/.env`. `.env` thuộc nhóm `github-runner`, quyền 640.
 - Chỉ một lần deploy chạy tại một thời điểm (`concurrency: deploy-server`).
 - Build lỗi thì job deploy không chạy và container cũ vẫn chạy. Pull hoặc migration lỗi cũng dừng trước khi khởi động lại API.
 - Nếu runner offline quá lâu, GitHub có thể xóa đăng ký runner (log: "The runner registration has been deleted from the server"). Khi đó tạo token mới ở *Settings → Actions → Runners → New self-hosted runner* và chạy lại `config.sh --replace` trên server.
 - Repo đang **public**: chỉ workflow này nhắm nhãn `dcms-prod`; không thêm workflow `pull_request` dùng runner này. Nên bật *Settings → Actions → General → Require approval for all external contributors*.
+
+## Push notification (Firebase / FCM) trên server (29/11/2026)
+
+- Lưu nội dung file service account vào GitHub secret của repo **một lần** (chạy trên máy có file, không commit file):
+  `gh secret set FIREBASE_SERVICE_ACCOUNT_JSON --repo tu2005tktn/DCMS < .secrets/firebase-service-account.json`
+- Mỗi lần deploy, bước *Write Firebase service account* của `deploy-server.yml` ghi secret ra
+  `~github-runner/dcms-secrets/firebase-service-account.json` (thư mục 711, file 644, thuộc user `github-runner`), rồi đặt
+  `FIREBASE_SERVICE_ACCOUNT_PATH=/run/dcms-secrets/firebase-service-account.json`. `compose.prod.yaml` mount thư mục đó
+  chỉ đọc vào container `api` tại `/run/dcms-secrets` và truyền `Firebase__ServiceAccountPath`.
+- Không có secret và chưa có file thì push tắt (API báo "Firebase service account is not configured"), deploy vẫn chạy.
+  Muốn tắt hẳn: xóa secret và xóa file trên server.
+- Đổi khóa: tạo khóa mới trong Firebase Console, chạy lại lệnh `gh secret set`, rồi chạy lại workflow deploy.
+- App Android cũng cần `mobile/google-services.json` lúc build APK thì mới nhận push.
 
 ## Bộ nhớ trên server
 
