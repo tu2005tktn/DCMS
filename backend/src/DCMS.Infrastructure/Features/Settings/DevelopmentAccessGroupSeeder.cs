@@ -53,6 +53,8 @@ public sealed class DevelopmentAccessGroupSeeder(DcmsDbContext db, UserManager<A
             "examinations.read", "documents.read", "documents.upload",
             // Payments live on the treatment sheet: view the dossier, record cash / PayOS payments, read prescriptions to dispense.
             "treatment.read", "finance.read", "finance.payments.create", "prescriptions.read",
+            // Lab work: send the order to the lab and record it back (swimlane D, E); creating orders stays with the dentist.
+            "treatment.lab.read", "treatment.lab.track",
             "care-tasks.read", "care-tasks.manage", "care-tasks.escalate",
             "settings.read", "catalog.medicines.read"
         ])

@@ -31,6 +31,7 @@ public sealed class DevelopmentAccessGroupSeederTests
         Assert.DoesNotContain("finance.payments.create", dentist);
         Assert.Contains("documents.review", dentist);
         Assert.Contains("finance.payments.create", assistant);
-        Assert.DoesNotContain(assistant, x => x is "examinations.manage" or "documents.review" or "prescriptions.manage" or "working-schedules.manage");
+        Assert.Contains("treatment.lab.track", assistant);
+        Assert.DoesNotContain(assistant, x => x is "treatment.lab.manage" or "examinations.manage" or "documents.review" or "prescriptions.manage" or "working-schedules.manage");
     }
 }
