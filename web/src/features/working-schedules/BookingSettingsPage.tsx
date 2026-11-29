@@ -3,6 +3,7 @@ import { Alert, Button, Card, Checkbox, Empty, Input, InputNumber, Select, Space
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
+import { errorMessage } from '../../services/errors';
 
 type Service = { id: number; name: string; durationMinutes: number; active: boolean; publicBookable: boolean; isInitialExamination?: boolean };
 type Settings = { branchId: number; slotIntervalMinutes: number; version: number; services: Service[] };
@@ -23,7 +24,7 @@ export default function BookingSettingsPage() {
     let active = true;
     api<{ id: number; name: string }[]>('/api/booking-settings/options')
       .then(value => { if (active) { setBranches(value); setBranchId(current => value.some(b => b.id === current) ? current : value[0]?.id); } })
-      .catch(failure => { if (active) setError((failure as Error).message); });
+      .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
   }, [revision]);
   useEffect(() => {
@@ -32,7 +33,7 @@ export default function BookingSettingsPage() {
     setLoading(true); setSettings(null); setError(null); setNotice(null); setDirty(false); retry.current = null;
     api<Settings>(`/api/booking-settings/${branchId}`)
       .then(value => { if (active) setSettings(value); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [branchId, revision]);
@@ -50,7 +51,7 @@ export default function BookingSettingsPage() {
         body: JSON.stringify({ ...payload, requestKey: retry.current.key }) });
       setSettings(result); setDirty(false); retry.current = null;
       setNotice('Đã lưu cấu hình. Các lịch hẹn đã đặt giữ nguyên thời lượng.');
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
     finally { setSaving(false); }
   }
   return <>

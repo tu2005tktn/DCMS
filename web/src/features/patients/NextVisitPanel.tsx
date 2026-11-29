@@ -4,6 +4,7 @@ import { api, ApiError } from '../../services/api';
 import NextVisitBookingDrawer, { type NextVisitCandidate, type NextVisitPatient } from '../appointments/NextVisitBookingDrawer';
 import { formatDate } from '../appointments/types';
 import { usePermissions } from '../authentication/usePermissions';
+import { errorMessage } from '../../services/errors';
 
 const line = (c: NextVisitCandidate) => `${c.serviceName}${c.region ? ` · ${c.region}` : ''}`;
 
@@ -21,7 +22,7 @@ export default function NextVisitPanel({ patient, active, revision, onBooked }: 
     let live = true; setError(null);
     api<{ items: NextVisitCandidate[] }>(`/api/patients/${patient.id}/next-visit-candidates`)
       .then(value => { if (live) { setItems(value.items ?? []); setHidden(false); } })
-      .catch(failure => { if (!live) return; if ((failure as ApiError).status === 403) setHidden(true); else setError((failure as Error).message); });
+      .catch(failure => { if (!live) return; if ((failure as ApiError).status === 403) setHidden(true); else setError(errorMessage(failure)); });
     return () => { live = false; };
   }, [patient.id, active, revision, retry, canRead]);
   if (hidden || !canRead) return null;

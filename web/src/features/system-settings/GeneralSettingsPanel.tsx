@@ -5,6 +5,7 @@ import { usePermissions } from '../authentication/usePermissions';
 import PatientCodeSequenceCard from './PatientCodeSequenceCard';
 import { codeExample, codeModes, idleChoices, receiptFields, requiredFieldOptions, type GeneralHistoryItem, type GeneralHistoryPage,
   type GeneralPreview, type GeneralSettings, type GeneralSettingsDto } from './generalSettings';
+import { errorMessage } from '../../services/errors';
 
 const base = '/api/system-settings/settings/general';
 const formatTime = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN') : '—';
@@ -34,14 +35,14 @@ export default function GeneralSettingsPanel({ onDirtyChange }: { onDirtyChange:
       const latest = await api<GeneralSettingsDto>(base);
       setData(latest); setError(undefined);
       if (!keepInput) { form.setFieldsValue(latest.settings); markDirty(false); }
-    } catch (e) { setLoadError((e as Error).message); }
+    } catch (e) { setLoadError(errorMessage(e)); }
     finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, []);
   useEffect(() => {
     let live = true; setHistoryError(undefined);
     void api<GeneralHistoryPage>(`${base}/history?page=${historyPage}&pageSize=${historySize}`)
-      .then(v => { if (live) setHistory(v); }).catch(e => { if (live) setHistoryError((e as Error).message); });
+      .then(v => { if (live) setHistory(v); }).catch(e => { if (live) setHistoryError(errorMessage(e)); });
     return () => { live = false; };
   }, [historyPage, historySize, historyRevision]);
 
@@ -115,7 +116,7 @@ export default function GeneralSettingsPanel({ onDirtyChange }: { onDirtyChange:
         <Form.Item name="staffIdleTimeoutMinutes" label="Tự đăng xuất khi không thao tác sau" extra="Chỉ áp dụng cho phiên nhân viên trên web; ứng dụng bệnh nhân có chính sách riêng.">
           <Select style={{ maxWidth: 240 }} options={idleChoices.map(value => ({ value, label: `${value} phút` }))} />
         </Form.Item>
-        <Alert type="info" showIcon message="Áp dụng cho phiên nhân viên ngay sau khi lưu (DCMS-129); hoạt động đã ghi nhận không bị đặt lại." />
+        <Alert type="info" showIcon message="Áp dụng cho phiên nhân viên ngay sau khi lưu; hoạt động đã ghi nhận không bị đặt lại." />
       </Card>
       <Card size="small" title="Hồ sơ bắt buộc">
         <Typography.Paragraph type="secondary">Áp dụng từ lần lưu hồ sơ bệnh nhân tiếp theo. Hồ sơ cũ vẫn xem và khám bình thường, không bị tự điền.</Typography.Paragraph>
@@ -140,7 +141,7 @@ export default function GeneralSettingsPanel({ onDirtyChange }: { onDirtyChange:
         <PatientCodeSequenceCard revision={data.version} />
       </Card>
       <Card size="small" title="Mẫu in phiếu thu">
-        <Alert type="info" showIcon message="Áp dụng cho lần in phiếu thu tiếp theo (DCMS-130). Tùy chọn chỉ ẩn/hiện thông tin; số tiền, số phiếu và người nộp/thu của phiếu đã phát hành giữ nguyên." />
+        <Alert type="info" showIcon message="Áp dụng cho lần in phiếu thu tiếp theo. Tùy chọn chỉ ẩn/hiện thông tin; số tiền, số phiếu và người nộp/thu của phiếu đã phát hành giữ nguyên." />
         <div className="general-settings-grid">
           {receiptFields.map(([field, label]) =>
             <Form.Item key={field} name={['receiptPrint', field]} valuePropName="checked"><Checkbox>{label}</Checkbox></Form.Item>)}

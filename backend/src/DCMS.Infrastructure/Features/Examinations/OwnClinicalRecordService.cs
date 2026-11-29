@@ -93,15 +93,23 @@ public sealed class OwnClinicalRecordService(DcmsDbContext db, IClinicalDocument
         var patientId = await PatientAsync(accountId, ct);
         var row = await Visits(patientId).SingleOrDefaultAsync(x => x.Id == visitId, ct) ?? throw Error("MSG42", 404);
         var c = Content(row.ContentJson);
-        var findings = c.Findings.Select(f => new OwnFinding(f.Tooth, f.Region, f.Condition, f.Surfaces ?? [], f.Diagnoses ?? [])).ToArray();
-        var examination = new OwnExaminationResult(row.Version, c.Symptoms, findings, Diagnoses(c), c.Conclusion, c.Advice,
+        var examination = new OwnExaminationResult(row.Version, c.Symptoms, Findings(c), Diagnoses(c), c.Conclusion, c.Advice,
             c.Disposition, c.ReturnNeed, c.ReferralDestination);
+        return new(Item(row), examination, await InvestigationsAsync(db, visitId, ct));
+    }
+
+    // Also used by the record a family member was granted, so both show the same clinical facts.
+    internal static OwnFinding[] Findings(ExaminationContent c) =>
+        c.Findings.Select(f => new OwnFinding(f.Tooth, f.Region, f.Condition, f.Surfaces ?? [], f.Diagnoses ?? [])).ToArray();
+
+    // A result is shown only after the dentist has reviewed it.
+    internal static async Task<OwnInvestigation[]> InvestigationsAsync(DcmsDbContext db, Guid visitId, CancellationToken ct)
+    {
         var orders = await db.Investigations.AsNoTracking().Where(o => o.VisitId == visitId && o.State != "Cancelled")
             .OrderBy(o => o.CreatedAt).ThenBy(o => o.Id).ToArrayAsync(ct);
-        var investigations = orders.Select(o => o.State == "Reviewed"
+        return orders.Select(o => o.State == "Reviewed"
             ? new OwnInvestigation(o.Id, o.Kind, o.Name, o.Region, o.State, o.ResultText, o.Interpretation, o.ReviewedAt)
             : new OwnInvestigation(o.Id, o.Kind, o.Name, o.Region, o.State, null, null, null)).ToArray();
-        return new(Item(row), examination, investigations);
     }
 
     public async Task<OwnDocumentPage> DocumentsAsync(int accountId, Guid? visitId, int page, int pageSize, CancellationToken ct)

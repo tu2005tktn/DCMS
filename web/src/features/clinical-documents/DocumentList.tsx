@@ -16,7 +16,7 @@ const POLL_LIMIT = 24; // about two minutes of waiting for scans
 
 const loadMessage = (e: ApiError) => e.status === 401 ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
   : e.status === 403 ? 'Bạn không có quyền xem tài liệu của bệnh nhân này.'
-  : e.status === 404 ? 'Chưa kết nối được API tài liệu (DCMS-95) hoặc không tìm thấy bệnh nhân.' : e.message;
+  : e.status === 404 ? 'Không tìm thấy bệnh nhân hoặc chưa tải được tài liệu.' : e.message;
 
 // S20 list, reused by the patient profile tab and the S20 page (and later the S19 workspace) so there is one list/viewer.
 export default function DocumentList({ patientId, contexts, filters, onFiltersChange, uploadContext, review, lockedVisitId }: {

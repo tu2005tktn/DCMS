@@ -261,7 +261,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         try { result = await ai.AnalyzeXRayAsync(bytes, d.ContentType, d.FileName, ct); }
         catch (DentalAiUnavailableException e) {
             Audit(d.Id, actorId, "AiAnalysisFailed", e.Message); await db.SaveChangesAsync(ct);
-            throw new DCMS.Application.Common.BusinessException(503, new("MSG49", $"Không thể phân tích AI lúc này. {e.Message} Vui lòng thử lại sau."));
+            throw new DCMS.Application.Common.BusinessException(503, new("MSG49", $"Không thể phân tích AI lúc này. {e.UserReason} Vui lòng thử lại sau."));
         }
         await using var tx = await db.Database.BeginTransactionAsync(ct); await LockAsync(ct);
         receipt = await db.Set<DocumentReceipt>().AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actorId && x.RequestKey == r.RequestKey, ct);

@@ -95,7 +95,7 @@ This step shows the whole request before it is sent. "Kiểm tra thông tin trư
 
 | Field Name | Description |
 |---|---|
-| Alert (error) | Read-only. The refusal message with its code (for example when the slot is no longer free). When the refusal is MSG24, MSG25, MSG26, MSG27, MSG28 or MSG111, the chosen slot is cleared, the slots are loaded again and the wizard returns to step 2. When the session has expired: "Phiên khách hàng đã hết hạn. Vui lòng đăng nhập lại trước khi xác nhận lịch." with the link "Đăng nhập". |
+| Alert (error) | Read-only. The refusal message, without its code (for example when the slot is no longer free). When the refusal is MSG24, MSG25, MSG26, MSG27, MSG28 or MSG111, the chosen slot is cleared, the slots are loaded again and the wizard returns to step 2. When the session has expired: "Phiên khách hàng đã hết hạn. Vui lòng đăng nhập lại trước khi xác nhận lịch." with the link "Đăng nhập". |
 | **Lịch khám** | |
 | Chi nhánh | Read-only. |
 | Dịch vụ | Read-only. |

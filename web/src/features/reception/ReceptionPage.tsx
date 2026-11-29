@@ -43,7 +43,7 @@ export default function ReceptionPage() {
   useEffect(() => { let active = true;
     api<ReceptionOptions>('/api/reception/options').then(result => {
       if (active) { setOptions(result); setBranch(result.calendar.branches[0]?.id); setDate(result.clinicDate); }
-    }).catch(e => { if (active) setError((e as Error).message); });
+    }).catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, []);
   useEffect(() => { const timer = window.setInterval(() => setRevision(x => x + 1), 20000); return () => window.clearInterval(timer); }, []);
@@ -55,7 +55,7 @@ export default function ReceptionPage() {
     const load = tab === 'appointments'
       ? api<PageResult<ReceptionAppointment>>(`/api/reception/appointments?${query}`).then(result => { if (active) setAppointments(result); })
       : api<PageResult<VisitResult>>(`/api/reception/queue?${query}`).then(result => { if (active) setQueue(result); });
-    void load.catch(e => { if (active) { setError((e as Error).message); setAppointments(undefined); setQueue(undefined); } })
+    void load.catch(e => { if (active) { setError(errorMessage(e)); setAppointments(undefined); setQueue(undefined); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [branchId, date, dentistId, keyword, tab, status, page, pageSize, revision]);
@@ -69,7 +69,7 @@ export default function ReceptionPage() {
     if (open) { setBusy(true); setError(undefined); }
     api<PageResult<ReceptionAppointment>>(`/api/reception/overdue?${query}`)
       .then(result => { if (active) setOverdue(result); })
-      .catch(e => { if (active) { setOverdue(undefined); if (open) setError((e as Error).message); } })
+      .catch(e => { if (active) { setOverdue(undefined); if (open) setError(errorMessage(e)); } })
       .finally(() => { if (active && open) setBusy(false); });
     return () => { active = false; };
   }, [branchId, dentistId, keyword, tab, page, pageSize, revision]);
@@ -136,3 +136,4 @@ export default function ReceptionPage() {
   </>;
 }
 import { usePermissions } from '../authentication/usePermissions';
+import { errorMessage } from '../../services/errors';

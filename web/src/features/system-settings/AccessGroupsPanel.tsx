@@ -5,6 +5,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { roleLabels } from '../accounts/types';
 import { editableGrants, toggleGrant, type AccessCapabilities, type AccessGroup, type GrantOption, type GroupPreview, type GroupValues, type StaffAccess } from './accessGroups';
 import './accessGroups.css';
+import { errorMessage } from '../../services/errors';
 
 const base = '/api/system-settings/access-groups';
 type Data = { groups: AccessGroup[]; staff: StaffAccess[]; options: GrantOption[]; capabilities: AccessCapabilities };
@@ -35,7 +36,7 @@ export default function AccessGroupsPanel() {
       ]);
       if (token !== generation.current) return;
       const value = { groups, staff, options, capabilities }; setData(value); return value;
-    } catch (error) { if (token === generation.current) setLoadError((error as Error).message); }
+    } catch (error) { if (token === generation.current) setLoadError(errorMessage(error)); }
     finally { if (token === generation.current) setLoading(false); }
   }
   const permissionKey = auth.user?.permissions.join('|');
@@ -110,7 +111,7 @@ export default function AccessGroupsPanel() {
   async function openAudit() {
     setAudit({});
     try { const page = await api<{ items: Audit[] }>('/api/system-settings/settings/audit?section=access-groups&pageSize=100'); setAudit({ rows: page.items }); }
-    catch (error) { setAudit({ error: (error as Error).message }); }
+    catch (error) { setAudit({ error: errorMessage(error) }); }
   }
   const failureView = failure && <Alert className="access-group-error" role="alert" type="error" showIcon message={failure.message} />;
   if (!data) return <>{loadError ? <Alert type="error" message={loadError} action={<Button onClick={() => void load()}>Thử lại phân quyền</Button>} /> : <Spin />}</>;

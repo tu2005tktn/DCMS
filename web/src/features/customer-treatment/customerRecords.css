@@ -1,0 +1,93 @@
+/* Patient portal medical record, also used for a family member's record.
+   Colors come from .customer-portal (app/customer.css) or .family-view (familyRecords.css). */
+.customer-records h3, .customer-records h4 { margin: 0; color: var(--customer-ink); line-height: 1.3; overflow-wrap: anywhere; }
+.customer-records h3 { font-size: 19px; }
+.customer-records h4 { margin: 22px 0 10px; font-size: 15px; }
+.customer-records p { margin: 0; }
+.record-muted, .customer-records p.record-muted { color: var(--customer-muted); font-size: 14px; }
+.record-alert { margin-bottom: 16px; }
+.record-loading { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 200px; color: var(--customer-muted); }
+
+/* Identity banner with shortcuts to each section. */
+.record-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 20px; padding: 24px 28px; border-radius: 20px; background: linear-gradient(120deg, #175cd3, #0e438f); color: #fff; }
+.record-identity { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.record-avatar { display: grid; place-items: center; flex: 0 0 68px; height: 68px; border-radius: 50%; background: rgba(255, 255, 255, .18); font-size: 22px; font-weight: 700; }
+.customer-records .record-hero h3 { margin-bottom: 4px; color: #fff; font-size: 24px; }
+.customer-records .record-hero p { color: #e1ecff; font-size: 14px; }
+.record-contact { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px !important; }
+.record-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(92px, 1fr); gap: 10px; }
+.record-stats button { display: grid; gap: 2px; padding: 12px 10px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 14px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; cursor: pointer; transition: background .15s ease; }
+.record-stats button:hover { background: rgba(255, 255, 255, .2); }
+.record-stats button[aria-pressed='true'] { border-color: #fff; background: #fff; color: #0e438f; }
+.record-stats strong { font-size: 24px; line-height: 1.2; }
+.record-stats span { font-size: 13px; }
+
+/* Panels and label/value grids. */
+.record-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.record-panel { min-width: 0; padding: 22px 24px; border: 1px solid var(--customer-line); border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+.record-empty { padding: 36px 24px; }
+.record-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.record-title-row .ant-tag { margin: 0; }
+.record-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; margin: 16px 0 0; }
+.record-field { min-width: 0; }
+.record-field.wide { grid-column: 1 / -1; }
+.record-field dt { margin-bottom: 3px; color: var(--customer-muted); font-size: 13px; }
+.record-field dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.record-field dd .ant-tag { margin: 0 6px 6px 0; white-space: normal; }
+
+/* Rows shared by findings, treatment items, payments and medicines. */
+.record-rows { margin: 0; padding: 0; list-style: none; border: 1px solid var(--customer-line); border-radius: 12px; overflow: hidden; }
+.record-rows li { display: flex; align-items: flex-start; gap: 14px; padding: 12px 16px; background: #fff; }
+.record-rows li + li { border-top: 1px solid var(--customer-line); }
+.record-rows li > div { display: grid; flex: 1; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.record-rows li > div > span { color: var(--customer-muted); font-size: 14px; }
+.record-rows .ant-tag { margin: 0; }
+.record-tooth { flex: none; min-width: 78px; padding: 3px 10px; border-radius: 8px; background: var(--customer-tint); color: #0e438f; font-size: 13px; font-weight: 700; text-align: center; }
+.record-row-icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 10px; background: var(--customer-tint); color: var(--customer-blue); }
+.record-row-date { flex: 0 0 92px; color: var(--customer-muted); font-size: 14px; }
+.record-quantity, .record-amount { flex: none; font-weight: 700; }
+
+/* Visits. */
+.record-visit-head { display: flex; align-items: flex-start; gap: 18px; }
+.record-date { display: grid; place-items: center; flex: 0 0 78px; padding: 10px 6px; border-radius: 12px; background: var(--customer-tint); color: #0e438f; }
+.record-date strong { font-size: 28px; line-height: 1.1; }
+.record-date span { font-size: 13px; font-weight: 600; }
+.record-visit-info { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.record-visit-info .record-title-row { justify-content: flex-start; }
+.customer-records p.record-diagnosis { color: var(--customer-ink); font-weight: 600; overflow-wrap: anywhere; }
+.record-result { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--customer-line); }
+.record-result .record-fields:first-child { margin-top: 0; }
+.record-advice { padding: 14px 16px; border-left: 4px solid var(--customer-blue); border-radius: 0 12px 12px 0; background: var(--customer-tint); }
+.customer-records .record-advice p { margin-top: 4px; color: var(--customer-ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* Treatment. */
+.record-progress { display: grid; gap: 2px; margin-top: 14px; font-size: 14px; font-weight: 600; }
+.record-totals { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-weight: 700; }
+.record-total { color: var(--customer-success); }
+.record-deposit { color: #b54708; }
+
+/* Images and prescriptions. */
+.record-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.record-image { display: grid; justify-items: start; gap: 8px; padding: 18px; }
+.record-image > strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-image .ant-btn { justify-self: stretch; margin-top: 4px; }
+.record-image-icon { display: grid; place-items: center; justify-self: stretch; height: 96px; border-radius: 12px; background: var(--customer-tint); color: var(--customer-blue); font-size: 34px; }
+.record-preview { display: block; width: 100%; max-height: 70vh; object-fit: contain; }
+.customer-records .record-diagnosis + .record-rows, .customer-records .record-muted + .record-rows { margin-top: 14px; }
+
+@media (max-width: 760px) {
+  .record-hero { padding: 20px; }
+  .record-avatar { flex-basis: 56px; height: 56px; font-size: 19px; }
+  .record-stats { width: 100%; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .record-stats button { align-content: start; padding: 8px 2px; border-radius: 10px; }
+  .record-stats strong { font-size: 20px; }
+  .record-stats span { font-size: 12px; line-height: 1.3; }
+  .record-panel { padding: 18px 16px; }
+  .record-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .record-visit-head { flex-wrap: wrap; gap: 14px; }
+  .record-date { flex-basis: 70px; }
+  .record-visit-head > .ant-btn { width: 100%; }
+  .record-rows li { flex-wrap: wrap; gap: 8px 12px; padding: 12px; }
+  .record-row-date { flex-basis: 100%; }
+  .record-tooth + div { flex-basis: 100%; }
+}

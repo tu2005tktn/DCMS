@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1088" height="1112" viewBox="0 0 1088 1112" font-family="Arial, sans-serif" font-size="13">
+<defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 z" fill="#333"/></marker></defs>
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="544" y="38" text-anchor="middle" font-size="18" font-weight="bold" fill="#1f4e79">D. Phục hình và Implant</text>
+<rect x="16" y="48" width="88" height="241" rx="6" fill="#d9e2f3"/>
+<text x="60" y="155.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Khám,</text>
+<text x="60" y="172.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">chọn</text>
+<text x="60" y="189.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">phương án</text>
+<rect x="16" y="299" width="88" height="631" rx="6" fill="#eef2f9"/>
+<text x="60" y="601.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Thực hiện</text>
+<text x="60" y="618.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">(nhiều buổi,</text>
+<text x="60" y="635.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">có labo)</text>
+<rect x="16" y="940" width="88" height="150" rx="6" fill="#d9e2f3"/>
+<text x="60" y="1019" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Theo dõi</text>
+<polyline points="692,97.5 692,134" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="692,186 692,220" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="587,248.5 422,248.5 422,311" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="797,248.5 952,248.5 952,311" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="692,277 692,311" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="422,363 422,397" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="327,434 274,434" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="422,471 422,513.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="422,548.5 422,591" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="422,643 422,683" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="327,711.5 274,711.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="202,677 202,617 310,617" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="422,740 422,780" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="422,832 422,874.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="692,363 692,513.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="692,548.5 692,599.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="692,634.5 692,866" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="952,363 952,505" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="952,557 952,599.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="952,634.5 952,866" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="422,909.5 422,978 570,978" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="692,918 692,952" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="952,918 952,978 814,978" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="692,1004 692,1040.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="570" y="62.5" width="244" height="35" rx="17.5" fill="#1f4e79" stroke="#1f4e79"/>
+<text class="n" data-n="s" x="692" y="84.5" text-anchor="middle" fill="#fff">Mất răng / răng cần bọc</text>
+<rect x="570" y="134" width="244" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a1" x="692" y="156" text-anchor="middle" fill="#111">Khám, chụp phim; xử trí nha chu,</text>
+<text class="n" data-n="a1" x="692" y="173" text-anchor="middle" fill="#111">sâu răng, chân răng trước</text>
+<polygon points="692,220 797,248.5 692,277 587,248.5" fill="#fff7e0" stroke="#a87400"/>
+<text class="n" data-n="d1" x="692" y="253" text-anchor="middle" fill="#111">Phương án?</text>
+<rect x="310" y="311" width="224" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="i1" x="422" y="333" text-anchor="middle" fill="#111">Chụp CT Cone Beam,</text>
+<text class="n" data-n="i1" x="422" y="350" text-anchor="middle" fill="#111">xét bệnh nền</text>
+<rect x="570" y="311" width="244" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="b1" x="692" y="333" text-anchor="middle" fill="#111">Mài răng trụ, lấy dấu,</text>
+<text class="n" data-n="b1" x="692" y="350" text-anchor="middle" fill="#111">gắn răng tạm</text>
+<rect x="850" y="311" width="204" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="t1" x="952" y="333" text-anchor="middle" fill="#111">Lấy dấu sơ khởi,</text>
+<text class="n" data-n="t1" x="952" y="350" text-anchor="middle" fill="#111">dấu cá nhân</text>
+<polygon points="422,397 517,434 422,471 327,434" fill="#fff7e0" stroke="#a87400"/>
+<text class="n" data-n="i2" x="422" y="430" text-anchor="middle" fill="#111">Ca đơn giản,</text>
+<text class="n" data-n="i2" x="422" y="447" text-anchor="middle" fill="#111">đủ xương?</text>
+<rect x="130" y="399.5" width="144" height="69" rx="6" fill="#fde2e2" stroke="#b32d2d"/>
+<text class="n" data-n="rf" x="202" y="421.5" text-anchor="middle" fill="#111">Chuyển tuyến:</text>
+<text class="n" data-n="rf" x="202" y="438.5" text-anchor="middle" fill="#111">ghép xương,</text>
+<text class="n" data-n="rf" x="202" y="455.5" text-anchor="middle" fill="#111">nâng xoang</text>
+<rect x="310" y="513.5" width="224" height="35" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="i3" x="422" y="535.5" text-anchor="middle" fill="#111">Cắm trụ implant</text>
+<rect x="570" y="513.5" width="244" height="35" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="b2" x="692" y="535.5" text-anchor="middle" fill="#111">Labo làm mão / cầu răng</text>
+<rect x="850" y="505" width="204" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="t2" x="952" y="527" text-anchor="middle" fill="#111">Ghi khớp cắn,</text>
+<text class="n" data-n="t2" x="952" y="544" text-anchor="middle" fill="#111">thử răng sáp</text>
+<rect x="310" y="591" width="224" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="i4" x="422" y="613" text-anchor="middle" fill="#111">Cắt chỉ ~7 ngày; chờ tích</text>
+<text class="n" data-n="i4" x="422" y="630" text-anchor="middle" fill="#111">hợp xương ~3–6 tháng</text>
+<rect x="570" y="599.5" width="244" height="35" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="b3" x="692" y="621.5" text-anchor="middle" fill="#111">Thử khung, thử sứ</text>
+<rect x="850" y="599.5" width="204" height="35" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="t3" x="952" y="621.5" text-anchor="middle" fill="#111">Labo hoàn thiện hàm</text>
+<polygon points="422,683 517,711.5 422,740 327,711.5" fill="#fff7e0" stroke="#a87400"/>
+<text class="n" data-n="i5" x="422" y="716" text-anchor="middle" fill="#111">Trụ ổn định?</text>
+<rect x="130" y="677" width="144" height="69" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="w" x="202" y="699" text-anchor="middle" fill="#111">Chờ thêm</text>
+<text class="n" data-n="w" x="202" y="716" text-anchor="middle" fill="#111">hoặc xử trí</text>
+<text class="n" data-n="w" x="202" y="733" text-anchor="middle" fill="#111">biến chứng</text>
+<rect x="310" y="780" width="224" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="i6" x="422" y="802" text-anchor="middle" fill="#111">Gắn abutment, lấy dấu;</text>
+<text class="n" data-n="i6" x="422" y="819" text-anchor="middle" fill="#111">labo làm mão</text>
+<rect x="310" y="874.5" width="224" height="35" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="i7" x="422" y="896.5" text-anchor="middle" fill="#111">Gắn mão trên implant</text>
+<rect x="570" y="866" width="244" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="b4" x="692" y="888" text-anchor="middle" fill="#111">Gắn mão / cầu,</text>
+<text class="n" data-n="b4" x="692" y="905" text-anchor="middle" fill="#111">chỉnh khớp cắn</text>
+<rect x="850" y="866" width="204" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="t4" x="952" y="888" text-anchor="middle" fill="#111">Giao hàm,</text>
+<text class="n" data-n="t4" x="952" y="905" text-anchor="middle" fill="#111">hướng dẫn sử dụng</text>
+<rect x="570" y="952" width="244" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="f" x="692" y="974" text-anchor="middle" fill="#111">Tái khám 1–2 tuần, chỉnh đau;</text>
+<text class="n" data-n="f" x="692" y="991" text-anchor="middle" fill="#111">kiểm tra định kỳ</text>
+<rect x="570" y="1040.5" width="244" height="35" rx="17.5" fill="#d9ead3" stroke="#38761d"/>
+<text class="n" data-n="e" x="692" y="1062.5" text-anchor="middle" fill="#111">Đóng hồ sơ, theo dõi bảo hành</text>
+<text x="581" y="243.5" text-anchor="end" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Implant</text>
+<text x="803" y="243.5" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Tháo lắp</text>
+<text x="698" y="292" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Cầu / mão</text>
+<text x="281" y="428" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Không</text>
+<text x="428" y="486" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Có</text>
+<text x="281" y="705.5" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Chưa</text>
+<text x="428" y="755" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Có</text>
+</svg>

@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { arrivalClock, visitLabels } from '../reception/types';
 import { diagnosisText, dispositionLabels, findingText, type ExaminationContent, type PatientExamination } from './types';
 import { formatMedicalFact } from './medicalFacts';
+import { errorMessage } from '../../services/errors';
 
 function ClinicalSummary({ content: c }: { content: ExaminationContent }) {
   return <Descriptions size="small" bordered column={1} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} items={[
@@ -45,7 +46,7 @@ export default function PatientExaminationsTab({ patientId, active, refreshKey =
     if (!active) return;
     let current = true;
     api<PatientExamination[]>(`/api/patients/${patientId}/examinations`).then(value => { if (current) setRows(value); })
-      .catch(e => { if (current) setError((e as Error).message); });
+      .catch(e => { if (current) setError(errorMessage(e)); });
     return () => { current = false; };
   }, [patientId, active, revision, refreshKey]);
   const visible = rows?.filter(r => (!state || (state === 'completed' ? r.visitStatus === 'Completed' && r.examination?.confirmed
@@ -67,7 +68,7 @@ export default function PatientExaminationsTab({ patientId, active, refreshKey =
           { title: 'Nội dung', width: 90, render: (_, r: PatientExamination) => r.examination && <Button size="small"
             aria-label={`Xem nội dung phiếu ${r.appointmentCode}`} onClick={() => setSelected(r.visitId)}>Xem</Button> },
           { title: 'Ngày đến / lịch hẹn', render: (_, r: PatientExamination) => <>{arrivalClock(r.arrivalAt)}<br />{r.appointmentCode}</> },
-          { title: 'Bác sĩ / chi nhánh', render: (_, r: PatientExamination) => <>{r.dentistName}<br /><Typography.Text type="secondary">{r.branchName}</Typography.Text></> },
+          { title: 'Bác sĩ', render: (_, r: PatientExamination) => r.dentistName },
           { title: 'Phiếu khám', render: (_, r: PatientExamination) => <><Tag color={r.examination?.confirmed ? 'green' : 'default'}>{!r.examination ? 'Chưa lập' : r.examination.confirmed ? 'Đã hoàn tất khám' : 'Bản nháp'}</Tag>{r.examination && <div>Phiên bản {r.examination.version ?? 0}</div>}</> },
           { title: 'Chẩn đoán / hướng xử trí', render: (_, r: PatientExamination) => <>{r.examination ? diagnosisText(r.examination.content) || 'Chưa có chẩn đoán' : 'Chưa có chẩn đoán'}<br />{dispositionLabels[r.examination?.content.disposition ?? '']}</> },
           { title: 'Lượt đến / kết thúc', render: (_, r: PatientExamination) => <><Tag color={r.visitStatus === 'Completed' ? 'green' : undefined}>{r.visitStatus === 'Completed' ? 'Đã kết thúc lượt khám' : visitLabels[r.visitStatus] ?? r.visitStatus}</Tag>

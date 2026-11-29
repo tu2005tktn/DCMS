@@ -8,6 +8,7 @@ import PatientFormDrawer from '../patients/PatientFormDrawer';
 import type { PatientDetail, PatientListItem } from '../patients/types';
 import { formatDate, newRequestKey } from '../appointments/types';
 import { arrivalClock, openVisitLabel, purposeLabels, visitStatusLabel, type ReceptionDetail, type VisitResult } from './types';
+import { errorMessage } from '../../services/errors';
 
 type Values = { patientId?: number; purpose: string; note?: string; identityConfirmed?: boolean; backdate?: boolean; arrivalAt?: string; arrivalReason?: string };
 export default function CheckInPage() {
@@ -42,7 +43,7 @@ export default function CheckInPage() {
     let active = true; setPatient(undefined); setPatientError(undefined); setSearchError(undefined); form.setFieldValue('identityConfirmed', false);
     if (patientId) {
       api<PatientDetail>(`/api/patients/${patientId}`).then(value => { if (active) setPatient(value); })
-        .catch(e => { if (active) setPatientError((e as Error).message); });
+        .catch(e => { if (active) setPatientError(errorMessage(e)); });
     }
     return () => { active = false; };
   }, [patientId, appointmentId]);
@@ -59,7 +60,7 @@ export default function CheckInPage() {
     if (!keyword.trim()) { setPatients([]); return; }
     try { const value = await api<{ items: PatientListItem[] }>(`/api/patients?keyword=${encodeURIComponent(keyword.trim())}&pageSize=20`);
       if (serial === searchSerial.current) setPatients(value.items);
-    } catch (e) { if (serial === searchSerial.current) { setPatients([]); setSearchError((e as Error).message); } }
+    } catch (e) { if (serial === searchSerial.current) { setPatients([]); setSearchError(errorMessage(e)); } }
   }
   const a = detail?.appointment; const currentResult = result ?? detail?.visit;
   const serverNow = detail ? Date.parse(detail.serverNow) + Math.max(0, tick - loadedAt) : 0;

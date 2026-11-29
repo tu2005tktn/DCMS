@@ -8,6 +8,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../features/authentication/AuthContext';
 import { roleLabels } from '../features/accounts/types';
 import './staffWorkspace.css';
+import { errorMessage } from '../services/errors';
 
 export default function StaffWorkspace() {
   const auth = useAuth();
@@ -19,7 +20,7 @@ export default function StaffWorkspace() {
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
   async function signOut() {
     setBusy(true); setError(null);
-    try { await auth.signOut(); window.location.replace('/sign-in'); } catch (failure) { setError((failure as Error).message); }
+    try { await auth.signOut(); window.location.replace('/sign-in'); } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
   const user = auth.user;

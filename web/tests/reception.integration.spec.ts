@@ -105,7 +105,7 @@ test('future appointment shows clinic-day reason and never offers a check-in com
 test('walk-in uses the real S11 booking form then returns to reception', async ({ page, request }) => {
   const c = await context(request); const p = await patient(request, c); await login(page); await page.goto('/reception');
   await page.getByRole('button', { name: 'Xếp lịch khách vãng lai', exact: true }).click(); const drawer = page.getByRole('dialog');
-  await expect(drawer.getByText('Đặt lịch tại quầy (S11)', { exact: true })).toBeVisible();
+  await expect(drawer.getByText('Đặt lịch tại quầy', { exact: true })).toBeVisible();
   await drawer.getByLabel('Họ tên người đặt', { exact: true }).fill('SYNTHETIC lễ tân'); await drawer.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0912345678');
   const patientSelect = drawer.getByLabel('Hồ sơ bệnh nhân có sẵn (tùy chọn)', { exact: true }); await patientSelect.fill(p.patientCode);
   await page.locator('.ant-select-dropdown:visible').getByText(new RegExp(p.patientCode)).click();

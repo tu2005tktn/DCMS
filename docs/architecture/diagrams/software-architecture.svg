@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1190" height="950" viewBox="0 0 1190 950">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111111" />
+    </marker>
+    <style>
+      .tier-title { font: 700 13px Arial, Helvetica, sans-serif; fill: #111111; }
+      .sub-title { font: 400 12px Arial, Helvetica, sans-serif; fill: #111111; text-anchor: middle; }
+      .sub-title-lg { font: 400 16px Arial, Helvetica, sans-serif; fill: #111111; text-anchor: middle; }
+      .box-text { font: 400 12px Arial, Helvetica, sans-serif; fill: #111111; text-anchor: middle; dominant-baseline: central; }
+      .edge-label { font: 400 11px Arial, Helvetica, sans-serif; fill: #111111; text-anchor: middle; dominant-baseline: central; }
+      .tier { fill: #ffffff; stroke: #111111; stroke-width: 1.3; }
+      .box { fill: #ffffff; stroke: #111111; stroke-width: 1.25; }
+      .wire { fill: none; stroke: #111111; stroke-width: 1.25; marker-end: url(#arrow); }
+      .wire-both { fill: none; stroke: #111111; stroke-width: 1.25; marker-start: url(#arrow); marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0" y="0" width="1190" height="950" fill="#ffffff" />
+
+  <!-- 1. Client Tier -->
+  <rect x="10" y="10" width="1090" height="190" class="tier" />
+  <text x="18" y="28" class="tier-title">Client Tier</text>
+
+  <!-- Web App -->
+  <rect x="30" y="42" width="700" height="140" class="tier" />
+  <text x="380" y="64" class="sub-title">Web App</text>
+  <text x="380" y="88" class="sub-title-lg">React - TypeScript - Ant Design</text>
+
+  <rect x="45" y="114" width="175" height="46" class="box" />
+  <text x="132.5" y="137" class="box-text">Page / UI / Layouts</text>
+
+  <rect x="235" y="114" width="250" height="46" class="box" />
+  <text x="360" y="137" class="box-text">API Services (Fetch / REST &amp; SignalR)</text>
+
+  <rect x="500" y="114" width="215" height="46" class="box" />
+  <text x="607.5" y="137" class="box-text">React Context / React Router</text>
+
+  <!-- Mobile App -->
+  <rect x="790" y="42" width="290" height="140" class="tier" />
+  <text x="935" y="64" class="sub-title">Mobile App</text>
+  <rect x="825" y="114" width="220" height="46" class="box" />
+  <text x="935" y="137" class="box-text">React Native - Expo</text>
+
+  <!-- 2. Application Tier -->
+  <rect x="10" y="260" width="720" height="470" class="tier" />
+  <text x="18" y="280" class="tier-title">Application Tier - ASP.NET Core Web API</text>
+
+  <rect x="240" y="300" width="240" height="48" class="box" />
+  <text x="360" y="324" class="box-text">Authentication &amp; Authorization</text>
+
+  <rect x="240" y="390" width="240" height="48" class="box" />
+  <text x="360" y="414" class="box-text">Minimal API Endpoints &amp; SignalR Hub</text>
+
+  <rect x="240" y="486" width="240" height="48" class="box" />
+  <text x="360" y="510" class="box-text">Business Service</text>
+
+  <rect x="240" y="612" width="240" height="48" class="box" />
+  <text x="360" y="636" class="box-text">Data Access Layer (EF Core)</text>
+
+  <rect x="30" y="612" width="155" height="48" class="box" />
+  <text x="107.5" y="636" class="box-text">Model Layer</text>
+
+  <rect x="530" y="390" width="180" height="52" class="box" />
+  <text x="620" y="416" class="box-text">Integration Adapters</text>
+
+  <rect x="530" y="564" width="180" height="52" class="box" />
+  <text x="620" y="590" class="box-text">AI Interface Service</text>
+
+  <!-- 3. External Services -->
+  <rect x="810" y="260" width="290" height="470" class="tier" />
+  <text x="818" y="280" class="tier-title">External Services</text>
+
+  <rect x="835" y="299" width="240" height="50" class="box" />
+  <text x="955" y="324" class="box-text">Google Sign-In (OAuth)</text>
+
+  <rect x="835" y="391" width="240" height="50" class="box" />
+  <text x="955" y="416" class="box-text">Payment Gateway (PayOS)</text>
+
+  <rect x="835" y="480" width="240" height="50" class="box" />
+  <text x="955" y="505" class="box-text">Firebase Push (FCM) &amp; SMTP</text>
+
+  <rect x="835" y="565" width="240" height="50" class="box" />
+  <text x="955" y="590" class="box-text">AI Service (FastAPI / YOLO)</text>
+
+  <!-- 4. Data Tier -->
+  <rect x="10" y="790" width="720" height="145" class="tier" />
+  <text x="18" y="810" class="tier-title">Data Tier</text>
+
+  <rect x="110" y="838" width="185" height="52" class="box" />
+  <text x="202.5" y="864" class="box-text">PostgreSQL</text>
+
+  <rect x="455" y="838" width="195" height="52" class="box" />
+  <text x="552.5" y="864" class="box-text">Local File Storage</text>
+
+  <!-- Connectors -->
+  <!-- Web App <-> Auth -->
+  <path d="M 360 160 L 360 300" class="wire-both" />
+  <rect x="292" y="220" width="136" height="16" fill="#ffffff" />
+  <text x="360" y="228" class="edge-label">HTTPS REST / SignalR</text>
+
+  <!-- Mobile App <-> Auth (Direct, no reverse proxy) -->
+  <path d="M 935 160 L 935 228 L 440 228 L 440 300" class="wire-both" />
+  <rect x="622" y="220" width="136" height="16" fill="#ffffff" />
+  <text x="690" y="228" class="edge-label">HTTPS REST / SignalR</text>
+
+  <!-- Auth -> API -> Business -> DAL -->
+  <path d="M 360 348 L 360 390" class="wire" />
+  <rect x="308" y="361" width="104" height="15" fill="#ffffff" />
+  <text x="360" y="369" class="edge-label">Authorized request</text>
+
+  <path d="M 360 438 L 360 486" class="wire" />
+  <rect x="325" y="454" width="70" height="15" fill="#ffffff" />
+  <text x="360" y="462" class="edge-label">Delegate to</text>
+
+  <path d="M 360 534 L 360 612" class="wire-both" />
+  <rect x="320" y="566" width="80" height="15" fill="#ffffff" />
+  <text x="360" y="574" class="edge-label">Query / Update</text>
+
+  <!-- DAL -> Model Layer -->
+  <path d="M 240 636 L 185 636" class="wire" />
+  <rect x="192" y="628" width="42" height="15" fill="#ffffff" />
+  <text x="213" y="636" class="edge-label">Map to</text>
+
+  <!-- Business Service <-> Integration Adapters -->
+  <path d="M 480 496 L 505 496 L 505 416 L 530 416" class="wire-both" />
+  <rect x="468" y="446" width="74" height="15" fill="#ffffff" />
+  <text x="505" y="454" class="edge-label">Internal HTTP</text>
+
+  <!-- Business Service <-> AI Interface Service -->
+  <path d="M 480 520 L 505 520 L 505 590 L 530 590" class="wire-both" />
+  <rect x="460" y="538" width="90" height="14" fill="#ffffff" />
+  <text x="505" y="545" class="edge-label">Image / prediction</text>
+
+  <!-- External Services connections -->
+  <path d="M 480 324 L 835 324" class="wire-both" />
+  <rect x="614" y="316" width="92" height="15" fill="#ffffff" />
+  <text x="660" y="324" class="edge-label">Verify ID token</text>
+
+  <path d="M 710 416 L 835 416" class="wire-both" />
+  <rect x="723" y="408" width="98" height="15" fill="#ffffff" />
+  <text x="772" y="416" class="edge-label">HTTPS / Webhook</text>
+
+  <path d="M 710 434 L 745 434 L 745 505 L 835 505" class="wire" />
+  <rect x="752" y="497" width="72" height="15" fill="#ffffff" />
+  <text x="788" y="505" class="edge-label">Push / Email</text>
+
+  <path d="M 710 590 L 835 590" class="wire-both" />
+  <rect x="733" y="582" width="78" height="15" fill="#ffffff" />
+  <text x="772" y="590" class="edge-label">HTTP / JSON</text>
+
+  <!-- DAL <-> PostgreSQL -->
+  <path d="M 300 660 L 300 760 L 202.5 760 L 202.5 838" class="wire-both" />
+  <rect x="196" y="752" width="106" height="16" fill="#ffffff" />
+  <text x="249" y="760" class="edge-label">SQL / Transactions</text>
+
+  <!-- Business Service <-> Local File Storage -->
+  <path d="M 445 534 L 445 560 L 492 560 L 492 760 L 552.5 760 L 552.5 838" class="wire-both" />
+  <rect x="498" y="752" width="50" height="16" fill="#ffffff" />
+  <text x="523" y="760" class="edge-label">File I/O</text>
+
+  <!-- Firebase Push (FCM) -> Mobile App -->
+  <path d="M 1075 505 L 1135 505 L 1135 137 L 1045 137" class="wire" />
+  <rect x="1088" y="300" width="94" height="30" fill="#ffffff" />
+  <text x="1135" y="308" class="edge-label">Push</text>
+  <text x="1135" y="322" class="edge-label">Notifications</text>
+</svg>

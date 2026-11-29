@@ -55,7 +55,8 @@ public sealed record PerformedTreatmentItem(Guid Id, DateTimeOffset PerformedAt,
 public sealed record OwnTreatmentPaymentItem(Guid Id, DateOnly PaidOn, string Method, long TotalVnd, string Source);
 public sealed record OwnTreatmentSummaryItem(Guid DossierId, string Code, string State, DateOnly StartedOn,
     string Diagnosis, int PlanVersion, IReadOnlyList<TreatmentItemDto> AgreedItems,
-    IReadOnlyList<PerformedTreatmentItem> PerformedItems, IReadOnlyList<OwnTreatmentPaymentItem> Payments);
+    IReadOnlyList<PerformedTreatmentItem> PerformedItems, IReadOnlyList<OwnTreatmentPaymentItem> Payments,
+    long AdvanceBalanceVnd);
 
 public interface ITreatmentDossierService
 {

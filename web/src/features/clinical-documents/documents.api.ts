@@ -1,4 +1,4 @@
-import { api, ApiError, readAccessToken, type SystemMessage } from '../../services/api';
+import { api, ApiError, apiErrorFrom, networkError, readAccessToken, type SystemMessage } from '../../services/api';
 import type {
   AiAnalysis, DocumentHistoryEntry, DocumentItem, DocumentPage, DocumentQuery, PatientDocumentContexts, UploadMetadata,
 } from './types';
@@ -17,12 +17,9 @@ export type DocumentsApi = {
 };
 
 const base = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080').replace(/\/$/, '');
-const connectionError = () => new ApiError(0, 'MSG49', 'Không thể hoàn tất thao tác. Vui lòng kiểm tra kết nối và thử lại.');
+const connectionError = networkError;
 
-async function errorFrom(response: Response): Promise<ApiError> {
-  const body = await response.json().catch(() => null) as Partial<SystemMessage> | null;
-  return new ApiError(response.status, body?.code ?? 'MSG49', body?.message ?? 'Không thể hoàn tất thao tác. Vui lòng thử lại.', body?.field);
-}
+const errorFrom = (response: Response) => apiErrorFrom(response);
 
 const httpDocumentsApi: DocumentsApi = {
   contexts: patientId => api(`/api/patients/${patientId}/document-contexts`),
@@ -51,7 +48,8 @@ const httpDocumentsApi: DocumentsApi = {
       try { body = JSON.parse(xhr.responseText); } catch { /* empty or non-JSON body */ }
       if (xhr.status >= 200 && xhr.status < 300 && (body as { document?: DocumentItem })?.document) { resolve((body as { document: DocumentItem }).document); return; }
       const error = body as Partial<SystemMessage> | null;
-      reject(new ApiError(xhr.status, error?.code ?? 'MSG49', error?.message ?? 'Không thể tải tệp lên. Vui lòng thử lại.', error?.field));
+      reject(new ApiError(xhr.status, typeof error?.code === 'string' ? error.code : 'MSG49',
+        typeof error?.message === 'string' ? error.message : xhr.status === 413 ? 'Tệp quá lớn để tải lên.' : 'Không thể tải tệp lên. Vui lòng thử lại.', error?.field));
     };
     xhr.onerror = () => reject(connectionError());
     xhr.onabort = () => reject(new ApiError(0, 'ABORTED', 'Đã hủy tải lên.'));

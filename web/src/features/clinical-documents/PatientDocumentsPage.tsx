@@ -53,7 +53,7 @@ export default function PatientDocumentsPage() {
     <Typography.Title level={2}>Hình ảnh và tài liệu</Typography.Title>
     <Card className="patient-banner">
       {error ? <Alert type="error" showIcon message={error.status === 403 ? 'Bạn không có quyền xem tài liệu của bệnh nhân này.'
-        : error.status === 404 ? 'Chưa kết nối được API tài liệu (DCMS-95) hoặc không tìm thấy bệnh nhân.' : error.message} />
+        : error.status === 404 ? 'Không tìm thấy bệnh nhân hoặc chưa tải được tài liệu.' : error.message} />
         : !contexts ? <Skeleton active paragraph={{ rows: 1 }} />
         : <Descriptions size="small" column={{ xs: 1, md: 3 }} items={[
           { label: 'Mã bệnh nhân', children: contexts.patient.patientCode },

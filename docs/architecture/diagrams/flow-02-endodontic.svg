@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="958" height="1373" viewBox="0 0 958 1373" font-family="Arial, sans-serif" font-size="13">
+<defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 z" fill="#333"/></marker></defs>
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="479" y="38" text-anchor="middle" font-size="18" font-weight="bold" fill="#1f4e79">B. Phục hồi và nội nha: điều trị tủy</text>
+<rect x="16" y="48" width="88" height="349" rx="6" fill="#d9e2f3"/>
+<text x="60" y="218" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Buổi 1</text>
+<text x="60" y="235" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">chẩn đoán</text>
+<rect x="16" y="407" width="88" height="248" rx="6" fill="#eef2f9"/>
+<text x="60" y="526.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Buổi 1</text>
+<text x="60" y="543.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">vào tủy</text>
+<rect x="16" y="665" width="88" height="184" rx="6" fill="#d9e2f3"/>
+<text x="60" y="744" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Buổi 2–3</text>
+<text x="60" y="761" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">cách nhau</text>
+<text x="60" y="778" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">vài ngày</text>
+<rect x="16" y="859" width="88" height="332" rx="6" fill="#eef2f9"/>
+<text x="60" y="1020.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Phục hồi</text>
+<text x="60" y="1037.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">thân răng</text>
+<rect x="16" y="1201" width="88" height="150" rx="6" fill="#d9e2f3"/>
+<text x="60" y="1280" text-anchor="middle" font-weight="bold" font-size="12" fill="#1f4e79">Theo dõi</text>
+<polyline points="512,97.5 512,134" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,186 512,220" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="387,248.5 334,248.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="637,248.5 690,248.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,277 512,311" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="637,348 690,348" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,385 512,419" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,471 512,505" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,557 512,591" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,643 512,677" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="387,714 334,714" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="232,679.5 232,617 370,617" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,751 512,785" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,837 512,871" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="387,908 334,908" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,945 512,979" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="232,934 232,1239 370,1239" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,1031 512,1067.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,1102.5 512,1141.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,1176.5 512,1213" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<polyline points="512,1265 512,1301.5" fill="none" stroke="#333" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="382" y="62.5" width="260" height="35" rx="17.5" fill="#1f4e79" stroke="#1f4e79"/>
+<text class="n" data-n="s" x="512" y="84.5" text-anchor="middle" fill="#fff">Đau răng, sâu lớn, chấn thương</text>
+<rect x="370" y="134" width="284" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a1" x="512" y="156" text-anchor="middle" fill="#111">Hỏi bệnh; thử tủy lạnh / điện,</text>
+<text class="n" data-n="a1" x="512" y="173" text-anchor="middle" fill="#111">gõ, sờ; chụp phim quanh chóp</text>
+<polygon points="512,220 637,248.5 512,277 387,248.5" fill="#fff7e0" stroke="#a87400"/>
+<text class="n" data-n="d1" x="512" y="253" text-anchor="middle" fill="#111">Chẩn đoán tủy?</text>
+<rect x="130" y="222.5" width="204" height="52" rx="26" fill="#d9ead3" stroke="#38761d"/>
+<text class="n" data-n="l2" x="232" y="244.5" text-anchor="middle" fill="#111">Còn hồi phục: trám,</text>
+<text class="n" data-n="l2" x="232" y="261.5" text-anchor="middle" fill="#111">che tủy, theo dõi</text>
+<rect x="690" y="222.5" width="234" height="52" rx="26" fill="#d9ead3" stroke="#38761d"/>
+<text class="n" data-n="r2" x="807" y="244.5" text-anchor="middle" fill="#111">Không giữ được:</text>
+<text class="n" data-n="r2" x="807" y="261.5" text-anchor="middle" fill="#111">chuyển flow C (nhổ)</text>
+<polygon points="512,311 637,348 512,385 387,348" fill="#fff7e0" stroke="#a87400"/>
+<text class="n" data-n="d2" x="512" y="344" text-anchor="middle" fill="#111">Làm được tại</text>
+<text class="n" data-n="d2" x="512" y="361" text-anchor="middle" fill="#111">phòng khám?</text>
+<rect x="690" y="322" width="234" height="52" rx="6" fill="#fde2e2" stroke="#b32d2d"/>
+<text class="n" data-n="r3" x="807" y="344" text-anchor="middle" fill="#111">Chuyển tuyến: ống tủy tắc,</text>
+<text class="n" data-n="r3" x="807" y="361" text-anchor="middle" fill="#111">điều trị lại khó, cắt chóp</text>
+<rect x="370" y="419" width="284" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a2" x="512" y="441" text-anchor="middle" fill="#111">Giải thích, đồng ý; gây tê;</text>
+<text class="n" data-n="a2" x="512" y="458" text-anchor="middle" fill="#111">đặt đê cao su cô lập răng</text>
+<rect x="370" y="505" width="284" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a3" x="512" y="527" text-anchor="middle" fill="#111">Mở tủy, lấy tủy (giảm đau);</text>
+<text class="n" data-n="a3" x="512" y="544" text-anchor="middle" fill="#111">đo chiều dài làm việc</text>
+<rect x="370" y="591" width="284" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a4" x="512" y="613" text-anchor="middle" fill="#111">Sửa soạn, bơm rửa ống tủy;</text>
+<text class="n" data-n="a4" x="512" y="630" text-anchor="middle" fill="#111">đặt thuốc, trám tạm, kê đơn</text>
+<polygon points="512,677 637,714 512,751 387,714" fill="#fff7e0" stroke="#a87400"/>
+<text class="n" data-n="d3" x="512" y="710" text-anchor="middle" fill="#111">Hết đau, ống tủy</text>
+<text class="n" data-n="d3" x="512" y="727" text-anchor="middle" fill="#111">khô sạch?</text>
+<rect x="130" y="679.5" width="204" height="69" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="l7" x="232" y="701.5" text-anchor="middle" fill="#111">Thay thuốc,</text>
+<text class="n" data-n="l7" x="232" y="718.5" text-anchor="middle" fill="#111">làm sạch lại,</text>
+<text class="n" data-n="l7" x="232" y="735.5" text-anchor="middle" fill="#111">hẹn thêm buổi</text>
+<rect x="370" y="785" width="284" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a5" x="512" y="807" text-anchor="middle" fill="#111">Trám bít ống tủy,</text>
+<text class="n" data-n="a5" x="512" y="824" text-anchor="middle" fill="#111">chụp phim kiểm tra</text>
+<polygon points="512,871 637,908 512,945 387,908" fill="#fff7e0" stroke="#a87400"/>
+<text class="n" data-n="d4" x="512" y="904" text-anchor="middle" fill="#111">Mất nhiều mô</text>
+<text class="n" data-n="d4" x="512" y="921" text-anchor="middle" fill="#111">răng?</text>
+<rect x="130" y="882" width="204" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="l9" x="232" y="904" text-anchor="middle" fill="#111">Trám phục hồi</text>
+<text class="n" data-n="l9" x="232" y="921" text-anchor="middle" fill="#111">thân răng</text>
+<rect x="370" y="979" width="284" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a6" x="512" y="1001" text-anchor="middle" fill="#111">Chốt sợi, cùi giả; mài cùi,</text>
+<text class="n" data-n="a6" x="512" y="1018" text-anchor="middle" fill="#111">lấy dấu, gắn răng tạm</text>
+<rect x="370" y="1067.5" width="284" height="35" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a7" x="512" y="1089.5" text-anchor="middle" fill="#111">Labo làm mão sứ</text>
+<rect x="370" y="1141.5" width="284" height="35" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a8" x="512" y="1163.5" text-anchor="middle" fill="#111">Thử và gắn mão, chỉnh khớp cắn</text>
+<rect x="370" y="1213" width="284" height="52" rx="6" fill="#ffffff" stroke="#1f4e79"/>
+<text class="n" data-n="a9" x="512" y="1235" text-anchor="middle" fill="#111">Tái khám 1–2 tuần; phim theo dõi</text>
+<text class="n" data-n="a9" x="512" y="1252" text-anchor="middle" fill="#111">vùng chóp sau 6–12 tháng</text>
+<rect x="382" y="1301.5" width="260" height="35" rx="17.5" fill="#d9ead3" stroke="#38761d"/>
+<text class="n" data-n="e" x="512" y="1323.5" text-anchor="middle" fill="#111">Đóng hồ sơ</text>
+<text x="341" y="242.5" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Hồi phục</text>
+<text x="683" y="242.5" text-anchor="end" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Không giữ được</text>
+<text x="518" y="292" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Không hồi phục / hoại tử</text>
+<text x="683" y="342" text-anchor="end" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Không</text>
+<text x="518" y="400" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Được</text>
+<text x="341" y="708" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Chưa</text>
+<text x="518" y="766" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Đạt</text>
+<text x="341" y="902" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Ít</text>
+<text x="518" y="960" text-anchor="start" font-size="12" font-style="italic" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">Nhiều</text>
+</svg>
