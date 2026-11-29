@@ -31,7 +31,13 @@ if ($settings['DEV_SEED_PASSWORD']) { $env:DevSeed__Password = $settings['DEV_SE
 if ($settings['PAYOS_CLIENT_ID']) { $env:PayOs__ClientId = $settings['PAYOS_CLIENT_ID'] }
 if ($settings['PAYOS_API_KEY']) { $env:PayOs__ApiKey = $settings['PAYOS_API_KEY'] }
 if ($settings['PAYOS_CHECKSUM_KEY']) { $env:PayOs__ChecksumKey = $settings['PAYOS_CHECKSUM_KEY'] }
-if ($settings['FIREBASE_SERVICE_ACCOUNT_PATH']) { $env:Firebase__ServiceAccountPath = $settings['FIREBASE_SERVICE_ACCOUNT_PATH'] }
+if ($settings['FIREBASE_SERVICE_ACCOUNT_PATH']) {
+    # A relative path (e.g. .secrets/firebase-service-account.json) is resolved from the repository root, so the API
+    # finds the file whatever directory it is started from.
+    $firebasePath = $settings['FIREBASE_SERVICE_ACCOUNT_PATH']
+    if (-not [System.IO.Path]::IsPathRooted($firebasePath)) { $firebasePath = Join-Path $repositoryRoot $firebasePath }
+    $env:Firebase__ServiceAccountPath = $firebasePath
+}
 if ($settings['GOOGLE_WEB_CLIENT_ID']) { $env:Google__WebClientId = $settings['GOOGLE_WEB_CLIENT_ID'] }
 # Optional SMTP for S03 recovery email; values stay in the untracked .env.
 $smtp = @{ SMTP_HOST = 'Host'; SMTP_PORT = 'Port'; SMTP_ENABLE_SSL = 'EnableSsl'; SMTP_USERNAME = 'UserName'
