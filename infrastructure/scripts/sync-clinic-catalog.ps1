@@ -39,7 +39,8 @@ $preamble = @(
     "\set fill_empty $(if ($FillEmpty) { 1 } else { 0 })",
     "\set retire_seed_plans $(if ($RetireSeedPlans) { 1 } else { 0 })"
 ) -join "`n"
-$script = $preamble + "`n" + (Get-Content -LiteralPath $sqlPath -Raw -Encoding UTF8)
+# Git on Windows may check the file out with CRLF; psql meta-commands (\if, \endif) fail on a trailing \r.
+$script = ($preamble + "`n" + (Get-Content -LiteralPath $sqlPath -Raw -Encoding UTF8)) -replace "`r", ''
 
 # $POSTGRES_USER / $POSTGRES_DB are expanded by sh inside the postgres container (compose sets them), so no secret leaves the server.
 $dbArg = if ($Database) { $Database } else { '$POSTGRES_DB' }

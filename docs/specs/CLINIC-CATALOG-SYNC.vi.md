@@ -51,7 +51,7 @@ Giá là giá tham khảo cho demo, nằm trong khoảng phổ biến của phò
 - `-Branch`: một hoặc nhiều tên chi nhánh (`-Branch 'Nha khoa Ngọc Khang - Cơ sở 1','Nha khoa Ngọc Khang - Cơ sở 2'`) hoặc `'*'` cho mọi chi nhánh đang hoạt động. Danh mục dùng chung (chẩn đoán, thuốc, vật tư, labo, tham chiếu) không phụ thuộc chi nhánh.
 - Bỏ `-SshHost` để chạy vào container `dcms-postgres-1` trên máy này; `-Database <tên>` để thử trên một database khác (ví dụ bản sao).
 - Script đẩy tệp SQL qua stdin vào `docker exec dcms-postgres-1 psql`; tên người dùng và database lấy từ biến `POSTGRES_USER`/`POSTGRES_DB` bên trong container, không đọc hay in mật khẩu. SSH dùng khóa (`BatchMode`).
-- Chạy tay không cần script: `docker exec -i dcms-postgres-1 sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -v ON_ERROR_STOP=1 -v "branches=*" -v fill_empty=1 -v retire_seed_plans=1 -v apply=1' < clinic-catalog-sync.sql`.
+- Chạy tay không cần script: `docker exec -i dcms-postgres-1 sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -v ON_ERROR_STOP=1 -v "branches=*" -v fill_empty=1 -v retire_seed_plans=1 -v apply=1' < clinic-catalog-sync.sql`. Nếu Git trên Windows đã đổi tệp sang CRLF thì bỏ `\r` trước (`tr -d '\r' < clinic-catalog-sync.sql | docker exec -i …`), vì psql không nhận `\if`/`\endif` có `\r` ở cuối; script PowerShell tự làm việc này.
 - Sao lưu trước khi ghi trên server, theo cách đã dùng ngày 30/11/2026 ([DEPLOY-SERVER-WIREGUARD.vi.md](../implementation/DEPLOY-SERVER-WIREGUARD.vi.md)): `docker exec dcms-postgres-1 sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' > /opt/dcms/backups/before-catalog-sync-<ngày>.dump`.
 - API không cần khởi động lại: danh mục được đọc trực tiếp từ database ở mỗi yêu cầu.
 
