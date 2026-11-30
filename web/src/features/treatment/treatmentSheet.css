@@ -399,3 +399,9 @@
   .treatment-sheet-images, .treatment-sheet-notes { padding-top: 8px; border-top: 0; }
   .treatment-sheet-notes textarea.ant-input { min-height: 0; border-color: #bbb; }
 }
+
+/* Bill QR: hàng tiêu đề + nút kiểm tra/hủy QR, trạng thái đã thanh toán (gộp với main 30/11/2026) */
+.dossier-pay-bill-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dossier-pay-bill-actions { display: flex; gap: 8px; }
+.dossier-pay-bill.is-paid { border-color: #b7eb8f; background: #f6ffed; }
+.dossier-pay-pane > .ant-alert { margin-top: 12px; }

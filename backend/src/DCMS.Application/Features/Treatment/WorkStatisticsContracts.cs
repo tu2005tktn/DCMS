@@ -2,7 +2,7 @@ namespace DCMS.Application.Features.Treatment;
 
 // Read-only report over treatment-sheet activities grouped by dossier. Rules and API: docs/specs/WORK-SERVICE-STATISTICS.md.
 public sealed record WorkStatisticsLine(Guid ActivityId, string ServiceName, long CostVnd, long PaidVnd, long DueVnd,
-    DateTimeOffset PerformedAt, decimal Quantity, long UnitPriceVnd, long DiscountVnd);
+    DateTimeOffset PerformedAt, decimal Quantity, long UnitPriceVnd, long DiscountVnd, bool IsLabo = false);
 public sealed record WorkStatisticsDossier(Guid DossierId, string DossierCode, DateOnly StartedOn, int PatientId, string PatientCode, string PatientName,
     DateTimeOffset? NextAppointmentAt, string DentistName, IReadOnlyList<string> AssistantNames, long CostVnd, long PaidVnd, long DueVnd,
     IReadOnlyList<WorkStatisticsLine> Lines, string State, string? Note, string CreatedByName);

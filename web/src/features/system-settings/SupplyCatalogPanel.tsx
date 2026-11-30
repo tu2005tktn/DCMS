@@ -55,7 +55,9 @@ const sections: Section[] = [
       </Form.Item>
       <Form.Item name="unit" label="Đơn vị" rules={[{ required: true, message: 'Vui lòng chọn Đơn vị.' }]}><Select options={units} /></Form.Item>
       <Form.Item name="referencePrice" label="Giá tham khảo (VND)" extra="Để trống nếu chưa xác định; 0 là giá tham khảo bằng 0." rules={[priceRule]}>
-        <InputNumber style={{ width: '100%' }} min={0} step={1000} precision={0} /></Form.Item>
+        <InputNumber<number> style={{ width: '100%' }} min={0} step={1000} precision={0} decimalSeparator=","
+          formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+          parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} /></Form.Item>
       <Form.Item name="warranty" label="Bảo hành" rules={[{ max: 1000, message: 'Bảo hành tối đa 1000 ký tự.' }]}><Input.TextArea rows={2} maxLength={1000} /></Form.Item>
     </> },
   { key: 'medicines', title: 'Thuốc', resource: 'medicines', nameMax: 200, exportable: true, defaults: { prescriptionEligible: true, internalStockTracked: false },

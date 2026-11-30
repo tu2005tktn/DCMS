@@ -54,16 +54,28 @@ public static class TreatmentPayOsEndpoints
         group.MapGet("/advance-payos-orders/{orderId:guid}", (HttpContext http, Guid dossierId, Guid orderId,
             DcmsDbContext db, TreatmentPayOsGateway gateway, CancellationToken ct) =>
             Refresh(http, dossierId, orderId, "Advance", db, gateway, ct));
+        group.MapPost("/payos-orders/{orderId:guid}/cancel", (HttpContext http, Guid dossierId, Guid orderId,
+            DcmsDbContext db, TreatmentPayOsGateway gateway, CancellationToken ct) =>
+            Cancel(http, dossierId, orderId, "Treatment", db, gateway, ct));
+        group.MapPost("/advance-payos-orders/{orderId:guid}/cancel", (HttpContext http, Guid dossierId, Guid orderId,
+            DcmsDbContext db, TreatmentPayOsGateway gateway, CancellationToken ct) =>
+            Cancel(http, dossierId, orderId, "Advance", db, gateway, ct));
         group.MapPost("/advances", async (HttpContext http, Guid dossierId, CreateTreatmentPayOsOrder request,
             DcmsDbContext db, CancellationToken ct) =>
         {
             if (!Owner(http)) return Results.Forbid();
             if (request.RequestKey == Guid.Empty || request.AmountVnd is null or <= 0 or > 1_000_000_000_000L)
                 return Results.BadRequest(SystemMessages.Get("MSG96"));
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await LockDossier(db, dossierId, ct);
             var context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
             if (context is null) return Results.NotFound();
+            if (context.EstimatedTotalVnd > 0 && request.AmountVnd.Value > context.MaxAdvanceVnd)
+                return Results.BadRequest(new
+                {
+                    code = "MSG96",
+                    message = $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ)."
+                });
             var old = await LedgerPayload(db, request.RequestKey, ct);
             var labLines = TreatmentPaymentEndpoints.AllocateAdvanceToLab(context, request.AmountVnd.Value);
             var payload = JsonSerializer.Serialize(new { kind = "AdvanceCash", method = "Cash",
@@ -92,7 +104,7 @@ public static class TreatmentPayOsEndpoints
         if (!gateway.Configured) return Results.Json(new { code = "MSG90",
             message = "Chưa cấu hình khóa chuyển khoản trên máy chủ." }, statusCode: 503);
         if (request.RequestKey == Guid.Empty) return Results.BadRequest(SystemMessages.Get("MSG100"));
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await LockDossier(db, dossierId, ct);
         var context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
         if (context is null) return Results.NotFound();
@@ -107,7 +119,7 @@ public static class TreatmentPayOsEndpoints
         }
         var active = await LatestOrder(db, dossierId, purpose, ct);
         if (active is not null && active.ExpiresAt > DateTimeOffset.UtcNow
-            && !await Settled(db, active.Id, ct))
+            && !await Settled(db, active.Id, ct) && !await Cancelled(db, active.Id, ct))
             return Results.Conflict(SystemMessages.Get("MSG112"));
         var lines = purpose == "Treatment" ? request.Lines?.ToArray() ?? [] : [];
         var labLines = purpose == "Treatment" ? request.LabLines?.ToArray() ?? [] :
@@ -122,6 +134,12 @@ public static class TreatmentPayOsEndpoints
         try { amount = purpose == "Advance" ? request.AmountVnd ?? 0 : checked(lines.Sum(x => x.AmountVnd) + labLines.Sum(x => x.AmountVnd)); }
         catch (OverflowException) { return Results.BadRequest(SystemMessages.Get("MSG94")); }
         if (amount <= 0 || amount > 1_000_000_000_000L) return Results.BadRequest(SystemMessages.Get("MSG94"));
+        if (purpose == "Advance" && context.EstimatedTotalVnd > 0 && amount > context.MaxAdvanceVnd)
+            return Results.BadRequest(new
+            {
+                code = "MSG96",
+                message = $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ)."
+            });
         // Keep orderCode below JavaScript's safe integer limit used by payOS clients.
         var orderCode = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000L + RandomNumberGenerator.GetInt32(1_000);
         TreatmentPayOsLink link;
@@ -150,9 +168,36 @@ public static class TreatmentPayOsEndpoints
     {
         if (!Owner(http, "finance.read")) return Results.Forbid();
         var order = await LatestOrder(db, dossierId, purpose, ct);
-        if (order is null || order.ExpiresAt <= DateTimeOffset.UtcNow || await Settled(db, order.Id, ct))
+        if (order is null || order.ExpiresAt <= DateTimeOffset.UtcNow
+            || await Settled(db, order.Id, ct) || await Cancelled(db, order.Id, ct))
             return Results.Ok((TreatmentPayOsOrderState?)null);
         return await Refresh(http, dossierId, order.Id, purpose, db, gateway, ct);
+    }
+
+    private static async Task<IResult> Cancel(HttpContext http, Guid dossierId, Guid orderId, string purpose,
+        DcmsDbContext db, TreatmentPayOsGateway gateway, CancellationToken ct)
+    {
+        if (!Owner(http)) return Results.Forbid();
+        var order = await ReadOrder(db, orderId, dossierId, ct);
+        if (order is null || order.Purpose != purpose) return Results.NotFound();
+        var context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
+        if (context is null) return Results.NotFound();
+        if (await Settled(db, orderId, ct)) return Results.Ok(new TreatmentPayOsOrderState(order, "PAID", context));
+        if (await Cancelled(db, orderId, ct)) return Results.Ok(new TreatmentPayOsOrderState(order, "CANCELLED", context));
+        try
+        {
+            var remote = await gateway.GetAsync(order.OrderCode, ct);
+            if (remote.Status == "PAID") return await Settle(order, dossierId, db, gateway, ct);
+        }
+        catch { /* Proceed to cancel if status check fails. */ }
+        await gateway.CancelAsync(order.OrderCode, ct);
+        var payload = JsonSerializer.Serialize(new { orderId, purpose }, JsonOptions);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At", "PatientId", "BranchId", "Target", "PayloadJson")
+            VALUES ({Guid.NewGuid()}, 'FinancePayOsCancelled', {purpose}, {((CurrentUser)http.Items["CurrentUser"]!).Id},
+                {DateTimeOffset.UtcNow}, {context.PatientId}, {context.BranchId}, {dossierId.ToString()}, {payload}::jsonb)
+            """, ct);
+        return Results.Ok(new TreatmentPayOsOrderState(order, "CANCELLED", context));
     }
 
     private static async Task<IResult> Refresh(HttpContext http, Guid dossierId, Guid orderId, string purpose,
@@ -179,9 +224,10 @@ public static class TreatmentPayOsEndpoints
             message = "Không tra cứu được chuyển khoản. Vui lòng thử lại." }, statusCode: 503); }
         if (remote.OrderCode != order.OrderCode || remote.PaymentLinkId != order.PaymentLinkId
             || remote.Amount != order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
-        if (remote.Status != "PAID") return Results.Ok(new TreatmentPayOsOrderState(order, remote.Status, context));
-        if (remote.AmountPaid != order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (!string.Equals(remote.Status, "PAID", StringComparison.OrdinalIgnoreCase))
+            return Results.Ok(new TreatmentPayOsOrderState(order, remote.Status.ToUpperInvariant(), context));
+        if (remote.AmountPaid < order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await LockDossier(db, dossierId, ct);
         context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
         if (context is null) return Results.NotFound();
@@ -222,6 +268,12 @@ public static class TreatmentPayOsEndpoints
         await db.Database.SqlQuery<int>($"""
             SELECT 1 AS "Value" FROM "AUDIT_LOG" WHERE "AuditType" = 'FinanceLedger'
               AND "Action" IN ('TreatmentTransferPayment', 'AdvanceTransfer')
+              AND "PayloadJson"->>'orderId' = {orderId.ToString()} LIMIT 1
+            """).AnyAsync(ct);
+
+    private static async Task<bool> Cancelled(DcmsDbContext db, Guid orderId, CancellationToken ct) =>
+        await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS "Value" FROM "AUDIT_LOG" WHERE "AuditType" = 'FinancePayOsCancelled'
               AND "PayloadJson"->>'orderId' = {orderId.ToString()} LIMIT 1
             """).AnyAsync(ct);
 

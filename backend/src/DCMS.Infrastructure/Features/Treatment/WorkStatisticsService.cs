@@ -55,8 +55,17 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
         var staffIds = activities.Where(a => a.AssistantId.HasValue).Select(a => a.AssistantId!.Value).Concat(dossiers.Select(d => d.DentistId)).Distinct().ToArray();
         var staff = await db.Employees.AsNoTracking().Where(e => staffIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
 
-        // Cost follows the treatment sheet itself: price x quantity - discount. Paid follows the dossier payment screen.
+        // Cost follows the treatment sheet itself: price x quantity - discount, plus customer-facing labo orders. Paid follows the dossier payment screen.
         var paid = await PaidByActivityAsync(dossierIds, ct);
+        var activityIds = activities.Select(a => a.Id).ToArray();
+        var labOrders = activityIds.Length == 0
+            ? []
+            : await db.LabOrders.AsNoTracking()
+                .Where(x => activityIds.Contains(x.ActivityId) && x.TotalFeeVnd > 0)
+                .OrderBy(x => x.OrderedOn).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.ActivityId, x.WorkName, x.Quantity, x.TotalFeeVnd })
+                .ToListAsync(ct);
+        var labPaidByOrder = labOrders.Count == 0 ? [] : await PaidByLabOrderAsync(dossierIds, ct);
         var creatorIds = await db.TreatmentEvents.AsNoTracking().Where(e => dossierIds.Contains(e.DossierId) && e.Kind == "DossierCreated")
             .Select(e => new { e.DossierId, e.ActorId }).ToListAsync(ct);
         var creatorByDossier = creatorIds.GroupBy(x => x.DossierId).ToDictionary(g => g.Key, g => g.First().ActorId);
@@ -74,7 +83,7 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
             var own = activities.Where(a => a.DossierId == d.Id).OrderBy(a => a.PerformedAt).ThenBy(a => a.CreatedAt).ThenBy(a => a.Id).ToList();
             if (own.Count == 0) continue;
             var patient = patients.GetValueOrDefault(d.PatientId);
-            var lines = own.Select(a =>
+            var serviceLines = own.Select(a =>
             {
                 var gross = checked((long)Math.Round(a.Quantity * a.PriceSnapshotVnd, MidpointRounding.AwayFromZero));
                 var cost = gross - Math.Min(gross, a.DiscountSnapshotVnd);
@@ -84,7 +93,19 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
                 if (d.State == "Cancelled") cost = paidVnd;
                 return new WorkStatisticsLine(a.Id, a.ServiceNameSnapshot ?? services.GetValueOrDefault(a.ServiceId, ""), cost, paidVnd, cost - paidVnd,
                     a.PerformedAt, a.Quantity, checked((long)Math.Round(a.PriceSnapshotVnd, MidpointRounding.AwayFromZero)), discount);
-            }).ToArray();
+            });
+            var activityDateById = own.ToDictionary(a => a.Id, a => a.PerformedAt);
+            var labLines = labOrders.Where(l => activityDateById.ContainsKey(l.ActivityId)).Select(l =>
+            {
+                var cost = l.TotalFeeVnd;
+                var paidVnd = Math.Clamp(labPaidByOrder.GetValueOrDefault(l.Id), 0, cost);
+                if (d.State == "Cancelled") cost = paidVnd;
+                var qty = l.Quantity > 0 ? l.Quantity : 1;
+                var unitPrice = qty > 0 ? checked((long)Math.Round((decimal)l.TotalFeeVnd / qty, MidpointRounding.AwayFromZero)) : l.TotalFeeVnd;
+                return new WorkStatisticsLine(l.Id, l.WorkName, cost, paidVnd, cost - paidVnd,
+                    activityDateById[l.ActivityId], qty, unitPrice, 0, IsLabo: true);
+            });
+            var lines = serviceLines.Concat(labLines).ToArray();
             if (search.Length > 0 && !(patient?.PatientCode.ToUpperInvariant().Contains(search) == true || patient?.FullName.ToUpperInvariant().Contains(search) == true
                 || lines.Any(l => l.ServiceName.ToUpperInvariant().Contains(search)))) continue;
             var assistants = own.Where(a => a.AssistantId.HasValue).Select(a => staff.GetValueOrDefault(a.AssistantId!.Value, "")).Where(n => n.Length > 0).Distinct().ToArray();
@@ -146,6 +167,21 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
             )
             SELECT activity_id AS "ActivityId", sum(amount)::bigint AS "PaidVnd"
             FROM sources WHERE activity_id IS NOT NULL GROUP BY activity_id
+            """).ToListAsync(ct);
+        return rows.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
+    }
+
+    private async Task<Dictionary<Guid, long>> PaidByLabOrderAsync(Guid[] dossierIds, CancellationToken ct)
+    {
+        if (dossierIds.Length == 0) return [];
+        var targetIds = dossierIds.Select(id => id.ToString()).ToArray();
+        var rows = await db.Database.SqlQuery<PaidRow>($"""
+            SELECT (item.row->>'labOrderId')::uuid AS "ActivityId", sum((item.row->>'amountVnd')::bigint)::bigint AS "PaidVnd"
+            FROM "AUDIT_LOG" ledger
+            CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ledger."PayloadJson"->'labPriority', '[]'::jsonb)
+                || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) item(row)
+            WHERE ledger."AuditType" = 'FinanceLedger' AND ledger."Target" = ANY({targetIds})
+            GROUP BY (item.row->>'labOrderId')::uuid
             """).ToListAsync(ct);
         return rows.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
     }

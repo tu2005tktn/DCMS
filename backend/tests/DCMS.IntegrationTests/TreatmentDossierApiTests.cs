@@ -552,6 +552,24 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
         Assert.Equal(HttpStatusCode.Created, createdResponse.StatusCode);
         var created = (await createdResponse.Content.ReadFromJsonAsync<TreatmentChange>())!.Dossier;
         var committed = await AddPlanItem(dentist, created.Id, created.Version, setup.ServiceId, setup.DentistId, 300000);
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            db.ClinicalActivities.Add(new ClinicalActivity
+            {
+                DossierId = created.Id,
+                ItemId = committed.Items[0].Id,
+                ServiceId = setup.ServiceId,
+                ServiceNameSnapshot = "SYNTHETIC performed receivable",
+                Unit = "lần",
+                Quantity = 1,
+                PriceSnapshotVnd = 300000,
+                PerformerId = setup.DentistId,
+                PerformedAt = DateTimeOffset.UtcNow,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
         var before = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(300000, before!.RemainingReceivableVnd);

@@ -17,8 +17,8 @@ import { useSession } from '@/features/auth/session/useSession';
 import { colors } from '@/theme/colors';
 import { spacing } from '@/theme/spacing';
 import { medicalRecordsApi, RecordApiError } from './medical-records.api';
-import { dossierStateLabels, type OwnTreatmentSummaryItem } from './medical-records.types';
-import PaymentList from './PaymentList';
+import type { OwnTreatmentSummaryItem } from './medical-records.types';
+import TreatmentDossierView from './TreatmentDossierView';
 
 export default function MedicalRecordDetailScreen() {
   const { dossierId } = useLocalSearchParams<{ dossierId: string }>();
@@ -88,31 +88,26 @@ export default function MedicalRecordDetailScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Card title={`Hồ sơ ${item.code}`}>
-        <View style={styles.headerRow}>
-          <View style={[styles.pill, { backgroundColor: item.state === 'Open' ? '#EFF8FF' : '#F2F4F7' }]}>
-            <Text style={[styles.pillText, { color: item.state === 'Open' ? '#175CD3' : '#344054' }]}>
-              {dossierStateLabels[item.state]}</Text>
-          </View>
-          <Text style={styles.muted}>Bắt đầu {item.startedOn}</Text>
-        </View>
-        <Text style={styles.diagnosis}>{item.diagnosis}</Text>
-        {lastSyncAt && <Text style={styles.muted}>Cập nhật: {new Date(lastSyncAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</Text>}
-      </Card>
-
-      <Card title="Hạng mục bác sĩ đã làm">
-        {(item.performedItems ?? []).length === 0
-          ? <Text style={styles.muted}>Chưa có hạng mục điều trị đã ghi nhận.</Text>
-          : item.performedItems.map(row => <View key={row.id} style={styles.itemBox}>
-            <Text style={styles.itemTitle}>{row.serviceName}{row.region ? ` · ${row.region}` : ''}</Text>
-            <Text style={styles.muted}>{new Date(row.performedAt).toLocaleDateString('vi-VN')} · {row.quantity} {row.unit}</Text>
-            {row.outcome ? <Text style={styles.muted}>Kết quả: {row.outcome}</Text> : null}
-          </View>)}
-      </Card>
-
-      <Card title="Thanh toán đã ghi">
-        <PaymentList payments={item.payments ?? []} advanceBalanceVnd={item.advanceBalanceVnd} />
-      </Card>
+      <TreatmentDossierView
+        lastSyncAt={lastSyncAt}
+        dossier={{
+          code: item.code,
+          state: item.state,
+          diagnosis: item.diagnosis,
+          startedOn: item.startedOn,
+          plannedItems: (item.agreedItems ?? []).map(line => ({
+            id: line.id,
+            serviceName: line.serviceName,
+            region: line.region,
+            quantity: line.quantity,
+            unit: line.unit,
+            completed: Boolean(line.displayCompleted) || line.progress === 'Completed',
+          })),
+          performedItems: item.performedItems ?? [],
+          payments: item.payments ?? [],
+          advanceBalanceVnd: item.advanceBalanceVnd,
+        }}
+      />
 
       <Card title="Đơn thuốc">
         <Button title="Xem đơn thuốc" variant="secondary" onPress={() => router.push('/(account)/prescriptions')} />

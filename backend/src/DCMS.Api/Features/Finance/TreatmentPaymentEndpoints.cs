@@ -17,7 +17,7 @@ public sealed record TreatmentLabFee(Guid LabOrderId, Guid ActivityId, string Wo
 public sealed record TreatmentLabAllocation(Guid LabOrderId, long AmountVnd);
 public sealed record TreatmentPaymentContext(Guid DossierId, int PatientId, int BranchId,
     IReadOnlyList<TreatmentPaymentLine> Lines, long AdvanceReceivedVnd, IReadOnlyList<TreatmentLabFee> LabFees,
-    long TotalCostVnd, long LabReceivedVnd);
+    long TotalCostVnd, long LabReceivedVnd, long EstimatedTotalVnd = 0, long MaxAdvanceVnd = 0);
 public sealed record TreatmentPaymentInput(Guid ActivityId, long AmountVnd);
 public sealed record RecordTreatmentCashPayment(Guid RequestKey, DateOnly PaidOn,
     IReadOnlyList<TreatmentPaymentInput> Lines, IReadOnlyList<TreatmentLabAllocation>? LabLines);
@@ -70,7 +70,7 @@ public static class TreatmentPaymentEndpoints
                 activityId = x.ActivityId, amountVnd = x.AmountVnd
             }).ToArray();
             var labLines = request.LabLines?.OrderBy(x => x.LabOrderId).ToArray() ?? [];
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             var locked = await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             _ = locked;
@@ -134,7 +134,7 @@ public static class TreatmentPaymentEndpoints
             catch (OverflowException) { return Results.BadRequest(SystemMessages.Get("MSG94")); }
             if (total > 1_000_000_000_000L) return Results.BadRequest(SystemMessages.Get("MSG95"));
 
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             var current = await ContextAsync(db, dossierId, ct);
@@ -185,7 +185,7 @@ public static class TreatmentPaymentEndpoints
             if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 ||
                 string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
                 return Results.BadRequest(SystemMessages.Get("MSG98"));
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             var previous = await db.Database.SqlQuery<string>($"""
@@ -268,7 +268,7 @@ public static class TreatmentPaymentEndpoints
             var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Hủy phiếu" : request.Reason.Trim();
             if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 || reason.Length > 1000)
                 return Results.BadRequest(SystemMessages.Get("MSG99"));
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
             var previous = await db.Database.SqlQuery<string>($"""
@@ -423,8 +423,27 @@ public static class TreatmentPaymentEndpoints
                 activityDates[x.ActivityId]);
         }).ToArray();
         var advance = await TreatmentAdvanceBalance.ReadAsync(db, dossierId, ct);
+        var planItems = await db.TreatmentItems.AsNoTracking()
+            .Where(x => x.DossierId == dossierId)
+            .Select(x => new { x.Quantity, x.AgreedUnitPriceVnd, x.DiscountType, x.DiscountValue })
+            .ToArrayAsync(ct);
+        long plannedTotalVnd = 0;
+        foreach (var item in planItems)
+        {
+            var gross = checked((long)Math.Round(item.Quantity * item.AgreedUnitPriceVnd, MidpointRounding.AwayFromZero));
+            var discount = item.DiscountType == "Percent" && item.DiscountValue.HasValue
+                ? (long)Math.Round(gross * (item.DiscountValue.Value / 100m), MidpointRounding.AwayFromZero)
+                : (long)Math.Round(item.DiscountValue ?? 0m, MidpointRounding.AwayFromZero);
+            plannedTotalVnd = checked(plannedTotalVnd + Math.Max(0L, gross - discount));
+        }
+        var totalCostVnd = checked(lines.Sum(x => x.PriceVnd) + labFees.Sum(x => x.TotalFeeVnd));
+        var estimatedTotalVnd = Math.Max(totalCostVnd, plannedTotalVnd);
+        var totalPaidVnd = checked(lines.Sum(x => x.PaidVnd) + labFees.Sum(x => x.PaidVnd));
+        var maxAdvanceVnd = estimatedTotalVnd > 0
+            ? Math.Max(0L, estimatedTotalVnd - totalPaidVnd - advance)
+            : 0L;
         return new(dossier.Id, dossier.PatientId, dossier.BranchId, lines, advance, labFees,
-            checked(lines.Sum(x => x.PriceVnd) + labFees.Sum(x => x.TotalFeeVnd)), labFees.Sum(x => x.PaidVnd));
+            totalCostVnd, labFees.Sum(x => x.PaidVnd), estimatedTotalVnd, maxAdvanceVnd);
     }
 
     internal static bool ValidateLabPayment(TreatmentPaymentContext context,

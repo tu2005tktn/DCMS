@@ -10,7 +10,7 @@ export type TreatmentItem = {
   id: string; serviceId: number; serviceName: string; region: string | null; unit: string;
   quantity: number; plannedOrder: number; estimatedMinutes: number | null;
   estimatedStart: string | null; estimatedEnd: string | null; agreedUnitPriceVnd: number;
-  decision: 'Proposed' | 'Agreed' | 'Refused' | 'Deferred'; progress: string;
+  decision: 'Proposed' | 'Agreed' | 'Refused' | 'Deferred'; progress: string; displayCompleted?: boolean;
   counseling: string | null; decisionMaker: string | null; representativeBasis: string | null;
   decidedAt: string | null; consentDocumentId: string | null; consentPlanVersion: number | null;
   warrantyPolicy: string | null; warrantyPolicyVersion: string | null; warrantyScope: string | null;
