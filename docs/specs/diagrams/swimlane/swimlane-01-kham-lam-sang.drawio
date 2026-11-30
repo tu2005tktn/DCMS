@@ -1,164 +1,164 @@
-<mxfile host="app.diagrams.net">
+<mxfile host="Electron">
   <diagram name="Check-in, Examination &amp; Disposition" id="d">
-    <mxGraphModel dx="1400" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0">
+    <mxGraphModel dx="1241" dy="754" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" value="&lt;b&gt;DCMS – Check-in, Examination &amp; Disposition&lt;/b&gt;" style="text;html=1;fontSize=18;fontColor=#000000;align=left;verticalAlign=middle;" parent="1" vertex="1">
-          <mxGeometry x="0" y="0" width="2076" height="40" as="geometry" />
+        <mxCell id="title" parent="1" style="text;html=1;fontSize=18;fontColor=#000000;align=left;verticalAlign=middle;" value="&lt;b&gt;DCMS – Check-in, Examination &amp; Disposition&lt;/b&gt;" vertex="1">
+          <mxGeometry height="40" width="2076" as="geometry" />
         </mxCell>
-        <mxCell id="lane_CA" value="Clinic Assistant&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(Reception / Assistant)&lt;/span&gt;" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
-          <mxGeometry x="0" y="50" width="2076" height="153.0" as="geometry" />
+        <mxCell id="lane_CA" parent="1" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" value="Clinic Assistant&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="153" width="2076" y="50" as="geometry" />
         </mxCell>
-        <mxCell id="lane_DE" value="Dentist" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
-          <mxGeometry x="0" y="203.0" width="2076" height="371.0" as="geometry" />
+        <mxCell id="s" parent="lane_CA" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=1.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" value="Booked patient arrives&lt;br&gt;(from 00)" vertex="1">
+          <mxGeometry height="38" width="38" x="118" y="51" as="geometry" />
         </mxCell>
-        <mxCell id="lane_SY" value="DCMS System&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(incl. System Timer)&lt;/span&gt;" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
-          <mxGeometry x="0" y="574.0" width="2076" height="140.0" as="geometry" />
+        <mxCell id="checkin" parent="lane_CA" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Check-in: verify / create patient record, confirm arrival (New / Continue)" vertex="1">
+          <mxGeometry height="76" width="154" x="241" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="lane_AI" value="AI Service&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(ai-service)&lt;/span&gt;" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" parent="1" vertex="1">
-          <mxGeometry x="0" y="714.0" width="2076" height="140.0" as="geometry" />
+        <mxCell id="lane_DE" parent="1" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" value="Dentist" vertex="1">
+          <mxGeometry height="371" width="2076" y="203" as="geometry" />
         </mxCell>
-        <mxCell id="s" value="Booked patient arrives&lt;br&gt;(from 00)" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=1.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_CA" vertex="1">
-          <mxGeometry x="118.0" y="51.0" width="38" height="38" as="geometry" />
+        <mxCell id="muc_dich" parent="lane_DE" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Visit&lt;br&gt;purpose?" vertex="1">
+          <mxGeometry height="76" width="122" x="442" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="checkin" value="Check-in: verify / create patient record, confirm arrival (New / Continue)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_CA" vertex="1">
-          <mxGeometry x="241.0" y="32.0" width="154" height="76" as="geometry" />
+        <mxCell id="end_tiep_dt" parent="lane_DE" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" value="To 02: Continue open&lt;br&gt;sheet" vertex="1">
+          <mxGeometry height="38" width="38" x="484" y="176" as="geometry" />
         </mxCell>
-        <mxCell id="visit" value="Create Visit &amp; add to queue" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_SY" vertex="1">
-          <mxGeometry x="241.0" y="32.0" width="154" height="76" as="geometry" />
+        <mxCell id="kham" parent="lane_DE" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Exam: symptoms, medical alerts (optional), 2D/3D odontogram, diagnosis" vertex="1">
+          <mxGeometry height="76" width="154" x="611" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="muc_dich" value="Visit&lt;br&gt;purpose?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="442.0" y="32.0" width="122" height="76" as="geometry" />
+        <mxCell id="can_cls" parent="lane_DE" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Need&lt;br&gt;investigations?" vertex="1">
+          <mxGeometry height="76" width="122" x="812" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="end_tiep_dt" value="To 02: Continue open&lt;br&gt;sheet" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_DE" vertex="1">
-          <mxGeometry x="484.0" y="176.0" width="38" height="38" as="geometry" />
+        <mxCell id="chi_dinh_cls" parent="lane_DE" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Order investigation &amp; upload X-ray / file" vertex="1">
+          <mxGeometry height="76" width="154" x="981" y="157" as="geometry" />
         </mxCell>
-        <mxCell id="kham" value="Exam: symptoms, medical alerts (optional), 2D/3D odontogram, diagnosis" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="611.0" y="32.0" width="154" height="76" as="geometry" />
+        <mxCell id="doc_cls" parent="lane_DE" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Review results &amp; update diagnosis" vertex="1">
+          <mxGeometry height="76" width="154" x="1173" y="157" as="geometry" />
         </mxCell>
-        <mxCell id="can_cls" value="Need&lt;br&gt;investigations?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="812.0" y="32.0" width="122" height="76" as="geometry" />
+        <mxCell id="hoan_tat" parent="lane_DE" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Complete exam (1-step, disposition; prescribe if needed)" vertex="1">
+          <mxGeometry height="76" width="154" x="1365" y="157" as="geometry" />
         </mxCell>
-        <mxCell id="chi_dinh_cls" value="Order investigation &amp; upload X-ray / file" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="981.0" y="157.0" width="154" height="76" as="geometry" />
+        <mxCell id="tiep" parent="lane_DE" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Treatment or&lt;br&gt;billable exam / X-ray?" vertex="1">
+          <mxGeometry height="76" width="122" x="1566" y="157" as="geometry" />
         </mxCell>
-        <mxCell id="ai" value="Detect suspected caries (boxes &amp; confidence)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_AI" vertex="1">
-          <mxGeometry x="981.0" y="32.0" width="154" height="76" as="geometry" />
+        <mxCell id="end_dt" parent="lane_DE" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" value="To 02: Create sheet &amp;&lt;br&gt;bill / treat" vertex="1">
+          <mxGeometry height="38" width="38" x="1608" y="51" as="geometry" />
         </mxCell>
-        <mxCell id="doc_cls" value="Review results &amp; update diagnosis" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1173.0" y="157.0" width="154" height="76" as="geometry" />
+        <mxCell id="xu_tri" parent="lane_DE" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Other&lt;br&gt;disposition?" vertex="1">
+          <mxGeometry height="76" width="122" x="1744" y="157" as="geometry" />
         </mxCell>
-        <mxCell id="hoan_tat" value="Complete exam (1-step, disposition; prescribe if needed)" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1365.0" y="157.0" width="154" height="76" as="geometry" />
+        <mxCell id="end_ck" parent="lane_DE" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" value="Referral, end visit" vertex="1">
+          <mxGeometry height="38" width="38" x="1786" y="51" as="geometry" />
         </mxCell>
-        <mxCell id="completed" value="Unread order -&gt; block; else set Visit &amp; Appointment Completed" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_SY" vertex="1">
-          <mxGeometry x="1365.0" y="32.0" width="154" height="76" as="geometry" />
+        <mxCell id="end_hen_kham" parent="lane_DE" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" value="To 00: Book Standard&lt;br&gt;recall (Exam)" vertex="1">
+          <mxGeometry height="38" width="38" x="1960" y="176" as="geometry" />
         </mxCell>
-        <mxCell id="tiep" value="Treatment or&lt;br&gt;billable exam / X-ray?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1566.0" y="157.0" width="122" height="76" as="geometry" />
+        <mxCell id="end_tv" parent="lane_DE" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" value="End visit" vertex="1">
+          <mxGeometry height="38" width="38" x="1786" y="282" as="geometry" />
         </mxCell>
-        <mxCell id="end_dt" value="To 02: Create sheet &amp;&lt;br&gt;bill / treat" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1608.0" y="51.0" width="38" height="38" as="geometry" />
+        <mxCell id="lane_SY" parent="1" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" value="DCMS System&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(incl. System Timer)&lt;/span&gt;" vertex="1">
+          <mxGeometry height="140" width="2076" y="574" as="geometry" />
         </mxCell>
-        <mxCell id="xu_tri" value="Other&lt;br&gt;disposition?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1744.0" y="157.0" width="122" height="76" as="geometry" />
+        <mxCell id="visit" parent="lane_SY" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Create Visit &amp; add to queue" vertex="1">
+          <mxGeometry height="76" width="154" x="241" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="end_ck" value="Referral, end visit" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1786.0" y="51.0" width="38" height="38" as="geometry" />
+        <mxCell id="completed" parent="lane_SY" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Unread order -&gt; block; else set Visit &amp; Appointment Completed" vertex="1">
+          <mxGeometry height="76" width="154" x="1365" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="end_hen_kham" value="To 00: Book Standard&lt;br&gt;recall (Exam)" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1960.0" y="176.0" width="38" height="38" as="geometry" />
+        <mxCell id="lane_AI" parent="1" style="swimlane;html=1;horizontal=0;startSize=40;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;swimlaneFillColor=#ffffff;" value="AI Service&lt;br&gt;&lt;span style=&quot;font-weight:normal&quot;&gt;(ai-service)&lt;/span&gt;" vertex="1">
+          <mxGeometry height="140" width="2076" y="714" as="geometry" />
         </mxCell>
-        <mxCell id="end_tv" value="End visit" style="ellipse;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;strokeWidth=3.5;labelPosition=center;verticalLabelPosition=bottom;align=center;verticalAlign=top;" parent="lane_DE" vertex="1">
-          <mxGeometry x="1786.0" y="282.0" width="38" height="38" as="geometry" />
+        <mxCell id="ai" parent="lane_AI" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" value="Detect suspected caries (boxes &amp; confidence)" vertex="1">
+          <mxGeometry height="76" width="154" x="981" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="e0" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="s" target="checkin" edge="1">
+        <mxCell id="e0" edge="1" parent="1" source="s" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="checkin" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e1" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="checkin" target="visit" edge="1">
+        <mxCell id="e1" edge="1" parent="1" source="checkin" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="visit" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e2" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="visit" target="muc_dich" edge="1">
+        <mxCell id="e2" edge="1" parent="1" source="visit" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="muc_dich" value="">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="424" y="644.0" />
-              <mxPoint x="424" y="273.0" />
+              <mxPoint x="424" y="644" />
+              <mxPoint x="424" y="273" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e3" value="New exam /&lt;br&gt;recall" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="muc_dich" target="kham" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        <mxCell id="e3" edge="1" parent="1" source="muc_dich" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="kham" value="New exam /&lt;br&gt;recall">
+          <mxGeometry relative="1" x="-0.4" as="geometry" />
         </mxCell>
-        <mxCell id="e4" value="Continue treatment&lt;br&gt;(open sheet)" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="muc_dich" target="end_tiep_dt" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        <mxCell id="e4" edge="1" parent="1" source="muc_dich" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="end_tiep_dt" value="Continue treatment&lt;br&gt;(open sheet)">
+          <mxGeometry relative="1" x="-0.4" as="geometry" />
         </mxCell>
-        <mxCell id="e5" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="kham" target="can_cls" edge="1">
+        <mxCell id="e5" edge="1" parent="1" source="kham" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="can_cls" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e6" value="Yes" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="can_cls" target="chi_dinh_cls" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4">
+        <mxCell id="e6" edge="1" parent="1" source="can_cls" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="chi_dinh_cls" value="Yes">
+          <mxGeometry relative="1" x="-0.4" as="geometry">
             <Array as="points">
-              <mxPoint x="873.0" y="398.0" />
+              <mxPoint x="873" y="398" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e7" value="No" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" parent="1" source="can_cls" target="hoan_tat" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4">
+        <mxCell id="e7" edge="1" parent="1" source="can_cls" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" target="hoan_tat" value="No">
+          <mxGeometry relative="1" x="-0.4" as="geometry">
             <Array as="points">
-              <mxPoint x="1403.5" y="273.0" />
+              <mxPoint x="1403.5" y="273" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e8" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="chi_dinh_cls" target="doc_cls" edge="1">
+        <mxCell id="e8" edge="1" parent="1" source="chi_dinh_cls" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="doc_cls" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e9" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="doc_cls" target="hoan_tat" edge="1">
+        <mxCell id="e9" edge="1" parent="1" source="doc_cls" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="hoan_tat" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e10" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="hoan_tat" target="completed" edge="1">
+        <mxCell id="e10" edge="1" parent="1" source="hoan_tat" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="completed" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e11" value="" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" parent="1" source="completed" target="tiep" edge="1">
+        <mxCell id="e11" edge="1" parent="1" source="completed" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="tiep" value="">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1627.0" y="644.0" />
+              <mxPoint x="1627" y="644" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e12" value="No (free)" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="tiep" target="xu_tri" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        <mxCell id="e12" edge="1" parent="1" source="tiep" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="xu_tri" value="No (free)">
+          <mxGeometry relative="1" x="-0.4" as="geometry" />
         </mxCell>
-        <mxCell id="e13" value="Yes" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="tiep" target="end_dt" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4">
+        <mxCell id="e13" edge="1" parent="1" source="tiep" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="end_dt" value="Yes">
+          <mxGeometry relative="1" x="-0.4" as="geometry">
             <Array as="points">
-              <mxPoint x="1548" y="398.0" />
-              <mxPoint x="1548" y="273.0" />
+              <mxPoint x="1548" y="398" />
+              <mxPoint x="1548" y="273" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e14" value="FollowUp recall&lt;br&gt;(note reason)" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="xu_tri" target="end_hen_kham" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        <mxCell id="e14" edge="1" parent="1" source="xu_tri" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="end_hen_kham" value="FollowUp recall&lt;br&gt;(note reason)">
+          <mxGeometry relative="1" x="-0.4" as="geometry" />
         </mxCell>
-        <mxCell id="e15" value="Referral&lt;br&gt;(destination)" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="xu_tri" target="end_ck" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4">
+        <mxCell id="e15" edge="1" parent="1" source="xu_tri" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="end_ck" value="Referral&lt;br&gt;(destination)">
+          <mxGeometry relative="1" x="-0.4" as="geometry">
             <Array as="points">
-              <mxPoint x="1805.0" y="333.0" />
-              <mxPoint x="1726" y="333.0" />
-              <mxPoint x="1726" y="273.0" />
+              <mxPoint x="1805" y="333" />
+              <mxPoint x="1726" y="333" />
+              <mxPoint x="1726" y="273" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e16" value="Counseling /&lt;br&gt;Deferred" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="xu_tri" target="end_tv" edge="1">
-          <mxGeometry relative="1" as="geometry" x="-0.4" />
+        <mxCell id="e16" edge="1" parent="1" source="xu_tri" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="end_tv" value="Counseling /&lt;br&gt;Deferred">
+          <mxGeometry relative="1" x="-0.4" as="geometry" />
         </mxCell>
-        <mxCell id="e17" value="X-ray image" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;" parent="1" source="chi_dinh_cls" target="ai" edge="1">
+        <mxCell id="e17" edge="1" parent="1" source="chi_dinh_cls" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;" target="ai" value="X-ray image">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e18" value="AI hint; dentist decides" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=1;entryDx=0;entryDy=0;dashed=1;" parent="1" source="ai" target="doc_cls" edge="1">
+        <mxCell id="e18" edge="1" parent="1" source="ai" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;fontSize=10;strokeColor=#000000;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=1;entryDx=0;entryDy=0;dashed=1;" target="doc_cls" value="AI hint; dentist decides">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1211.5" y="784.0" />
+              <mxPoint x="1211.5" y="784" />
             </Array>
           </mxGeometry>
         </mxCell>

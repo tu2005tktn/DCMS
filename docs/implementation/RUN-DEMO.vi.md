@@ -13,6 +13,28 @@ mục đích demo; chi tiết tính năng nằm ở [RUN-ACCOUNTS.vi.md](RUN-ACC
 
 ## Khởi động nhanh (mỗi lần demo)
 
+### Một lệnh: `start-all.bat`
+
+Bấm đúp `start-all.bat` ở thư mục gốc (file local, không có trong Git vì `.gitignore` bỏ qua `*.bat`). Script lần lượt:
+
+1. Mở Docker Desktop nếu chưa chạy, `docker compose up -d` PostgreSQL và chờ `healthy`.
+2. Mở cửa sổ **DCMS API** (`start-api.ps1`), chờ `http://localhost:5080/health`.
+3. Mở cửa sổ **DCMS AI** (`uvicorn` cổng 8090) nếu có `ai-service\.venv` và `ai-service\.env`; thiếu thì bỏ qua.
+4. Mở cửa sổ **DCMS Web** (`npm.cmd run dev`, tự `npm install` lần đầu), chờ cổng 5173 rồi mở trình duyệt `/sign-in`.
+5. Hỏi có mở Metro cho mobile không (tự chọn N sau 10 giây).
+
+Thành phần nào đang chạy rồi thì bỏ qua, nên chạy lại nhiều lần không mở trùng. Tham số:
+
+| Lệnh | Khi nào dùng |
+| --- | --- |
+| `start-all.bat` | Mỗi lần demo |
+| `start-all.bat seed` | Lần đầu, hoặc đầu tuần mới: chạy `-Migrate -SeedDemo` trước khi bật API (để có lịch làm việc tuần này của `dentist.demo`) |
+| `start-all.bat nomobile` | Không hỏi bước mobile |
+
+Tắt: đóng các cửa sổ DCMS API / AI / Web / Mobile; PostgreSQL dừng bằng `docker compose --env-file .env -f infrastructure/docker/compose.yaml stop` (không dùng `down -v`).
+
+### Từng bước bằng tay
+
 Có thể dùng 3 terminal ở thư mục gốc `DCMS`.
 
 **Terminal 1 — PostgreSQL:**

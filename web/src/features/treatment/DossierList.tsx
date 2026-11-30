@@ -7,6 +7,7 @@ import { useAuth } from '../authentication/AuthContext';
 import type { AppointmentOptions, DossierListItem, DossierPage, TreatmentChange, TreatmentDossier } from './types';
 import TreatmentSheet from './TreatmentSheet';
 import { errorMessage } from '../../services/errors';
+import './treatmentSheet.css';
 
 
 const displayTime = (value: string) => new Intl.DateTimeFormat('vi-VN', {

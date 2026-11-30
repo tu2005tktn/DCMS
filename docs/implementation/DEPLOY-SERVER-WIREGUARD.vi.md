@@ -120,6 +120,18 @@ ClamAV đã bị gỡ khỏi hệ thống (service, cấu hình, biến môi tr�
 
 - Trong VPN chỉ có HTTP; HTTPS công khai do Cloudflare đảm nhận.
 - Server đang chứa dữ liệu demo (`seed`). Trước khi dùng dữ liệu bệnh nhân thật cần đổi mật khẩu các tài khoản demo hoặc dựng database mới không seed.
+
+## Làm sạch dữ liệu bệnh nhân và đổi tên hiển thị (30/11/2026)
+
+Thực hiện trên server bằng SSH khóa (`root@192.168.10.251`), image `e82dc62`:
+
+1. Sao lưu trước: `pg_dump -Fc` toàn bộ database và nén hai volume `dcms_dcms_clinical_documents`, `dcms_dcms_branch_assets` vào `/opt/dcms/backups/before-wipe-20261130-085134/` (thư mục quyền 700). Khôi phục: `docker exec -i dcms-postgres-1 pg_restore --clean --if-exists -U <user> -d <db> < dcms.dump`.
+2. Chạy job `seed` (`--profile tools run --rm --no-deps seed`, `DCMS_TAG` = image đang chạy): tạo 3 nhóm quyền ma trận (`MATRIX-ADMIN`, `MATRIX-DENTIST`, `MATRIX-ASSISTANT`) và gán cho nhân viên một vai trò; danh mục dịch vụ, kế hoạch mẫu, vật tư, Labo và thuốc đã đủ từ trước.
+3. Xóa trong một transaction mọi dữ liệu gắn bệnh nhân: hồ sơ, lịch hẹn, lượt khám, phiếu điều trị, việc đã làm, đơn thuốc, Labo, ảnh, CSKH, người thân, liên kết tài khoản khách, thông báo, cùng nhật ký/biên nhận lâm sàng, lịch hẹn và tài chính (`FinanceLedger`, `FinancePayOsOrder`). Giữ tài khoản, chi nhánh, lịch làm việc, giá, danh mục, kho, nhóm quyền, nhật ký tài khoản và cài đặt. Script dừng nếu gặp loại `AuditType`/`ReceiptType` chưa phân loại.
+4. Đổi tên hiển thị, **giữ nguyên username, email và mật khẩu**: nhân viên (`admin.demo` → Phạm Minh Đức NV001, `owner.demo` → Nguyễn Ngọc Khang NV002, `dentist.demo` → Trần Minh Quân NV003, `dual.demo` → Phan Thanh Tùng NV004, `assistant.demo` → Võ Thị Mai NV005, `dentist.b.demo` → Lê Hoàng Phúc NV006, `assistant.b.demo` → Đặng Thu Hà NV007), `guest.demo` → Đỗ Minh Thư; chi nhánh "Nha khoa Ngọc Khang - Cơ sở 1/2", ghế "Ghế 1–3"; dịch vụ "Điều trị tổng quát"; Labo "Labo Minh Phát", "Labo An Khang"; bỏ hậu tố "(ma trận)" ở tên nhóm quyền.
+5. Hồ sơ bệnh nhân mới tạo qua API bằng `node .tools/seed-clinic-patients.mjs https://nhakhoangockhang.id.vn assistant.demo` (script hỏi mật khẩu, không lưu): 12 hồ sơ, trong đó 7 ca của `DEMO-COMPLEX-CASES.vi.md`. Họ tên, địa chỉ, SĐT là tự đặt; hệ thống chưa gửi SMS.
+
+**Không chạy lại job `seed` trên server** sau bước này: seeder tìm chi nhánh theo tên cũ "S09 - Chi nhánh thử nghiệm", nên sẽ tạo thêm một chi nhánh và lịch làm việc mới, đặt lại tên nhóm quyền và tạo lại bệnh nhân mẫu `BN-DEMO-*`. Lịch làm việc các tuần sau công bố trên màn Lịch làm việc.
 - Khi chưa cấu hình SMTP, Production không có adapter gửi email: xác nhận email/khôi phục mật khẩu sẽ báo lỗi gửi.
 
 

@@ -7,7 +7,7 @@
 1. Người dùng chỉ thấy **nội dung tiếng Việt**. Không ghép mã vào chuỗi hiển thị: không `MSG41: …`, không `(403 MSG05)`,
    không mã màn/use case (`S11`, `S17-S18`, `UC-05`, `DCMS-112`, `GBR-014`) trong tiêu đề, nhãn, tab, breadcrumb, thông báo.
    Mã chỉ dùng trong code để rẽ nhánh (`error.code === 'MSG41'`) và trong comment/tài liệu.
-   Mã nghiệp vụ người dùng cần (mã lịch `AP-…`, mã bệnh nhân, mã ICD của chẩn đoán) vẫn hiển thị.
+   Mã nghiệp vụ người dùng cần (mã lịch `LH-yyMMdd-XXXX`, trước 30/11/2026 là `AP-…`; mã hồ sơ `HS-yyMMdd-XXXX`; lượt khám dùng mã lịch của lượt, mã bệnh nhân, mã ICD của chẩn đoán) vẫn hiển thị.
 2. Backend trả `SystemMessage { code, message }`; web dùng `message`. Nếu server không trả nội dung dùng được
    (body rỗng như `Results.NotFound()`, HTML của proxy, ProblemDetails/validation tiếng Anh, chuỗi `"Forbidden"`),
    web hiện câu tiếng Việt theo mã HTTP:

@@ -18,6 +18,8 @@ Danh sách dùng `GET /api/patients/{patientId}/dossiers` và phân trang theo A
 
 ### Đối chiếu giao diện trực tiếp
 
+> Cập nhật 30/11/2026: phần trình bày bên dưới (dải xám, nút xanh lá) đã được thay bằng giao diện ở mục "Giao diện tab Điều trị & Thanh toán" của [TREATMENT-PAYMENT-V25.md](TREATMENT-PAYMENT-V25.md).
+
 Đợt chỉnh giao diện ngày 26/10/2026 đối chiếu trang oDental do người dùng cung cấp tại chiều rộng 1913 px. Giữ thứ tự và mật độ như mẫu: thanh tab cao khoảng 55 px; tóm tắt ngay dưới; phiếu trắng toàn chiều rộng; hàng phiếu cao khoảng 65 px; dải xám, hàng tiêu đề và hàng dữ liệu trong hai bảng đều gọn. Cột dịch vụ và ghi chú chiếm phần lớn bề ngang, cột răng/SL/tiền/thao tác hẹp. Bảng kế hoạch kết thúc sát bảng quá trình; nút cộng của bảng quá trình nằm ở chân bảng. Cụm tiền nằm bên phải, vùng hình ảnh bắt đầu bên trái ngang phần dưới cụm tiền, tiếp đến ghi chú và nút tạo phiếu căn giữa. Giữ biểu tượng hành động cỡ nhỏ, nền trắng, đường kẻ mảnh và xanh lá cho nút thêm/lưu. Đây là hướng dẫn trình bày, không thay đổi nguồn dữ liệu hoặc API. Theo chỉ dẫn trước của người dùng, **không hiển thị dải Các chẩn đoán** dù có trong ảnh gốc.
 
 Dòng nhập kế hoạch và quá trình cho nhập nhiều số răng, SL riêng và tự lưu nháp khi đủ trường; chưa chốt kế hoạch hoặc post actual. Menu hạng mục đã chốt giữ bốn lựa chọn Thực hiện, Hoàn tất, Sửa, Xóa theo quyền và điều kiện lâm sàng hiện có. “Thực hiện” mở hàng quá trình điền sẵn; muốn ghi việc đã làm thật phải qua S22 với Visit hợp lệ. Các thao tác chưa có command không được báo thành công giả.

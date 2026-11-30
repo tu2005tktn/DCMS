@@ -1,5 +1,5 @@
-import { BankOutlined, ExperimentOutlined, FileSearchOutlined, HistoryOutlined, MedicineBoxOutlined, SafetyCertificateOutlined, SettingOutlined, ShopOutlined, TeamOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Form, Input, Modal, Result, Select, Space, Table, Typography, Breadcrumb, Segmented } from 'antd';
+import { AppstoreOutlined, BankOutlined, ExperimentOutlined, RightOutlined, SearchOutlined, FileSearchOutlined, HistoryOutlined, MedicineBoxOutlined, SafetyCertificateOutlined, SettingOutlined, ShopOutlined, TeamOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Form, Input, Modal, Result, Select, Space, Table, Typography } from 'antd';
 import CommercialTreatmentPage from '../treatment/CommercialTreatmentPage';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -165,40 +165,78 @@ export default function SystemSettingsPage() {
   };
   const plain = (label: string) => label.replace(/^\d+\.\s*/, '');
   const groups = [
-    { name: 'Phòng khám', keys: ['general', 'branches', 'customer-groups'] },
-    { name: 'Danh mục', keys: ['diagnoses', 'services', 'medicines'] },
-    { name: 'Vật liệu và labo', keys: ['material-suppliers', 'materials', 'lab-providers', 'lab-work-types'] },
-    { name: 'Bảo mật và lịch sử', keys: ['access-groups', 'audit'] },
+    { name: 'Phòng khám', tone: 'blue', keys: ['general', 'branches', 'customer-groups'] },
+    { name: 'Danh mục chuyên môn', tone: 'teal', keys: ['diagnoses', 'treatment-services', 'medicines'] },
+    { name: 'Vật liệu và labo', tone: 'amber', keys: ['material-suppliers', 'materials', 'lab-providers', 'lab-work-types'] },
+    { name: 'Bảo mật và lịch sử', tone: 'violet', keys: ['access-groups', 'audit'] },
   ].map(g => ({ ...g, items: g.keys.map(k => tabs.find(t => t.key === k)).filter((t): t is (typeof tabs)[number] => !!t) })).filter(g => g.items.length > 0);
   const fold = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
   const needle = fold(query.trim());
-  const shown = groups.map(g => ({ ...g, items: g.items.filter(t => !needle || fold(plain(t.label)).includes(needle)) })).filter(g => g.items.length > 0);
+  const matches = (t: (typeof tabs)[number]) => !needle || fold(plain(t.label)).includes(needle) || fold(meta[t.key]?.desc ?? '').includes(needle);
+  const shown = groups.map(g => ({ ...g, items: g.items.filter(matches) })).filter(g => g.items.length > 0);
   const group = current ? groups.find(g => g.items.some(t => t.key === current.key)) : undefined;
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+
+  const nav = <nav className="settings-nav" aria-label="Mục thiết lập">
+    <Input className="settings-nav-search" allowClear prefix={<SearchOutlined />} aria-label="Tìm mục thiết lập"
+      placeholder="Tìm mục thiết lập…" value={query} onChange={e => setQuery(e.target.value)} />
+    <button type="button" className={`settings-nav-item${current ? '' : ' is-active'}`} aria-current={current ? undefined : 'page'}
+      aria-label="Quay lại thiết lập hệ thống" onClick={() => change('')}>
+      <span className="settings-nav-icon"><AppstoreOutlined /></span><span>Tổng quan</span>
+    </button>
+    {shown.map(g => <div key={g.name} className={`settings-nav-group tone-${g.tone}`}>
+      <div className="settings-nav-heading">{g.name}</div>
+      {g.items.map(t => <button key={t.key} type="button" className={`settings-nav-item${current?.key === t.key ? ' is-active' : ''}`}
+        aria-current={current?.key === t.key ? 'page' : undefined} onClick={() => change(t.key)}>
+        <span className="settings-nav-icon">{meta[t.key]?.icon}</span><span>{plain(t.label)}</span>
+      </button>)}
+    </div>)}
+    {shown.length === 0 && <Typography.Text type="secondary" className="settings-nav-empty">Không có mục phù hợp.</Typography.Text>}
+  </nav>;
 
   return (
     <div className="system-settings-page">
       {modalContext}
-      <Typography.Title level={2}>Thiết lập hệ thống</Typography.Title>
-      {!current ? <>
-        <Input.Search className="settings-search" allowClear aria-label="Tìm mục thiết lập" placeholder="Tìm mục thiết lập…" value={query} onChange={e => setQuery(e.target.value)} />
-        {shown.length === 0 && <Typography.Paragraph type="secondary">Không có mục phù hợp.</Typography.Paragraph>}
-        {shown.map(g => <section key={g.name} className="settings-group">
-          <Typography.Title level={4}>{g.name}</Typography.Title>
-          <div className="settings-card-grid">
-            {g.items.map(t => <button key={t.key} type="button" className="settings-card" onClick={() => change(t.key)}><span className="settings-card-icon" aria-hidden="true">{meta[t.key]?.icon}</span><span className="settings-card-text"><strong>{plain(t.label)}</strong><small>{meta[t.key]?.desc}</small></span></button>)}
-          </div>
-        </section>)}
-      </> : <>
-        <Button className="settings-back" aria-label="Quay lại thiết lập hệ thống" onClick={() => change('')}>← Quay lại</Button>
-        <Breadcrumb className="settings-breadcrumb" items={[
-          { title: <a onClick={() => change('')}>Thiết lập</a> },
-          ...(group ? [{ title: group.name }] : []),
-          { title: plain(current.label) },
-        ]} />
-        {group && group.items.length > 1 && <Segmented className="settings-switch" value={current.key} onChange={v => change(String(v))}
-          options={group.items.map(t => ({ value: t.key, label: plain(t.label) }))} />}
-        <div key={current.key}>{current.children}</div>
-      </>}
+      <header className="settings-hero">
+        <div>
+          <Typography.Title level={2}>Thiết lập hệ thống</Typography.Title>
+          <Typography.Text type="secondary">Cấu hình phòng khám, danh mục chuyên môn, vật liệu và phân quyền.</Typography.Text>
+        </div>
+        <Select className="settings-mobile-picker" aria-label="Chọn mục thiết lập" value={current?.key ?? ''} onChange={v => change(String(v))}
+          options={[{ value: '', label: 'Tổng quan' }, ...groups.map(g => ({ label: g.name, options: g.items.map(t => ({ value: t.key, label: plain(t.label) })) }))]} />
+      </header>
+      <div className="settings-layout">
+        <aside className="settings-aside">{nav}</aside>
+        <main className="settings-main">
+          {!current ? <>
+            <div className="settings-overview-head">
+              <Typography.Title level={4}>Tổng quan</Typography.Title>
+              <Typography.Text type="secondary">{total} mục thiết lập bạn có quyền truy cập</Typography.Text>
+            </div>
+            {shown.length === 0 && <Typography.Paragraph type="secondary">Không có mục phù hợp.</Typography.Paragraph>}
+            {shown.map(g => <section key={g.name} className={`settings-group tone-${g.tone}`}>
+              <h3 className="settings-group-title">{g.name}<span>{g.items.length}</span></h3>
+              <div className="settings-card-grid">
+                {g.items.map(t => <button key={t.key} type="button" className="settings-card" onClick={() => change(t.key)}>
+                  <span className="settings-card-icon" aria-hidden="true">{meta[t.key]?.icon}</span>
+                  <span className="settings-card-text"><strong>{plain(t.label)}</strong><small>{meta[t.key]?.desc}</small></span>
+                  <RightOutlined className="settings-card-arrow" aria-hidden="true" />
+                </button>)}
+              </div>
+            </section>)}
+          </> : <section className={`settings-panel tone-${group?.tone ?? 'blue'}`}>
+            <div className="settings-panel-head">
+              <span className="settings-panel-icon" aria-hidden="true">{meta[current.key]?.icon}</span>
+              <div>
+                {group && <div className="settings-panel-eyebrow">{group.name}</div>}
+                <Typography.Title level={3}>{plain(current.label)}</Typography.Title>
+                <Typography.Text type="secondary">{meta[current.key]?.desc}</Typography.Text>
+              </div>
+            </div>
+            <div className="settings-panel-body" key={current.key}>{current.children}</div>
+          </section>}
+        </main>
+      </div>
     </div>
   );
 }

@@ -59,8 +59,12 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         var reviews = await db.DocumentReviews.AsNoTracking().Where(x => x.DocumentId == d.Id)
             .Select(x => new DocumentReviewDto(x.VisitId, x.ReviewedBy, x.ReviewedAt)).ToArrayAsync(ct);
         var analyses = await AiDtosAsync(d, ct);
+        var visitCode = d.VisitId.HasValue
+            ? await (from v in db.Visits.AsNoTracking() join a in db.Appointments.AsNoTracking() on v.AppointmentId equals a.Id
+                     where v.Id == d.VisitId select a.Code).SingleOrDefaultAsync(ct)
+            : null;
         return new(d.Id, d.Version, d.FileName, d.ContentType, d.SizeBytes, d.DocumentType, d.Source, d.SourceDate,
-            d.Description, new(d.VisitId, d.VisitId.HasValue ? $"Lượt {d.VisitId.Value.ToString()[..8]}" : null, d.DossierId, dossier?.Code,
+            d.Description, new(d.VisitId, d.VisitId.HasValue ? $"Lượt {visitCode ?? d.VisitId.Value.ToString()[..8]}" : null, d.DossierId, dossier?.Code,
                 d.InvestigationId, d.InvestigationId.HasValue ? await db.Investigations.Where(x => x.Id == d.InvestigationId).Select(x => x.Name).SingleAsync(ct) : null), uploader, d.UploadedAt, d.FileState, d.RejectReason,
             d.FileState == "Ready" ? ["view", "download"] : [], reviews, analyses);
     }

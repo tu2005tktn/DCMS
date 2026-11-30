@@ -2,6 +2,7 @@ import { Alert, Button, InputNumber, Modal, QRCode, Segmented, Spin, Tabs } from
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../services/api';
 import { money } from './types';
+import './treatmentSheet.css';
 
 type PaymentLine = { activityId: string; performedAt: string; serviceName: string; priceVnd: number; paidVnd: number; dueVnd: number };
 type LabFee = { labOrderId: string; activityId: string; workName: string; totalFeeVnd: number; paidVnd: number; dueVnd: number; providerPaidVnd: number; minimum30PercentVnd: number; priorityRemainingVnd: number };
@@ -122,56 +123,57 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
     } finally { setSaving(false); }
   }
 
-  const columns = (lines: PaymentLine[], editable: boolean) => lines.length ? <div style={{ overflowX: 'auto' }}><table className="treatment-sheet-table" style={{ width: '100%' }}>
-    <thead><tr><th>Ngày điều trị</th><th>Dịch vụ</th><th>Chi phí</th><th>Đã trả</th><th>Còn nợ</th>{editable && <th>Thu lần này (₫)</th>}</tr></thead>
+  const columns = (lines: PaymentLine[], editable: boolean) => lines.length ? <div className="dossier-pay-table-scroll"><table className="dossier-pay-table">
+    <thead><tr><th>Ngày điều trị</th><th>Dịch vụ</th><th className="num">Chi phí</th><th className="num">Đã trả</th><th className="num">Còn nợ</th>{editable && <th className="num">Thu lần này (₫)</th>}</tr></thead>
     <tbody>{lines.map(line => <tr key={line.activityId}>
-      <td>{new Date(line.performedAt).toLocaleDateString('vi-VN')}</td><td>{line.serviceName}</td>
-      <td>{money(line.priceVnd)}</td><td>{money(line.paidVnd)}</td><td>{money(line.dueVnd)}</td>
-      {editable && <td><InputNumber aria-label={`Số tiền thu cho ${line.serviceName}`} min={0} max={line.dueVnd} precision={0} style={{ width: 150 }}
+      <td>{new Date(line.performedAt).toLocaleDateString('vi-VN')}</td><td className="service">{line.serviceName}</td>
+      <td className="num">{money(line.priceVnd)}</td><td className="num paid">{money(line.paidVnd)}</td><td className={line.dueVnd > 0 ? 'num due' : 'num'}>{money(line.dueVnd)}</td>
+      {editable && <td className="num"><InputNumber className="dossier-pay-input" aria-label={`Số tiền thu cho ${line.serviceName}`} min={0} max={line.dueVnd} precision={0}
         value={amounts[line.activityId] ?? 0} disabled={saving}
         onChange={value => setAmounts(previous => ({ ...previous, [line.activityId]: value ?? 0 }))} /></td>}
-    </tr>)}</tbody></table></div> : <p>{editable ? 'Không còn dịch vụ cần thanh toán.' : 'Chưa có dịch vụ đã thanh toán đủ.'}</p>;
+    </tr>)}</tbody></table></div> : <p className="dossier-pay-empty">{editable ? 'Không còn dịch vụ cần thanh toán.' : 'Chưa có dịch vụ đã thanh toán đủ.'}</p>;
 
-  return <Modal open={open} title="Thanh toán phiếu điều trị" onCancel={onClose} width={960} footer={null} destroyOnClose>
-    {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
-    {order && <div style={{ border: '1px solid #d9d9d9', borderRadius: 8, padding: 20, marginBottom: 16 }}>
+  return <Modal open={open} title="Thanh toán phiếu điều trị" onCancel={onClose} width={960} footer={null} destroyOnClose className="dossier-pay-modal">
+    {error && <Alert type="error" showIcon message={error} />}
+    {order && <div className="dossier-pay-bill">
       <h3>Bill chuyển khoản {order.order.purpose === 'Advance' ? 'tiền cọc' : 'dịch vụ điều trị'}</h3>
       {order.order.purpose === 'Treatment' && <ul>{order.order.lines.map(line => <li key={line.activityId}>
         {context?.lines.find(item => item.activityId === line.activityId)?.serviceName ?? 'Dịch vụ'}: {money(line.amountVnd)}</li>)}</ul>}
-      <p><strong>Tổng tiền: {money(order.order.amountVnd)}</strong></p>
-      <p>Trạng thái: {order.status === 'PAID' ? 'Đã thanh toán' : order.status === 'PENDING' ? 'Đang chờ chuyển khoản' : order.status}</p>
-      {order.status === 'PENDING' && <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+      <p className="dossier-pay-bill-total"><strong>Tổng tiền: {money(order.order.amountVnd)}</strong></p>
+      <p className={order.status === 'PAID' ? 'dossier-pay-bill-status is-paid' : 'dossier-pay-bill-status'}>Trạng thái: {order.status === 'PAID' ? 'Đã thanh toán' : order.status === 'PENDING' ? 'Đang chờ chuyển khoản' : order.status}</p>
+      {order.status === 'PENDING' && <div className="dossier-pay-qr">
         <QRCode value={order.order.qrCode} size={200} /><div><p>Ngân hàng BIN: {order.order.bankBin}</p><p>Số tài khoản: {order.order.accountNumber}</p><p>Chủ tài khoản: {order.order.accountName}</p>
         <p>Hết hạn: {new Date(order.order.expiresAt).toLocaleString('vi-VN')}</p></div></div>}
-      {order.status === 'PENDING' && method === 'Cash' && <Alert type="warning" showIcon style={{ marginTop: 12 }}
+      {order.status === 'PENDING' && method === 'Cash' && <Alert type="warning" showIcon
         message={`Đang có mã QR chờ chuyển khoản nên chưa thu thêm được. Chờ khách chuyển xong, hoặc sau ${new Date(order.order.expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} đóng cửa sổ này rồi mở lại.`} />}
     </div>}
-    {loading ? <Spin /> : <Tabs activeKey={tab} onChange={key => { setTab(key); clearActionError(); }} items={[
-      { key: 'due', label: `Cần thanh toán (${due.length + labFees.length})`, children: <>
-        <p><strong>Tổng chi phí gồm dịch vụ và labo: {money(context?.totalCostVnd ?? 0)}</strong></p>
-        {!!labFees.length && <div style={{ overflowX: 'auto', marginBottom: 16 }}><h4>Phí labo cần thu riêng</h4>
-          <table className="treatment-sheet-table" style={{ width: '100%' }}><thead><tr><th>Phiếu labo</th><th>Chi phí</th><th>Đã thu</th><th>Còn nợ</th><th>Thu lần này (₫)</th></tr></thead>
-          <tbody>{labFees.map(lab => <tr key={lab.labOrderId}><td>{lab.workName}</td><td>{money(lab.totalFeeVnd)}</td>
-            <td>{money(lab.paidVnd)}</td><td>{money(lab.dueVnd)}</td><td><InputNumber min={0} max={lab.dueVnd} precision={0}
+    {loading ? <div className="dossier-pay-loading"><Spin /></div> : <Tabs activeKey={tab} onChange={key => { setTab(key); clearActionError(); }} items={[
+      { key: 'due', label: `Cần thanh toán (${due.length + labFees.length})`, children: <div className="dossier-pay-pane">
+        <p className="dossier-pay-summary"><strong>Tổng chi phí gồm dịch vụ và labo: {money(context?.totalCostVnd ?? 0)}</strong></p>
+        {!!labFees.length && <div className="dossier-pay-section"><h4>Phí labo cần thu riêng</h4>
+          <div className="dossier-pay-table-scroll"><table className="dossier-pay-table"><thead><tr><th>Phiếu labo</th><th className="num">Chi phí</th><th className="num">Đã thu</th><th className="num">Còn nợ</th><th className="num">Thu lần này (₫)</th></tr></thead>
+          <tbody>{labFees.map(lab => <tr key={lab.labOrderId}><td className="service">{lab.workName}</td><td className="num">{money(lab.totalFeeVnd)}</td>
+            <td className="num paid">{money(lab.paidVnd)}</td><td className="num due">{money(lab.dueVnd)}</td><td className="num"><InputNumber className="dossier-pay-input" min={0} max={lab.dueVnd} precision={0}
             aria-label={`Số tiền thu cho labo ${lab.workName}`} value={labAmounts[lab.labOrderId] ?? 0} disabled={saving}
-            onChange={value => setLabAmounts(previous => ({ ...previous, [lab.labOrderId]: value ?? 0 }))} /></td></tr>)}</tbody></table>
-          {labRemaining > 0 && <p>Trước khi thu dịch vụ, cần thu tối thiểu {money(labRemaining)} phí labo. Tiền thu labo không tính vào doanh thu.</p>}
+            onChange={value => setLabAmounts(previous => ({ ...previous, [lab.labOrderId]: value ?? 0 }))} /></td></tr>)}</tbody></table></div>
+          {labRemaining > 0 && <p className="dossier-pay-note">Trước khi thu dịch vụ, cần thu tối thiểu {money(labRemaining)} phí labo. Tiền thu labo không tính vào doanh thu.</p>}
         </div>}
-        {columns(due, true)}{violatesLabPriority && <Alert type="warning" showIcon message="Cần thu đủ ít nhất 30% phí labo trước khi thu dịch vụ." style={{ marginTop: 12 }} />}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 16, marginTop: 20 }}>
+        {columns(due, true)}{violatesLabPriority && <Alert type="warning" showIcon message="Cần thu đủ ít nhất 30% phí labo trước khi thu dịch vụ." />}
+        <div className="dossier-pay-footer">
         <strong>Phân bổ lần này: {money(total)}</strong>
         <span>Số dư cọc: {money(context?.advanceReceivedVnd ?? 0)}</span>
         <Button loading={saving} disabled={total <= 0 || total > (context?.advanceReceivedVnd ?? 0) || violatesLabPriority || order?.status === 'PENDING'}
           onClick={() => void applyAdvance()}>Dùng cọc</Button>
         <Segmented value={method} onChange={chooseMethod} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} />
         <Button type="primary" loading={saving} disabled={total <= 0 || violatesLabPriority || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Xác nhận thu tiền mặt' : 'Tạo QR và xem bill'}</Button>
-      </div></> },
-      { key: 'paid', label: `Lịch sử dịch vụ đã thanh toán (${paid.length + paidLabs.length})`, children: <>{columns(paid, false)}{paidLabs.length > 0 && <div><h4>Phí labo đã thanh toán</h4><ul>{paidLabs.map(lab => <li key={lab.labOrderId}>{lab.workName}: {money(lab.paidVnd)}</li>)}</ul></div>}</> },
-      { key: 'advance', label: 'Nhận trước (cọc)', children: <><p>Số dư cọc có thể dùng: <strong>{money(context?.advanceReceivedVnd ?? 0)}</strong>. Để dùng cọc, chọn số tiền cho từng dịch vụ hoặc labo tại tab Cần thanh toán rồi bấm Dùng cọc.</p>
-        {!!labFees.length && <p>Khoản nhận trước mới sẽ ưu tiên thu riêng tối đa {money(labRemaining)} phí labo; phần còn lại ghi là tiền cọc.</p>}
-        <InputNumber aria-label="Số tiền cọc" min={1} precision={0} value={advanceAmount} onChange={value => setAdvanceAmount(value ?? 0)} style={{ width: 180 }} />
-        <Segmented value={method} onChange={chooseMethod} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} style={{ margin: '0 12px' }} />
-        <Button type="primary" loading={saving} disabled={advanceAmount <= 0 || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Ghi nhận tiền cọc' : 'Tạo QR cọc'}</Button></> },
+      </div></div> },
+      { key: 'paid', label: `Lịch sử dịch vụ đã thanh toán (${paid.length + paidLabs.length})`, children: <div className="dossier-pay-pane">{columns(paid, false)}{paidLabs.length > 0 && <div className="dossier-pay-section"><h4>Phí labo đã thanh toán</h4><ul className="dossier-pay-paid-labs">{paidLabs.map(lab => <li key={lab.labOrderId}><span>{lab.workName}:</span> <strong>{money(lab.paidVnd)}</strong></li>)}</ul></div>}</div> },
+      { key: 'advance', label: 'Nhận trước (cọc)', children: <div className="dossier-pay-pane"><p className="dossier-pay-advance-balance"><span>Số dư cọc có thể dùng: <strong>{money(context?.advanceReceivedVnd ?? 0)}</strong>. Để dùng cọc, chọn số tiền cho từng dịch vụ hoặc labo tại tab Cần thanh toán rồi bấm Dùng cọc.</span></p>
+        {!!labFees.length && <p className="dossier-pay-note">Khoản nhận trước mới sẽ ưu tiên thu riêng tối đa {money(labRemaining)} phí labo; phần còn lại ghi là tiền cọc.</p>}
+        <div className="dossier-pay-advance">
+        <InputNumber aria-label="Số tiền cọc" min={1} precision={0} value={advanceAmount} onChange={value => setAdvanceAmount(value ?? 0)} />
+        <Segmented value={method} onChange={chooseMethod} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} />
+        <Button type="primary" loading={saving} disabled={advanceAmount <= 0 || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Ghi nhận tiền cọc' : 'Tạo QR cọc'}</Button></div></div> },
     ]} />}
   </Modal>;
 }
