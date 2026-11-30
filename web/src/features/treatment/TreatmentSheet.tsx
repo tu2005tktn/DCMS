@@ -15,6 +15,7 @@ import MaterialNotePicker, { mergeMaterialUses, type MaterialUse } from './Mater
 import DossierPaymentModal from './DossierPaymentModal';
 import type { ActivityPage, SheetActivity, SheetContext } from './sheetTypes';
 import { errorMessage } from '../../services/errors';
+import './treatmentSheet.css';
 
 type Draft = { id: string; kind: 'Plan' | 'Actual'; row: SheetActualPreview; version: number };
 type Editor = { kind: 'plan' | 'actual'; row?: SheetActualPreview; itemId?: string; activity?: SheetActivity; transferItemId?: string };
@@ -315,11 +316,11 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
         {!activities && !activityError && <tr><td colSpan={9}><Skeleton active paragraph={{rows:1}} /></td></tr>}
         {drafts.filter(d => d.kind === 'Actual' && d.id !== editor?.row?.id).map(d => <tr key={d.id}><td>{d.row.date || '—'}</td><td>{d.row.regions?.join(', ')}</td><td>{d.row.serviceName}<small>Nháp</small></td><td>{d.row.note}</td><td>{member(d.row.dentistId)}</td><td>{d.row.labWork}</td><td>{money(d.row.costVnd)}</td><td>—</td><td><Button size="small" disabled={!has('treatment.actuals.create')} onClick={() => setEditor({kind:'actual',row:d.row})}>Sửa nháp</Button></td></tr>)}
         {rowEditor('actual')}
-      </tbody></table></div><Button className="treatment-sheet-create" aria-label="Thêm quá trình điều trị" disabled={!has('treatment.actuals.create') || !canWrite || !!editor || busy} onClick={() => setEditor({kind:'actual'})}>+ Thêm việc đã làm</Button>
-      {canCollect && <Button type="primary" style={{ marginLeft: 12 }}
+      </tbody></table></div><div className="treatment-sheet-actions-bar"><Button className="treatment-sheet-create" aria-label="Thêm quá trình điều trị" disabled={!has('treatment.actuals.create') || !canWrite || !!editor || busy} onClick={() => setEditor({kind:'actual'})}>+ Thêm việc đã làm</Button>
+      {canCollect && <Button type="primary" className="treatment-sheet-pay"
         disabled={!canPay} title={!canPay ? 'Chưa có khoản nào có phí trong kế hoạch hoặc quá trình điều trị nên chưa thu tiền được.' : undefined}
         onClick={() => { if (canPay) setPaymentOpen(true); }}>Trả tiền</Button>}
-      {(activities?.total ?? 0) > 20 && <Pagination current={page} total={activities?.total} pageSize={20} onChange={setPage} />}</section>
+      {(activities?.total ?? 0) > 20 && <Pagination current={page} total={activities?.total} pageSize={20} onChange={setPage} />}</div></section>
     <section className="treatment-sheet-images"><h3 className="treatment-sheet-section-title">HÌNH ẢNH</h3>{has('documents.read') && <PatientImageGallery patientId={patientId} dossierId={dossierId} canUpload={has('documents.upload')} canDelete={has('documents.delete')} />}</section>
     <section className="treatment-sheet-notes"><h3 className="treatment-sheet-minor-heading">GHI CHÚ</h3><Input.TextArea aria-label="Ghi chú hồ sơ" value={note} maxLength={4000} disabled={!has('treatment.dossiers.update') || !canWrite || noteBusy}
       onChange={e => { setNote(e.target.value); noteDirty.current = e.target.value !== noteSaved.current; }} /><Button size="small" loading={noteBusy} disabled={!has('treatment.dossiers.update') || !canWrite || note === noteSaved.current} onClick={() => void saveNote()}>Lưu ghi chú</Button>{noteError && <Alert type="error" message={noteError} />}</section>

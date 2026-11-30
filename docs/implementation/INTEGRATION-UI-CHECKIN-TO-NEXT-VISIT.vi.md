@@ -66,7 +66,7 @@ Phí dùng fixture ở mục 1. Nhánh phí gói nhiều buổi chưa chốt ch�
 | L-09 | 8 | Đặt lịch chỉ có dịch vụ "Khám"; loại "Tái khám" khóa ("cần module hướng dẫn tái khám"); lịch không gắn chỉ định quay lại | Lịch hẹn → Đặt lịch | DCMS-106; danh mục dịch vụ đặt lịch DCMS-123 (Vinh) | Chuyển chủ task |
 | L-10 | 10 | Chưa có màn bệnh nhân đọc phần chính thức | — | DCMS-107 | Chuyển chủ task |
 | L-11 | 7 | Ô "Người nộp tiền" để trống (server không gợi ý); thu tiền phải gõ lại tên | Thu tiền | DCMS-116 (Triển) | Chuyển chủ task |
-| L-12 | 1 | Mã lịch vãng lai dài 32 ký tự hex (`AP-90C0…12EF6`), khó đọc với lễ tân | Xếp lịch vãng lai | DCMS-111 | Ghi nhận |
+| L-12 | 1 | Mã lịch vãng lai dài 32 ký tự hex (`AP-90C0…12EF6`), khó đọc với lễ tân | Xếp lịch vãng lai | DCMS-111 | Đã sửa 30/11/2026: mã mới dạng `LH-yyMMdd-XXXX` (hồ sơ `HS-yyMMdd-XXXX`), mã cũ giữ nguyên |
 | L-13 | 5 | S21 ghi "Dịch vụ #2" thay vì tên dịch vụ khi dịch vụ không có trong danh sách đặt lịch | Mở S21 của đợt | DCMS-113 UI | Sửa (U6) |
 
 ## 5. Sửa giao diện trong đợt này

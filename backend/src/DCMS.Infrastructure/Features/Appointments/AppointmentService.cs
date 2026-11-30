@@ -190,7 +190,8 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
             request.AssistantScheduleVersion, Public: !staff, BookingSettingsVersion: request.BookingSettingsVersion), ct);
 
         var id = Guid.NewGuid();
-        var code = "AP-" + id.ToString("N").ToUpperInvariant();
+        var code = await DCMS.Domain.Common.ShortCode.NewUniqueAsync("LH", now,
+            (c, token) => db.Appointments.AnyAsync(x => x.Code == c, token), ct);
         var startUtc = slot.Start.ToUniversalTime();
         var endUtc = slot.End.ToUniversalTime();
         var appointment = new Appointment

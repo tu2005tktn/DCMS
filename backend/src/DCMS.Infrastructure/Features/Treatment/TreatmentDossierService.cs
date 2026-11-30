@@ -401,9 +401,11 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         if (!await db.SchedulingMembers.AsNoTracking().AnyAsync(x => x.BranchId == request.BranchId
                 && x.EmployeeId == request.DentistId && x.Active && x.CanDentist, ct)) throw Error("MSG05", 403);
         var now = clock.GetUtcNow();
+        var dossierCode = await DCMS.Domain.Common.ShortCode.NewUniqueAsync("HS", now,
+            (c, token) => db.TreatmentDossiers.AnyAsync(x => x.Code == c, token), ct);
         var dossier = new TreatmentDossier
         {
-            Code = "HS" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
+            Code = dossierCode,
             PatientId = patientId, BranchId = request.BranchId, DentistId = request.DentistId,
             Diagnosis = diagnosis ?? "", Note = Clean(request.Note),
             StartedOn = request.StartedOn ?? DateOnly.FromDateTime(now.ToOffset(TimeSpan.FromHours(7)).DateTime),
