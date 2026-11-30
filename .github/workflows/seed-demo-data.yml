@@ -42,8 +42,9 @@ jobs:
       - name: Back up database
         if: ${{ inputs.apply }}
         run: |
-          dir=/opt/dcms/backups/before-demo-seed-$(date +%Y%m%d-%H%M%S)
-          mkdir -p "$dir" && chmod 700 "$dir"
+          # The runner user cannot write /opt/dcms/backups (root); keep the dump under its home, like dcms-secrets.
+          dir=$HOME/dcms-backups/before-demo-seed-$(date +%Y%m%d-%H%M%S)
+          mkdir -p "$dir" && chmod 700 "$HOME/dcms-backups" "$dir"
           $COMPOSE exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$dir/dcms.dump"
           test -s "$dir/dcms.dump"
           echo "Backup: $dir/dcms.dump ($(du -h "$dir/dcms.dump" | cut -f1))"
