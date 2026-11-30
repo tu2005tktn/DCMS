@@ -2,12 +2,12 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, formatTime, palette } from '@/features/patient-link/components/LinkUi';
-import PaymentList from '@/features/medical-records/PaymentList';
+import TreatmentDossierView from '@/features/medical-records/TreatmentDossierView';
 import { genderLabel } from '@/features/prescriptions/prescriptions.types';
 import { ExaminationFields, InvestigationList } from '@/features/visit-results/ExaminationResultView';
 import { visitStatusLabels } from '@/features/visit-results/visit-results.types';
 import { spacing } from '@/theme/spacing';
-import { displayDate, dossierStateLabel, type FamilyExamination, type FamilyPrescription, type FamilyTreatment, type RecordHeader } from './family-members.types';
+import { displayDate, type FamilyExamination, type FamilyPrescription, type FamilyTreatment, type RecordHeader } from './family-members.types';
 
 export function BasicInfo({ header }: { header: RecordHeader }) {
   return <View style={styles.list}>
@@ -42,30 +42,27 @@ export function ExaminationItem({ item }: { item: FamilyExamination }) {
 }
 
 export function TreatmentItem({ item }: { item: FamilyTreatment }) {
-  const done = item.items.filter(line => line.progress === 'Completed').length;
-  return <View style={styles.item}>
-    <Text style={styles.strong}>{item.diagnosis || item.code}</Text>
-    <Text style={styles.muted}>{item.code} · Bắt đầu {displayDate(item.startedOn)} · {dossierStateLabel(item.state)}</Text>
-    {item.items.length > 0 && <Text style={styles.text}>Đã hoàn thành {done}/{item.items.length} hạng mục</Text>}
-
-    <Text style={styles.section}>Hạng mục bác sĩ đã làm</Text>
-    {item.performedItems.length === 0 ? <Text style={styles.muted}>Chưa có hạng mục đã ghi nhận.</Text>
-      : item.performedItems.map(row => <View key={row.id} style={styles.line}>
-        <Text style={styles.strong}>{row.serviceName}{row.region ? ` · ${row.region}` : ''}</Text>
-        <Text style={styles.muted}>{new Date(row.performedAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {row.quantity} {row.unit}</Text>
-        {!!row.outcome && <Text style={styles.muted}>Kết quả: {row.outcome}</Text>}
-      </View>)}
-
-    <Text style={styles.section}>Kế hoạch đã đồng ý</Text>
-    {item.items.length === 0 ? <Text style={styles.muted}>Chưa có hạng mục đã đồng ý.</Text>
-      : item.items.map((line, index) => <View key={index} style={styles.line}>
-        <Text style={styles.strong}>{line.serviceName}{line.region ? ` · ${line.region}` : ''}</Text>
-        <Text style={styles.muted}>Số lượng: {line.quantity} {line.unit} · {line.progress === 'Completed' ? 'Đã hoàn thành' : 'Chưa hoàn thành'}</Text>
-      </View>)}
-
-    <Text style={styles.section}>Thanh toán đã ghi</Text>
-    <PaymentList payments={item.payments} advanceBalanceVnd={item.advanceBalanceVnd} />
-  </View>;
+  return (
+    <TreatmentDossierView
+      dossier={{
+        code: item.code,
+        state: item.state,
+        diagnosis: item.diagnosis,
+        startedOn: item.startedOn,
+        plannedItems: (item.items ?? []).map((line, index) => ({
+          id: `${item.code}-plan-${index}`,
+          serviceName: line.serviceName,
+          region: line.region,
+          quantity: line.quantity,
+          unit: line.unit,
+          completed: line.progress === 'Completed',
+        })),
+        performedItems: item.performedItems ?? [],
+        payments: item.payments ?? [],
+        advanceBalanceVnd: item.advanceBalanceVnd,
+      }}
+    />
+  );
 }
 
 export function PrescriptionItem({ item }: { item: FamilyPrescription }) {
