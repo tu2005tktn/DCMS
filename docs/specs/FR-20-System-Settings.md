@@ -24,7 +24,7 @@ This screen (/settings, menu "Thiết lập hệ thống", group "Quản trị")
 
 ### 20.2 General Settings (/settings/general)
 
-This page opens from the card "Thiết lập chung" in 20.1. It allows the Clinic Owner to set the staff idle sign-out time, the required fields of a patient record, the patient code rules and the receipt print options. Every save is previewed, needs a reason and creates a new version that can be restored later. Without the permission to manage, the whole form is disabled.
+This page opens from the card "Thiết lập chung" in 20.1. It allows the Clinic Owner to set the idle sign-out time for staff and customer sessions, the required fields of a patient record, the patient code rules and the receipt print options. Every save is previewed, needs a reason and creates a new version that can be restored later. Without the permission to manage, the whole form is disabled.
 
 | Field Name | Description |
 |---|---|
@@ -37,7 +37,7 @@ This page opens from the card "Thiết lập chung" in 20.1. It allows the Clini
 | Người lưu | Read-only. Who saved the version, or "—". |
 | Alert (error) | Read-only. The error message. For the conflict MSG111 (someone else saved first) the button "Tải phiên bản mới" reads the new version and keeps the user's input. |
 | **Tự đăng xuất** | |
-| Tự đăng xuất khi không thao tác sau | Select. 5, 10, 20, 30, 60, 90 or 120 minutes. Applies only to staff sessions on the web; the patient app has its own policy. Takes effect for staff sessions right after saving. |
+| Tự đăng xuất khi không thao tác sau | Select. 5, 10, 20, 30, 60, 90 or 120 minutes. Applies to staff sessions on the web and to customer sessions (customer web portal and mobile app). For customers only user actions count as activity; background checks of the session and notification polling do not. Takes effect for every open session right after saving. See SESSION-IDLE-TIMEOUT.vi.md. |
 | **Hồ sơ bắt buộc** | |
 | Ngày lập hồ sơ, Giới tính, Ngày sinh, Địa chỉ, Số điện thoại, Phân nhóm khách hàng, Nguồn | Checkbox for each field. A checked field becomes required from the next time a patient record is saved. Existing records are not changed. |
 | **Mã bệnh nhân** | |

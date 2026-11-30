@@ -3,8 +3,10 @@
  *
  * Tích hợp:
  *  - Hydrate lúc khởi động: đọc token từ SecureStore (native) / sessionStorage (web), gọi /me.
- *  - Auto refresh: cứ 30s gọi /me (giống web UC01-UC31.md), kèm khi app focus.
- *  - 401 từ /me -> tự động sign out (khoá hoặc phiên bị thu hồi).
+ *  - Auto refresh: cứ 30s gọi /me (giống web UC01-UC31.md), kèm khi app focus. Trước đó, nếu access token
+ *    sắp hết hạn (< 2 phút) thì đổi refresh token lấy token mới (POST /api/auth/refresh, xoay vòng, một lượt một lúc).
+ *  - 401 từ /me -> thử làm mới một lần; vẫn 401 -> tự động sign out (khoá, phiên bị thu hồi, hoặc không thao tác
+ *    quá thời gian "Tự đăng xuất" của phòng khám — docs/specs/SESSION-IDLE-TIMEOUT.vi.md).
  *  - Cung cấp signIn / signOut / refresh qua context.
  *
  * Lưu ý: Provider không can thiệp vào form "thay đổi chưa lưu". Mỗi form cần tự phát hiện
@@ -22,6 +24,15 @@ import type { SessionContextValue, SessionState } from './session.types';
 export const SessionContext = createContext<SessionContextValue | undefined>(undefined);
 
 const REFRESH_INTERVAL_MS = 30_000;
+/** Làm mới access token khi còn ít hơn chừng này (mili giây). */
+const RENEW_BEFORE_MS = 120_000;
+
+function expiresSoon(expiresAt: string): boolean {
+  const at = Date.parse(expiresAt);
+  return Number.isFinite(at) && at - Date.now() <= RENEW_BEFORE_MS;
+}
+
+type Renewed = { accessToken: string; expiresAt: string };
 
 // eslint-disable-next-line no-console
 const debug = (...args: unknown[]) => console.log('[SessionProvider]', ...args);
@@ -39,6 +50,36 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   /** Tránh gọi refresh chồng nhau. */
   const inFlightRef = useRef<Promise<boolean> | null>(null);
+  /** Refresh token hiện tại (cũng nằm trong SecureStore). */
+  const refreshTokenRef = useRef<string | null>(null);
+  /** Một lượt đổi token tại một thời điểm: dùng lại refresh token cũ sẽ làm server thu hồi cả phiên. */
+  const renewRef = useRef<Promise<Renewed | null> | null>(null);
+
+  /** Đổi refresh token lấy access token mới. null = không có refresh token hoặc phiên đã hết (401/403). */
+  const renew = useCallback(async (): Promise<Renewed | null> => {
+    if (renewRef.current) return renewRef.current;
+    const task = (async () => {
+      const token = refreshTokenRef.current ?? await tokenStorage.getRefresh();
+      if (!token) return null;
+      try {
+        const result = await signInApi.refresh(token);
+        refreshTokenRef.current = result.refreshToken;
+        await tokenStorage.set(result.accessToken);
+        await tokenStorage.setRefresh(result.refreshToken);
+        return { accessToken: result.accessToken, expiresAt: result.expiresAt };
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          refreshTokenRef.current = null;
+          return null;
+        }
+        throw error;
+      } finally {
+        renewRef.current = null;
+      }
+    })();
+    renewRef.current = task;
+    return task;
+  }, []);
 
   const clearTimer = useCallback(() => {
     if (intervalRef.current !== null) {
@@ -47,11 +88,14 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
     }
   }, []);
 
+  /** Bản refresh mới nhất: timer được tạo một lần nên phải đọc qua ref, không giữ closure của lần render đầu. */
+  const refreshRef = useRef<() => Promise<boolean>>(async () => false);
+
   const startTimer = useCallback(() => {
     clearTimer();
     if (!enableAutoRefresh) return;
     intervalRef.current = setInterval(() => {
-      void refresh();
+      void refreshRef.current();
     }, REFRESH_INTERVAL_MS);
   }, [clearTimer, enableAutoRefresh]);
 
@@ -59,8 +103,27 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
     if (inFlightRef.current) return inFlightRef.current;
     const task = (async () => {
       if (state.status !== 'authenticated') return false;
+      let token = state.accessToken;
+      const apply = (next: Renewed) => {
+        token = next.accessToken;
+        setState((prev) => prev.status === 'authenticated' ? { ...prev, ...next } : prev);
+      };
       try {
-        const user = await signInApi.me(state.accessToken);
+        if (expiresSoon(state.expiresAt)) {
+          const next = await renew();
+          if (next) apply(next);
+        }
+        let user;
+        try {
+          user = await signInApi.me(token);
+        } catch (error) {
+          // Access token đã hết hạn (ví dụ app nằm nền lâu): làm mới một lần rồi thử lại.
+          if (!(error instanceof ApiError && error.status === 401)) throw error;
+          const next = await renew();
+          if (!next) throw error;
+          apply(next);
+          user = await signInApi.me(token);
+        }
         setState((prev) =>
           prev.status === 'authenticated'
             ? { ...prev, user }
@@ -69,6 +132,7 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
         return true;
       } catch (error) {
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          refreshTokenRef.current = null;
           // Phiên hết hạn hoặc bị thu hồi — tự đăng xuất, KHÔNG báo lỗi cho người dùng.
           await tokenStorage.clear();
           setState({ status: 'anonymous' });
@@ -86,7 +150,8 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
     })();
     inFlightRef.current = task;
     return task;
-  }, [state]);
+  }, [state, renew]);
+  refreshRef.current = refresh;
 
   // Hydrate khi mount.
   useEffect(() => {
@@ -98,9 +163,20 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
           if (!cancelled) setState({ status: 'anonymous' });
           return;
         }
-        const user = await signInApi.me(token);
+        let accessToken = token;
+        let expiresAt = '';
+        let user;
+        try {
+          user = await signInApi.me(token);
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 401)) throw error;
+          const next = await renew();
+          if (!next) throw error;
+          ({ accessToken, expiresAt } = next);
+          user = await signInApi.me(accessToken);
+        }
         if (cancelled) return;
-        setState({ status: 'authenticated', accessToken: token, expiresAt: '', user });
+        setState({ status: 'authenticated', accessToken, expiresAt, user });
       } catch (error) {
         if (cancelled) return;
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
@@ -151,6 +227,8 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
 
   const signIn = useCallback<SessionContextValue['signIn']>(async (snapshot) => {
     await tokenStorage.set(snapshot.accessToken);
+    refreshTokenRef.current = snapshot.refreshToken ?? null;
+    if (snapshot.refreshToken) await tokenStorage.setRefresh(snapshot.refreshToken);
     setState({
       status: 'authenticated',
       user: snapshot.user,
@@ -172,6 +250,7 @@ export function SessionProvider({ children, enableAutoRefresh = true }: SessionP
         debug('signOut API error (continuing)', error);
       }
     }
+    refreshTokenRef.current = null;
     try {
       await tokenStorage.clear();
     } catch (e) {

@@ -55,7 +55,9 @@ public sealed class AuthenticationService(DcmsDbContext db, UserManager<Applicat
             DeviceLabel = NormalizeDeviceLabel(deviceLabel),
             ClientKind = current!.AccountType == "Staff" ? "StaffWeb" : "Patient",
             CreatedAt = now, LastSeenAt = now, LastInteractiveActivityAt = now,
-            ExpiresAt = current.AccountType == "Staff" ? refreshExpires : accessExpires
+            // Staff and customer sessions both live as long as the refresh token; idle sign-out uses the
+            // clinic setting "Tự đăng xuất khi không thao tác" (docs/specs/SESSION-IDLE-TIMEOUT.vi.md).
+            ExpiresAt = refreshExpires
         };
         var (refresh, refreshPlaintext) = CreateRefreshToken(session.AccountId, session.Id, refreshExpires);
         refresh.Id = await db.NextAccountEntryIdAsync(ct);
@@ -72,16 +74,23 @@ public sealed class AuthenticationService(DcmsDbContext db, UserManager<Applicat
         return new(access, accessExpires, current!, refreshPlaintext, session.Id);
     }
 
-    public async Task<CurrentUser?> ValidateSessionAsync(int accountId, Guid sessionId, CancellationToken ct)
+    public async Task<CurrentUser?> ValidateSessionAsync(int accountId, Guid sessionId, CancellationToken ct, bool interactive = false)
     {
         var now = clock.GetUtcNow();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var user = await db.LockAccountAsync(accountId, ct);
         var session = user?.Sessions.SingleOrDefault(x => x.Id == sessionId);
         if (session == null || session.RevokedAt != null || session.ExpiresAt <= now) return null;
-        if (session.ClientKind == "StaffWeb" && session.LastInteractiveActivityAt.AddMinutes(await staffIdle.MinutesAsync(ct)) <= now)
+        // Staff web reports activity through /api/auth/session/idle; customer sessions (web portal, mobile)
+        // count every interactive request. Background polling (/me, notifications) never extends either.
+        if (session.LastInteractiveActivityAt.AddMinutes(await staffIdle.MinutesAsync(ct)) <= now)
         {
             await staffIdle.ExpireAsync(session, now, ct); await tx.CommitAsync(ct); return null;
+        }
+        if (interactive && session.ClientKind != "StaffWeb" && now - session.LastInteractiveActivityAt >= TimeSpan.FromSeconds(30))
+        {
+            session.LastInteractiveActivityAt = now;
+            session.ActivityVersion++;
         }
         session.LastSeenAt = now;
         await db.SaveChangesAsync(ct);
@@ -133,7 +142,7 @@ public sealed class AuthenticationService(DcmsDbContext db, UserManager<Applicat
         var session = user?.Sessions.SingleOrDefault(x => x.RefreshTokens.Any(r => r.TokenHash == incomingHash));
         var existing = session?.RefreshTokens.SingleOrDefault(x => x.TokenHash == incomingHash);
         if (existing == null) throw new BusinessException(401, SystemMessages.Get("MSG06"));
-        if (session?.ClientKind == "StaffWeb" && session.RevokedAt == null
+        if (session != null && session.RevokedAt == null
             && session.LastInteractiveActivityAt.AddMinutes(await staffIdle.MinutesAsync(ct)) <= now)
         {
             await staffIdle.ExpireAsync(session, now, ct); await transaction.CommitAsync(ct);
@@ -163,7 +172,7 @@ public sealed class AuthenticationService(DcmsDbContext db, UserManager<Applicat
         existing.Status = "REPLACED";
         existing.ReplacedById = newRefresh.Id;
         session.LastSeenAt = now;
-        session.ExpiresAt = session.ClientKind == "StaffWeb" ? refreshExpires : accessExpires;
+        session.ExpiresAt = refreshExpires;
         db.AccountAudits.Add(new AccountAudit
         {
             ActorId = existing.AccountId, TargetId = existing.AccountId, Action = "Refresh", Reason = "Refresh token rotation",

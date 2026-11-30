@@ -28,13 +28,22 @@ export interface CurrentUser {
 export interface SignInResponse {
   accessToken: string;
   expiresAt: string;
+  /** Refresh token xoay vòng (POST /api/auth/refresh); lưu SecureStore, không log. */
+  refreshToken?: string;
   user: CurrentUser;
 }
 
 export interface SessionSnapshot {
   accessToken: string;
   expiresAt: string;
+  refreshToken?: string;
   user: CurrentUser;
+}
+
+export interface RefreshResponse {
+  accessToken: string;
+  expiresAt: string;
+  refreshToken: string;
 }
 
 export type SignInFeedback =
