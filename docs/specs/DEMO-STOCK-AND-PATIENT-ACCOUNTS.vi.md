@@ -40,13 +40,23 @@ Mọi tài khoản tạo trong một lần chạy dùng chung một mật khẩu
 Workflow `.github/workflows/seed-demo-data.yml` (Actions > **Seed demo data** > Run workflow) chạy trên runner self-hosted `dcms-prod` của server, gọi `psql` trong container `postgres` của compose production. Chỉ chạy khi bấm tay.
 
 - Tham số: `apply` (bỏ chọn = chạy thử, ROLLBACK), `accounts` (mặc định 10), `stock`, `reset_passwords`.
-- Khi `apply`: sao lưu trước vào `/opt/dcms/backups/before-demo-seed-<thời điểm>/dcms.dump` (`pg_dump -Fc`, thư mục quyền 700).
+- Khi `apply`: sao lưu trước vào `~github-runner/dcms-backups/before-demo-seed-<thời điểm>/dcms.dump` (`pg_dump -Fc`, quyền 700). User của runner không ghi được `/opt/dcms/backups` (lượt chạy 46366409417 ngày 30/11/2026 lỗi ở bước này, chưa ghi gì).
 - Mật khẩu: secret `DEMO_PASSWORD_HASH` (hash Identity V3, không phải mật khẩu thô). Tạo bằng script `infrastructure/scripts/set-demo-password-secret.ps1`.
 - Repo công khai nên workflow đặt `show_accounts=0`: log chỉ có số lượng, không có tên, mã bệnh nhân hay số điện thoại. Xem danh sách tài khoản mới trên màn Quản lý tài khoản hoặc truy vấn DB.
 
 ## Đặt lại mật khẩu mọi tài khoản (`reset_passwords` / `-ResetAllPasswords`)
 
 Chỉ dùng cho server thử nghiệm: đặt `PasswordHash` của **mọi** tài khoản hiện có (nhân viên và khách) bằng hash trên, đặt `AccessFailedCount = 0`, `LockoutEnd = null`. Phiên đăng nhập đang mở không bị thu hồi. Không thể hoàn tác ngoài cách khôi phục bản sao lưu. Đã thử trên bản sao `dcms_dev`: 66 tài khoản nhân viên + 23 tài khoản khách được đặt lại; `owner.demo`, `dentist.demo`, `patient.demo` và tài khoản khách mới đều đăng nhập được bằng mật khẩu mới; chạy lại ra 0.
+
+## Đã chạy trên server (30/11/2026, khoảng 13:28 giờ server)
+
+Theo yêu cầu người dùng: workflow chạy thử trên runner (lượt 46366323753) ra 3 nhà cung cấp, 124 lô cho 62 vật liệu, 10 tài khoản khách, đặt lại mật khẩu 7 tài khoản nhân viên và 13 tài khoản khách. Lượt ghi thật bằng workflow lỗi ở bước sao lưu (xem trên), nên chạy qua SSH:
+
+1. Sao lưu `/opt/dcms/backups/before-demo-seed-20261130-132802/dcms.dump` (308K).
+2. `seed-demo-stock-accounts.ps1 -SshHost root@192.168.10.251 -Accounts 10 -ResetAllPasswords -Apply`: số lượng đúng như chạy thử, COMMIT. Tài khoản khách mới: BN000005 đến BN000014, tên đăng nhập là số điện thoại.
+3. Kiểm tra qua `https://nhakhoangockhang.id.vn`: tài khoản khách mới và `owner.demo` đăng nhập được bằng mật khẩu demo, khách có liên kết hồ sơ đã xác minh; màn nhập hàng có 125 lần nhập, tồn kho có 125 dòng.
+
+Khôi phục nếu cần: `docker exec -i dcms-postgres-1 pg_restore --clean --if-exists -U <user> -d <db> < dcms.dump`.
 
 ## Giới hạn
 

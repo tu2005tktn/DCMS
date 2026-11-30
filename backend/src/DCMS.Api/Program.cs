@@ -54,7 +54,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                 || !Guid.TryParse(context.Principal?.FindFirstValue("sid"), out var sessionId))
             { context.Fail("Invalid session"); return; }
             var service = context.HttpContext.RequestServices.GetRequiredService<IAuthenticationService>();
-            var current = await service.ValidateSessionAsync(accountId, sessionId, context.HttpContext.RequestAborted);
+            var current = await service.ValidateSessionAsync(accountId, sessionId, context.HttpContext.RequestAborted,
+                SessionActivity.IsInteractive(context.HttpContext.Request));
             if (current == null) { context.Fail("Unavailable account or session"); return; }
             // Trust current database roles, never a stale JWT role claim.
             var identity = new ClaimsIdentity([

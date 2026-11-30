@@ -12,8 +12,12 @@
  *     Headers: Authorization: Bearer <accessToken>
  *     Response: 204 No Content
  *
+ *   POST /api/auth/refresh (ẩn danh)
+ *     Request:  { refreshToken }   Response: { accessToken, expiresAt, refreshToken }
+ *     Mỗi lần gọi xoay vòng refresh token; dùng lại token cũ sẽ thu hồi cả phiên.
+ *     Phiên hết khi không thao tác quá thời gian "Tự đăng xuất" của phòng khám (docs/specs/SESSION-IDLE-TIMEOUT.vi.md).
+ *
  * Phạm vi đợt này CHƯA có:
- *  - Refresh token endpoint (backend giới hạn: chưa có refresh token rotation).
  *  - "Liên hệ đã xác minh" (email/phone) làm định danh đăng nhập (API chỉ nhận username).
  *  - Rate-limit đăng nhập (backend chưa có).
  *  => Screen gọi API thật, session refresh dùng /me + focus/30s poller, mọi 401 tự đăng xuất.
@@ -27,11 +31,13 @@ import type {
   SignInResponse,
   CurrentUser,
   SessionSnapshot,
+  RefreshResponse,
 } from './sign-in.types';
 
 const SIGN_IN_PATH = '/api/auth/sign-in';
 const ME_PATH = '/api/auth/me';
 const SIGN_OUT_PATH = '/api/auth/sign-out';
+const REFRESH_PATH = '/api/auth/refresh';
 
 async function parseJson<T>(response: Response): Promise<T> {
   // Phòng trường hợp backend trả body rỗng khi 204 hoặc 200 không có body.
@@ -70,6 +76,20 @@ export const signInApi = {
     return body;
   },
 
+  /** Đổi refresh token lấy access token mới (xoay vòng). 401 = phiên đã hết hoặc bị thu hồi. */
+  async refresh(refreshToken: string): Promise<RefreshResponse> {
+    const response = await request(REFRESH_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    const body = await parseJson<RefreshResponse>(response);
+    if (!body.accessToken || !body.refreshToken) {
+      throw new ApiError('Phản hồi làm mới phiên thiếu token.', response.status);
+    }
+    return body;
+  },
+
   /**
    * Gọi GET /api/auth/me với token hiện tại để xác nhận phiên còn hiệu lực.
    * Dùng cho hydrate lúc khởi động và refresh mỗi 30s / focus.
@@ -103,6 +123,7 @@ export const signInApi = {
     return {
       accessToken: payload.accessToken,
       expiresAt: payload.expiresAt,
+      refreshToken: payload.refreshToken,
       user: payload.user,
     };
   },
