@@ -31,10 +31,11 @@ const STEP_NAMES = ['Người khám', 'Chọn lịch', 'Liên hệ', 'Xem lại'
 const PHONE_PATTERN = /^0\d{9}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const tomorrow = () => addDays(clinicDate(new Date()), 1);
+const today = () => clinicDate(new Date());
 const formatBookingDate = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : value;
 const shortWeekday = (isoDate: string) => {
+  if (isoDate === today()) return 'Hôm nay';
   const w = formatWeekday(`${isoDate}T05:00:00Z`);
   return w === 'Chủ nhật' ? 'CN' : w.replace('Thứ ', 'T');
 };
@@ -72,7 +73,7 @@ export default function BookingScreen() {
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [dentistId, setDentistId] = useState<number | null>(null);
   const [dateOffset, setDateOffset] = useState(0);
-  const [date, setDate] = useState(tomorrow);
+  const [date, setDate] = useState(today);
   const [reason, setReason] = useState('');
   const [showReason, setShowReason] = useState(false);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
@@ -169,7 +170,7 @@ export default function BookingScreen() {
   );
 
   const visibleDays = useMemo(() => {
-    const base = addDays(tomorrow(), dateOffset * 7);
+    const base = addDays(today(), dateOffset * 7);
     return Array.from({ length: 14 }, (_, index) => addDays(base, index));
   }, [dateOffset]);
 

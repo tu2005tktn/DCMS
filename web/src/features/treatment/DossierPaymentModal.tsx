@@ -48,6 +48,7 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [cancellingQr, setCancellingQr] = useState(false);
+  const [checkingQr, setCheckingQr] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('due');
   const [amounts, setAmounts] = useState<Record<string, number>>({});
@@ -56,6 +57,8 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
   const [method, setMethod] = useState<'Cash' | 'Transfer'>('Cash');
   const [order, setOrder] = useState<PayOsState | null>(null);
   const pending = useRef<{ signature: string; key: string } | null>(null);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
 
   useEffect(() => {
     if (!open) return;
@@ -64,7 +67,7 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
     api<PaymentContext>(`/api/dossiers/${dossierId}/payments/context`)
       .then(value => {
         if (!active) return;
-        setContext(value);
+        setContext(prev => prev ?? value);
         // Nothing has been performed yet: the only possible collection is a deposit.
         if (!value.lines.length && !value.labFees.length) setTab('advance');
       })
@@ -73,26 +76,67 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
     Promise.all(['payos-orders', 'advance-payos-orders'].map(kind => api<PayOsState | null>(`/api/dossiers/${dossierId}/payments/${kind}/active`)))
       .then(states => {
         if (!active) return;
-        const found = states.find(s => s && s.status === 'PENDING') ?? null;
+        const settled = states.find(s => s && s.status === 'PAID');
+        if (settled) {
+          setOrder(settled);
+          if (settled.context) setContext(settled.context);
+          setAmounts({}); setLabAmounts({}); setAdvanceAmount(0);
+          onSavedRef.current();
+          return;
+        }
+        const found = states.find(s => s && (s.status === 'PENDING' || s.status === 'PROCESSING')) ?? null;
         setOrder(found);
         if (found) setMethod('Transfer');
       }).catch(() => { /* Context error is displayed separately. */ });
     return () => { active = false; };
   }, [dossierId, open]);
 
+  const checkQrStatus = async (target: PayOsState, manual = false) => {
+    if (manual) setCheckingQr(true);
+    try {
+      const kind = target.order.purpose === 'Advance' ? 'advance-payos-orders' : 'payos-orders';
+      const value = await api<PayOsState>(`/api/dossiers/${dossierId}/payments/${kind}/${target.order.id}`);
+      if (value.status === 'CANCELLED') { setOrder(null); return; }
+      setOrder(value);
+      if (value.status === 'PAID') {
+        if (value.context) setContext(value.context);
+        setAmounts({}); setLabAmounts({}); setAdvanceAmount(0);
+        if (target.order.purpose === 'Treatment') setTab('paid');
+        onSavedRef.current();
+      }
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : 'Không kiểm tra được trạng thái payOS.');
+    } finally {
+      if (manual) setCheckingQr(false);
+    }
+  };
+
+  const activeOrderId = order?.order.id;
+  const activeOrderPurpose = order?.order.purpose;
+  const activeOrderStatus = order?.status;
   useEffect(() => {
-    if (!open || !order || order.status !== 'PENDING') return;
-    const timer = window.setInterval(() => {
-      const kind = order.order.purpose === 'Advance' ? 'advance-payos-orders' : 'payos-orders';
-      void api<PayOsState>(`/api/dossiers/${dossierId}/payments/${kind}/${order.order.id}`)
+    if (!open || !activeOrderId || !activeOrderPurpose || (activeOrderStatus !== 'PENDING' && activeOrderStatus !== 'PROCESSING')) return;
+    let alive = true;
+    const poll = () => {
+      const kind = activeOrderPurpose === 'Advance' ? 'advance-payos-orders' : 'payos-orders';
+      void api<PayOsState>(`/api/dossiers/${dossierId}/payments/${kind}/${activeOrderId}`)
         .then(value => {
+          if (!alive) return;
           if (value.status === 'CANCELLED') { setOrder(null); return; }
           setOrder(value);
-          if (value.status === 'PAID') { setContext(value.context); setAmounts({}); setLabAmounts({}); setAdvanceAmount(0); onSaved(); }
-        }).catch(reason => setError(reason instanceof ApiError ? reason.message : 'Không kiểm tra được trạng thái payOS.'));
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [dossierId, onSaved, open, order]);
+          if (value.status === 'PAID') {
+            if (value.context) setContext(value.context);
+            setAmounts({}); setLabAmounts({}); setAdvanceAmount(0);
+            if (activeOrderPurpose === 'Treatment') setTab('paid');
+            onSavedRef.current();
+          }
+        }).catch(reason => {
+          if (alive) setError(reason instanceof ApiError ? reason.message : 'Không kiểm tra được trạng thái payOS.');
+        });
+    };
+    const timer = window.setInterval(poll, 2500);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [dossierId, open, activeOrderId, activeOrderPurpose, activeOrderStatus]);
 
   const due = context?.lines.filter(line => line.dueVnd > 0) ?? [];
   const paid = context?.lines.filter(line => line.priceVnd > 0 && line.dueVnd === 0) ?? [];
@@ -225,20 +269,25 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
 
   return <Modal open={open} title="Thanh toán phiếu điều trị" onCancel={onClose} width={960} footer={null} destroyOnClose>
     {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
-    {order && <div style={{ border: '1px solid #d9d9d9', borderRadius: 8, padding: 20, marginBottom: 16 }}>
+    {order && <div style={{ border: `1px solid ${order.status === 'PAID' ? '#b7eb8f' : '#d9d9d9'}`, background: order.status === 'PAID' ? '#f6ffed' : undefined, borderRadius: 8, padding: 20, marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h3 style={{ margin: 0 }}>Bill chuyển khoản {order.order.purpose === 'Advance' ? 'tiền cọc' : 'dịch vụ điều trị'}</h3>
-        {order.status === 'PENDING' && (
-          <Button danger size="small" loading={cancellingQr} onClick={() => { void cancelPendingQr(); }}>
-            Hủy mã QR
-          </Button>
+        {(order.status === 'PENDING' || order.status === 'PROCESSING') && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button size="small" loading={checkingQr} onClick={() => { void checkQrStatus(order, true); }}>
+              Kiểm tra thanh toán
+            </Button>
+            <Button danger size="small" loading={cancellingQr} onClick={() => { void cancelPendingQr(); }}>
+              Hủy mã QR
+            </Button>
+          </div>
         )}
       </div>
       {order.order.purpose === 'Treatment' && <ul>{order.order.lines.map(line => <li key={line.activityId}>
         {context?.lines.find(item => item.activityId === line.activityId)?.serviceName ?? 'Dịch vụ'}: {money(line.amountVnd)}</li>)}</ul>}
       <p><strong>Tổng tiền: {money(order.order.amountVnd)}</strong></p>
-      <p>Trạng thái: {order.status === 'PAID' ? 'Đã thanh toán' : order.status === 'PENDING' ? 'Đang chờ chuyển khoản' : order.status}</p>
-      {order.status === 'PENDING' && <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+      <p>Trạng thái: <strong>{order.status === 'PAID' ? 'Đã thanh toán thành công' : order.status === 'PROCESSING' ? 'Đang xử lý giao dịch…' : order.status === 'PENDING' ? 'Đang chờ chuyển khoản' : order.status}</strong></p>
+      {(order.status === 'PENDING' || order.status === 'PROCESSING') && <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
         <QRCode value={order.order.qrCode} size={200} /><div><p>Ngân hàng BIN: {order.order.bankBin}</p><p>Số tài khoản: {order.order.accountNumber}</p><p>Chủ tài khoản: {order.order.accountName}</p>
         <p>Hết hạn: {new Date(order.order.expiresAt).toLocaleString('vi-VN')}</p></div></div>}
     </div>}

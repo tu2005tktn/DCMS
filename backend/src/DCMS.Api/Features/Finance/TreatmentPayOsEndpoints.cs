@@ -224,8 +224,9 @@ public static class TreatmentPayOsEndpoints
             message = "Không tra cứu được chuyển khoản. Vui lòng thử lại." }, statusCode: 503); }
         if (remote.OrderCode != order.OrderCode || remote.PaymentLinkId != order.PaymentLinkId
             || remote.Amount != order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
-        if (remote.Status != "PAID") return Results.Ok(new TreatmentPayOsOrderState(order, remote.Status, context));
-        if (remote.AmountPaid != order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
+        if (!string.Equals(remote.Status, "PAID", StringComparison.OrdinalIgnoreCase))
+            return Results.Ok(new TreatmentPayOsOrderState(order, remote.Status.ToUpperInvariant(), context));
+        if (remote.AmountPaid < order.AmountVnd) return Results.Ok(new TreatmentPayOsOrderState(order, "REVIEW", context));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await LockDossier(db, dossierId, ct);
         context = await TreatmentPaymentEndpoints.ContextAsync(db, dossierId, ct);
