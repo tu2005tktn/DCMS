@@ -1,5 +1,7 @@
 # Dữ liệu mẫu dạng SQL cho Docker: dịch vụ, kế hoạch điều trị, vật liệu, labo
 
+> **Đã lỗi thời (30/11/2026).** Tệp `clinic-catalog.seed.sql` không còn chạy được với lược đồ hiện tại (bảng `TREATMENT_TEMPLATE_ITEM` và cột `NormalizedName` đã bỏ) và chỉ tìm chi nhánh theo tên demo cũ. Dùng [CLINIC-CATALOG-SYNC.vi.md](CLINIC-CATALOG-SYNC.vi.md) (`sync-clinic-catalog.ps1`) cho cả máy dev lẫn server.
+
 Ngày: 10/11/2026. Liên quan: [TREATMENT-CATALOG-SEED.md](TREATMENT-CATALOG-SEED.md), [MATERIAL-CATALOG-SEED.md](MATERIAL-CATALOG-SEED.md), [LAB-CATALOG-SEED.md](LAB-CATALOG-SEED.md).
 
 ## Mục tiêu
