@@ -1,0 +1,68 @@
+# Seed dữ liệu demo vào PostgreSQL production (server thử nghiệm) qua runner self-hosted, không cần WireGuard.
+# Chỉ chạy khi bấm tay (Actions > Seed demo data > Run workflow). Nội dung và quy tắc: docs/specs/DEMO-STOCK-AND-PATIENT-ACCOUNTS.vi.md.
+# Repo công khai: log chỉ in số lượng (show_accounts=0), không in tên/số điện thoại; hash mật khẩu lấy từ secret DEMO_PASSWORD_HASH.
+name: Seed demo data
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Ghi thật (bỏ chọn = chạy thử, ROLLBACK)'
+        type: boolean
+        default: false
+      accounts:
+        description: 'Tổng số tài khoản khách do seed tạo (0-200)'
+        type: number
+        default: 10
+      stock:
+        description: 'Nhập kho dụng cụ/vật liệu'
+        type: boolean
+        default: true
+      reset_passwords:
+        description: 'Đặt mật khẩu MỌI tài khoản hiện có thành mật khẩu demo'
+        type: boolean
+        default: false
+
+concurrency:
+  group: dcms-prod-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: [self-hosted, dcms-prod]
+    timeout-minutes: 15
+    env:
+      COMPOSE: docker compose -p dcms --env-file /opt/dcms/.env -f infrastructure/docker/compose.prod.yaml
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Back up database
+        if: ${{ inputs.apply }}
+        run: |
+          dir=/opt/dcms/backups/before-demo-seed-$(date +%Y%m%d-%H%M%S)
+          mkdir -p "$dir" && chmod 700 "$dir"
+          $COMPOSE exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$dir/dcms.dump"
+          test -s "$dir/dcms.dump"
+          echo "Backup: $dir/dcms.dump ($(du -h "$dir/dcms.dump" | cut -f1))"
+
+      - name: Run seed SQL
+        env:
+          PASSWORD_HASH: ${{ secrets.DEMO_PASSWORD_HASH }}
+          APPLY: ${{ inputs.apply && '1' || '0' }}
+          STOCK: ${{ inputs.stock && '1' || '0' }}
+          RESET: ${{ inputs.reset_passwords && '1' || '0' }}
+          ACCOUNTS: ${{ inputs.accounts }}
+        run: |
+          case "$ACCOUNTS" in ''|*[!0-9]*) echo "accounts phải là số nguyên"; exit 1;; esac
+          case "$PASSWORD_HASH" in *"'"*|*'\'*) echo "DEMO_PASSWORD_HASH không hợp lệ"; exit 1;; esac
+          if { [ "$ACCOUNTS" -gt 0 ] || [ "$RESET" = 1 ]; } && [ -z "$PASSWORD_HASH" ]; then
+            echo "Thiếu secret DEMO_PASSWORD_HASH"; exit 1
+          fi
+          {
+            printf '\\set apply %s\n\\set stock %s\n\\set accounts %s\n\\set reset_passwords %s\n\\set show_accounts 0\n' "$APPLY" "$STOCK" "$ACCOUNTS" "$RESET"
+            printf "\\\\set password_hash '%s'\n" "$PASSWORD_HASH"
+            tr -d '\r' < infrastructure/seed/demo-stock-and-patient-accounts.sql
+          } | $COMPOSE exec -T postgres sh -c 'psql -X -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
