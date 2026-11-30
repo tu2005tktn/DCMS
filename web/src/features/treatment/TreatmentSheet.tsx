@@ -30,6 +30,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
   const { user } = useAuth();
   // Owner, or staff in an access group granted treatment payments (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026).
   const canCollect = !!user?.effectiveRoles.includes('ClinicOwner') || !!user?.accessAssigned && has('finance.payments.create');
+  const canReadFinance = canCollect || has('finance.read');
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [billableService, setBillableService] = useState<{ dossierId: string; available: boolean } | null>(null);
   const [paymentSummary, setPaymentSummary] = useState<{ dossierId: string; totalCostVnd: number; paidVnd: number; dueVnd: number; advanceReceivedVnd: number; paidActivityIds: Set<string> } | null>(null);
@@ -66,10 +67,8 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
   useEffect(() => { let live = true; setError(undefined); void load().then(v => { if (live) accept(v); }).catch(e => { if (live) setError(e.message); }); return () => { live = false; }; }, [dossierId, dossierVersion, reload, patientId]);
   useEffect(() => { let live = true; void api<LabOrderSummary[]>(`/api/dossiers/${dossierId}/lab-orders`).then(v => { if (live) setLabOrders(v); }).catch(() => undefined); return () => { live = false; }; }, [dossierId, reload]);
   useEffect(() => {
-    const canReadFinance = canCollect || has('finance.read');
-    if (!canReadFinance || dossier?.state === 'Cancelled') { setPaymentSummary(null); return; }
+    if (!canReadFinance || dossier?.state === 'Cancelled') { setBillableService(null); setPaymentSummary(null); return; }
     let live = true;
-    setBillableService(null);
     void api<{ lines: { activityId: string; priceVnd: number; paidVnd: number }[]; labFees?: { activityId: string; totalFeeVnd: number; paidVnd: number }[]; totalCostVnd: number; advanceReceivedVnd: number }>(`/api/dossiers/${dossierId}/payments/context`)
       .then(value => {
         if (!live) return;
@@ -83,7 +82,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
       })
       .catch(() => { if (live) { setBillableService({ dossierId, available: false }); setPaymentSummary(null); } });
     return () => { live = false; };
-  }, [dossierId, dossier?.state, reload, canCollect, has]);
+  }, [dossierId, dossier?.state, reload, canReadFinance]);
   useEffect(() => {
     let live = true; setActivityError(undefined); setActivities(null);
     void api<ActivityPage>(`/api/dossiers/${dossierId}/activities?page=${page}&pageSize=20`).then(v => { if (live) setActivities(v); }).catch(e => { if (live) setActivityError(e.message); });
@@ -254,8 +253,10 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
   const discount = items.reduce((s,i) => s + (i.discount?.amountVnd ?? 0), 0);
   // Payment (including a deposit) opens as soon as the plan or the work done carries money.
   const planHasMoney = items.some(i => Math.round(i.quantity * i.agreedUnitPriceVnd) - (i.discount?.amountVnd ?? 0) > 0);
+  const actualHasMoney = (activities?.items.some(a => Math.round(a.quantity * a.priceSnapshotVnd) - (a.discountSnapshotVnd ?? 0) > 0) ?? false)
+    || labOrders.some(o => o.totalFeeVnd > 0);
   const canPay = dossier.id === dossierId && dossier.state === 'Open'
-    && (planHasMoney || (billableService?.dossierId === dossierId && billableService.available));
+    && (planHasMoney || actualHasMoney || (billableService?.dossierId === dossierId && billableService.available));
   const member = (id?: number | null) => context.members.find(m => m.id === id)?.name ?? '—';
   const canWrite = context.allowedActions.includes('Draft');
   const closeEditor = () => { setEditor(null); write.current = null; refresh(); };
