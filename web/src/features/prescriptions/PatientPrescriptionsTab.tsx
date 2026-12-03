@@ -7,6 +7,7 @@ import { useAuth } from '../authentication/AuthContext';
 import type { PatientDetail } from '../patients/types';
 import { formatDate, PatientGrid, ReadOnlySheet, type Item, type Prescription } from './PrescriptionSheet';
 import './patientPrescriptions.css';
+import { errorMessage } from '../../services/errors';
 
 // Contract: docs/specs/S23-PATIENT-PRESCRIPTIONS.vi.md — form "Đơn thuốc" kê từ hồ sơ bệnh nhân.
 type Medicine = { id: string; code: string; name: string; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; baseUnit: string; defaultInstructions?: string | null };
@@ -47,13 +48,13 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
   async function refresh() {
     setLoading(true); setError(undefined);
     try { setRows(await api<Prescription[]>(`/api/prescriptions/patients/${patient.id}`)); }
-    catch (e) { setError((e as Error).message); }
+    catch (e) { setError(errorMessage(e)); }
     finally { setLoading(false); }
   }
   useEffect(() => { if (active) void refresh(); }, [active, patient.id]);
   useEffect(() => {
     if (!active || !canManage) return;
-    void api<Context>(`/api/prescriptions/patients/${patient.id}/context`).then(setContext).catch(e => setError((e as Error).message));
+    void api<Context>(`/api/prescriptions/patients/${patient.id}/context`).then(setContext).catch(e => setError(errorMessage(e)));
     void api<DiagnosisOption[]>('/api/system-settings/reference-options?kind=diagnoses').then(setDiagnosisOptions).catch(() => setDiagnosisOptions([]));
   }, [active, canManage, patient.id]);
   useEffect(() => {
@@ -61,7 +62,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
     let alive = true;
     api<Medicine[]>(`/api/prescriptions/medicine-options?branchId=${branchId}`)
       .then(value => { if (alive) setMedicines(value); })
-      .catch(e => { if (alive) setSheetError((e as Error).message); });
+      .catch(e => { if (alive) setSheetError(errorMessage(e)); });
     return () => { alive = false; };
   }, [branchId, sheet]);
 
@@ -110,7 +111,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
         }),
       });
       setSheet(null); void notice.success('Đã lưu đơn thuốc'); await refresh();
-    } catch (e) { setSheetError((e as Error).message); }
+    } catch (e) { setSheetError(errorMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -161,7 +162,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
       setCatalogAddIndex(null);
       catalogForm.resetFields();
     } catch (e) {
-      setCatalogError((e as Error).message || 'Không thể lưu thuốc vào danh mục.');
+      setCatalogError(errorMessage(e) || 'Không thể lưu thuốc vào danh mục.');
     } finally {
       setCatalogSaving(false);
     }

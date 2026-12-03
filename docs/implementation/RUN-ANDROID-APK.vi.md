@@ -5,6 +5,7 @@
 **Kiểm tra trên Samsung SM_A736B, 10/11/2026:** APK đã cài, quyền `POST_NOTIFICATIONS` được cấp; điện thoại gọi `/health` qua Wi-Fi trả 200. Một thông báo FCM trực tiếp và một thông báo do worker backend gửi đều xuất hiện trong khay Android. Delivery của worker chuyển sang `Delivered` với 2 lần thử sau khi tiến trình backend được chạy với quyền kết nối ra Google. Bài thử chỉ dùng nội dung chung, không chứa dữ liệu bệnh nhân.
 
 - Đăng ký Android package `com.dcms.mobile` trong Firebase. Đặt tệp tải về tại `mobile/google-services.json` trên máy build; tệp này bị Git bỏ qua theo chính sách dự án. Chạy `npx expo prebuild --platform android --no-install` sau khi đổi cấu hình native rồi build lại APK.
+- APK build bằng GitHub Actions (`mobile-apk.yml`) lấy tệp này từ secret **`GOOGLE_SERVICES_JSON`** (dán nguyên nội dung JSON) và ghi ra `mobile/google-services.json` trước bước prebuild. Workflow kiểm tra tệp có client `com.dcms.mobile`. Nếu thiếu secret, workflow vẫn build nhưng báo cảnh báo, và APK đó sẽ không nhận được push.
 - Backend cần **service account JSON riêng**, không phải `google-services.json`. Tạo trong Firebase Console → Project settings → Service accounts, giữ ngoài Git, đặt đường dẫn tuyệt đối vào `FIREBASE_SERVICE_ACCOUNT_PATH` trong `.env` của PC chạy API. Khởi động lại API. Không dùng biến `EXPO_PUBLIC_` cho khóa này.
 - Khi đăng nhập trên thiết bị Android thật, ứng dụng xin quyền thông báo, lấy FCM token và gọi `PUT /api/notifications/devices`. Sau đăng xuất ứng dụng gọi `DELETE` để hủy đăng ký. Worker chỉ gửi FCM khi có token đã đăng ký và service account được cấu hình; thông báo trong app vẫn hoạt động khi FCM chưa sẵn sàng.
 - Kiểm tra: cấp quyền thông báo cho DCMS trong Android Settings, đăng nhập, tạo/đổi lịch hẹn của đúng tài khoản, đưa app vào nền và kiểm tra khay thông báo. Nhấn thông báo mở danh sách thông báo trong app. Nếu không thấy, kiểm tra API, quyền Android và cấu hình Firebase trước khi thử lại.
@@ -19,7 +20,7 @@
 ## Cấu hình demo
 
 - `EXPO_PUBLIC_API_URL` là URL công khai được nhúng vào APK. Với demo LAN, dùng IPv4 hiện tại của máy chạy API, không dùng `localhost`.
-- `EXPO_PUBLIC_APPOINTMENTS_MOCK=false` và `EXPO_PUBLIC_USE_REAL_NOTIFICATION_API=true` để dùng API thật.
+- Ứng dụng luôn gọi API thật; chỉ cần `EXPO_PUBLIC_API_URL`.
 - Cấu hình Expo hiện có cho phép HTTP Android khi URL API bắt đầu bằng `http://`.
 - Máy chạy API và điện thoại phải cùng mạng; API chạy bằng `infrastructure/scripts/start-api.ps1 -Lan` tại cổng 5080. Không tự thay đổi firewall.
 - IP máy thay đổi thì cần build lại APK hoặc dùng một URL API ổn định đã được cấu hình riêng.

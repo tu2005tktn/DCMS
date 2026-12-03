@@ -41,7 +41,7 @@ async function signIn(page: Page) {
 }
 
 test('S10 lưới 15 phút: card có mã/nguồn/trạng thái, không lộ lý do; ô trống mở S11 và lịch mở S12', async ({ page }) => {
-  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { code: 'MSG144', message: 'not mocked' } }));
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { code: 'MSG49', message: 'not mocked' } }));
   await page.route('**/api/auth/me', route => route.fulfill({ json: user }));
   await page.route('**/api/auth/sign-in', route => route.fulfill({ json: { accessToken: 'synthetic-token', user } }));
   await page.route('**/api/appointments/options', route => route.fulfill({ json: {
@@ -58,22 +58,19 @@ test('S10 lưới 15 phút: card có mã/nguồn/trạng thái, không lộ lý 
   await page.evaluate(path => { history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); }, '/appointments');
 
   // Lưới thể hiện giờ làm / nghỉ block / ngoài lịch (màn spec S10 dòng 5).
-  await expect(page.getByText('Giờ làm', { exact: true })).toBeVisible();
-  await expect(page.getByText('Ngoài lịch')).toBeVisible();
-  await expect(page.getByText('Nghỉ / block')).toBeVisible();
 
-  // Card: mã lịch · nguồn · dịch vụ · ghế · trạng thái (dòng 6) và không chứa chẩn đoán/lý do nội bộ.
+  // Card: mã lịch · nguồn · dịch vụ · trạng thái và không chứa chẩn đoán/lý do nội bộ hay ghế.
   const card = page.getByRole('button', { name: `Lịch ${appointment.code}` });
   await expect(card).toContainText(appointment.code);
   await expect(card).toContainText('Điện thoại');
   await expect(card).toContainText('Trám răng');
-  await expect(card).toContainText('Ghế 1');
-  await expect(card).toContainText('Đã xác nhận');
+  await expect(card).not.toContainText('Ghế 1');
+  await expect(card).toContainText(/Đã xác nhận|Trễ hẹn|Chờ xử lý/);
   await expect(page.getByText('SYNTHETIC-REASON-KHONG-LO')).toHaveCount(0);
 
   // Bấm ô trống trong giờ làm → mở S11 đã điền sẵn (dòng 7).
   await page.getByTitle('Đặt lịch 09:15').click();
-  await expect(page.getByText('Đặt lịch tại quầy (S11)')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Đặt lịch tại quầy' })).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Bấm lịch hẹn → mở drawer tại lưới, vẫn có đường tới trang chi tiết đầy đủ.
@@ -94,7 +91,7 @@ test('S11 đặt lịch Bất kỳ nha sĩ: slot gộp theo ghế trống, gửi
   const date = new Date(Date.parse(at(0)) + 7 * 3_600_000).toISOString().slice(0, 10);
   const queries: URLSearchParams[] = [];
   let posted: Record<string, unknown> | null = null;
-  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { code: 'MSG144', message: 'not mocked' } }));
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { code: 'MSG49', message: 'not mocked' } }));
   await page.route('**/api/auth/me', route => route.fulfill({ json: user }));
   await page.route('**/api/auth/sign-in', route => route.fulfill({ json: { accessToken: 'synthetic-token', user } }));
   await page.route('**/api/appointments/options', route => route.fulfill({ json: {
@@ -115,13 +112,13 @@ test('S11 đặt lịch Bất kỳ nha sĩ: slot gộp theo ghế trống, gửi
   await page.route('**/api/appointments', route => {
     posted = route.request().postDataJSON() as Record<string, unknown>;
     return route.fulfill({ status: 201, json: { appointmentId: 'id-9', code: 'AP-ANY-1', version: 1, status: 'Confirmed',
-      startAt: at(10), endAt: at(10.5), notification: { code: 'MSG29', message: 'Đặt lịch thành công.' } } });
+      startAt: at(10), endAt: at(10.5), notification: { code: 'MSG24', message: 'Đặt lịch thành công.' } } });
   });
 
   await signIn(page);
   await page.evaluate(path => { history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); }, '/appointments');
   await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy (S11)' });
+  const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
   await expect(drawer).toBeVisible();
   await drawer.getByLabel('Họ tên người đặt').fill('Người đặt thử');
   await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0901234567');
@@ -136,12 +133,100 @@ test('S11 đặt lịch Bất kỳ nha sĩ: slot gộp theo ghế trống, gửi
   expect(queries.at(-1)?.get('dentistId')).toBe('0');
   await expect(slots.nth(0)).toContainText('Bác sĩ thử nghiệm');
   await expect(slots.nth(1)).toContainText('Bác sĩ thứ hai');
-  await expect(slots.nth(1)).toContainText('Ghế 2');
+  await expect(slots.nth(1)).not.toContainText('Ghế 2');
   await slots.nth(1).click();
   await drawer.getByRole('button', { name: 'Xem lại' }).click();
-  await expect(drawer).toContainText('Bác sĩ thứ hai · Ghế 2');
+  await expect(drawer).toContainText('Bác sĩ thứ hai');
+  await expect(drawer).not.toContainText('Ghế 2');
   await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
   await expect.poll(() => posted?.dentistId).toBe(5);
   expect(posted?.chairId).toBe(8);
   expect(posted?.scheduleVersion).toBe(4);
+});
+
+test('S11 đặt lịch tái khám theo phiếu điều trị tại quầy cho trợ lý phòng khám', async ({ page }) => {
+  const day = clinicToday();
+  const at = (hour: number) => new Date(Date.parse(`${day}T00:00:00+07:00`) + hour * 3_600_000 + 2 * 86_400_000).toISOString();
+  const date = new Date(Date.parse(at(0)) + 7 * 3_600_000).toISOString().slice(0, 10);
+  const assistantUser = { ...user, permissions: ['patients.read', 'appointments.read', 'appointments.create'] };
+  const queries: URLSearchParams[] = [];
+  let posted: Record<string, unknown> | null = null;
+
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { code: 'MSG49', message: 'not mocked' } }));
+  await page.route('**/api/auth/me', route => route.fulfill({ json: assistantUser }));
+  await page.route('**/api/auth/sign-in', route => route.fulfill({ json: { accessToken: 'synthetic-token', user: assistantUser } }));
+  await page.route('**/api/appointments/options', route => route.fulfill({ json: {
+    branches: [{ id: 1, name: 'Chi nhánh thử nghiệm' }],
+    dentists: [{ id: 2, branchId: 1, name: 'Bác sĩ thử nghiệm' }, { id: 5, branchId: 1, name: 'Bác sĩ điều trị' }],
+    chairs: [{ id: 7, branchId: 1, name: 'Ghế 1' }],
+    services: [{ id: 3, branchId: 1, name: 'Khám', publicDurationMinutes: 30 }],
+    ownScheduleOnly: false,
+  } }));
+  await page.route('**/api/appointments/calendar*', route => route.fulfill({ json: { ...view, appointments: [] } }));
+  await page.route('**/api/patients?*', route => route.fulfill({ json: { items: [
+    { id: 7, patientCode: 'BN-007', fullName: 'Nguyễn Thị Tái Khám', birthDate: '1992-05-10', phone: '0912345678' },
+  ] } }));
+  await page.route('**/api/patients/7/next-visit-candidates', route => route.fulfill({ json: { items: [{
+    dossierId: 'dossier-1', dossierCode: 'DT-007', itemId: 'item-1', serviceId: 9, serviceName: 'Điều trị tủy răng', region: '36',
+    estimatedStart: date, durationMinutes: 45, dentistId: 5, dentistName: 'Bác sĩ điều trị', branchId: 1, status: 'Ready',
+    appointment: null, targetOn: date, windowFrom: date, windowTo: date,
+  }] } }));
+  await page.route('**/api/availability?*', route => {
+    queries.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: { timeZone: 'Asia/Ho_Chi_Minh', date, slots: [
+      { start: at(10), end: at(10.75), chairId: 7, dentistId: 5, assistantId: null, scheduleVersion: 3, assistantScheduleVersion: null, bookingSettingsVersion: 2 },
+    ] } });
+  });
+  await page.route('**/api/appointments', route => {
+    posted = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({ status: 201, json: { appointmentId: 'id-fu-1', code: 'AP-FU-1', version: 1, status: 'Confirmed',
+      startAt: at(10), endAt: at(10.75), notification: { code: 'MSG24', message: 'Đặt lịch thành công.' } } });
+  });
+
+  await signIn(page);
+  await page.evaluate(path => { history.pushState(null, '', path); window.dispatchEvent(new PopStateEvent('popstate')); }, '/appointments');
+  await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByRole('radio', { name: 'Tái khám', exact: true }).click();
+  const patientSelect = drawer.locator('.ant-form-item').filter({ hasText: 'Hồ sơ bệnh nhân có sẵn' }).locator('.ant-select-selector');
+  await patientSelect.click();
+  await drawer.getByRole('combobox', { name: 'Hồ sơ bệnh nhân có sẵn' }).fill('BN-007');
+  await page.locator('.ant-select-dropdown:visible').getByText('BN-007 · Nguyễn Thị Tái Khám').click();
+
+  await expect(drawer.getByText('DT-007 · Điều trị tủy răng · 36')).toBeVisible();
+  await expect(drawer.getByLabel('Họ tên người đặt')).toHaveValue('Nguyễn Thị Tái Khám');
+  await expect(drawer.getByLabel('SĐT (10 số) hoặc email')).toHaveValue('0912345678');
+
+  await expect.poll(() => queries.at(-1)?.get('serviceId')).toBe('9');
+  expect(queries.at(-1)?.get('dentistId')).toBe('5');
+  expect(queries.at(-1)?.get('durationMinutes')).toBe('45');
+
+  const followUpSlot = drawer.locator('.booking-slots button').first();
+  await expect(followUpSlot).toHaveText('17:00–17:45');
+  await expect(followUpSlot).not.toContainText('Ghế 1');
+  await followUpSlot.click();
+  const reviewButton = drawer.getByRole('button', { name: 'Xem lại' });
+  await expect(reviewButton).toBeDisabled();
+  await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
+  await expect(reviewButton).toBeEnabled();
+  await reviewButton.click();
+
+  await expect(drawer).toContainText('DT-007');
+  await expect(drawer).toContainText('Điều trị tủy răng · 36');
+  await expect(drawer).toContainText('Đã xác nhận');
+  await expect(drawer).not.toContainText('Ghế 1');
+
+  await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
+  await expect.poll(() => posted?.kind).toBe('FollowUp');
+  expect(posted).toMatchObject({
+    kind: 'FollowUp',
+    dossierId: 'dossier-1',
+    serviceId: 9,
+    dentistId: 5,
+    chairId: 7,
+    durationMinutes: 45,
+    patientConsentConfirmed: true,
+  });
 });

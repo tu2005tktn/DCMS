@@ -14,7 +14,11 @@ export type PatientDetail = {
   address: string | null; guardianName: string | null; guardianRelationship: string | null; guardianPhone: string | null;
   note: string | null; isArchived: boolean; archivedAt: string | null; archiveReason: string | null;
   createdAt: string; updatedAt: string; version: number;
-  link: { verifiedAccountUserName: string | null; verifiedAt: string | null };
+  link: {
+    verifiedAccountUserName: string | null;
+    verifiedAt: string | null;
+    delegatedLinks?: { accountUserName: string; accountFullName: string; relationship: string; verifiedAt: string | null; expiresAt: string | null }[] | null;
+  };
   // S58 đợt 3: catalog-backed administrative fields; active=false marks a value deactivated after it was chosen.
   profileDate: string | null; source: PatientReference | null; customerGroup: PatientReference | null; occupation: PatientReference | null;
   intakeHistory: PatientReference[]; intakeHistoryOther: string | null; intakeRecordedAt: string | null; intakeRecordedByName: string | null;
@@ -31,5 +35,5 @@ export const auditActionLabels: Record<string, string> = {
   CREATE: 'Tạo hồ sơ', UPDATE: 'Cập nhật hành chính', ARCHIVE: 'Ngừng sử dụng', RESTORE: 'Khôi phục',
 };
 
-// MSG115: search succeeded with no match (a failed load is never shown as "no results").
+// MSG43: search succeeded with no match (a failed load is never shown as "no results").
 export const noPatientsMessage = 'Không tìm thấy hồ sơ bệnh nhân phù hợp.';

@@ -1,0 +1,407 @@
+/*
+ * Tab "Điều trị & Thanh toán": danh sách phiếu, phiếu điều trị (kế hoạch, quá trình, hình ảnh, ghi chú)
+ * và modal thanh toán. Phong cách dashboard y tế (Ant Design): thẻ trắng bo góc trên nền xám nhạt,
+ * tiêu đề mục có thanh nhấn màu chủ đạo, tổng tiền dạng chip, bảng viền mảnh, nút icon gọn.
+ * Modal render ngoài cây phiếu nên dùng lớp riêng (.dossier-pay-*, .apply-item-plan-modal).
+ */
+.treatment-sheets, .dossier-pay-modal, .apply-item-plan-modal {
+  --tx-primary: #175cd3;
+  --tx-primary-hover: #1849a9;
+  --tx-primary-soft: #eff4ff;
+  --tx-primary-line: #c7d7fe;
+  --tx-text: #101828;
+  --tx-text-2: #344054;
+  --tx-muted: #667085;
+  --tx-line: #e4e7ec;
+  --tx-line-soft: #eef0f4;
+  --tx-surface: #fff;
+  --tx-surface-2: #f8fafc;
+  --tx-page: #f4f6fa;
+  --tx-success: #067647;
+  --tx-success-soft: #ecfdf3;
+  --tx-warning: #b54708;
+  --tx-warning-soft: #fffaeb;
+  --tx-danger: #b42318;
+  --tx-danger-soft: #fef3f2;
+  --tx-radius: 12px;
+}
+
+/* ---------- Danh sách phiếu ---------- */
+.treatment-list.treatment-sheets {
+  display: grid; gap: 16px; min-width: 0; padding: 18px; border-radius: 16px;
+  background: var(--tx-page); color: var(--tx-text); font-size: 13px;
+}
+.treatment-sheets-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 2px 4px; }
+.treatment-sheets-heading > div { display: grid; gap: 4px; padding-left: 14px; border-left: 4px solid var(--tx-primary); }
+.treatment-sheets-heading .ant-typography { margin: 0 !important; }
+.treatment-sheets-heading h4.ant-typography { font-size: 16px; line-height: 1.3; font-weight: 700; letter-spacing: .2px; color: var(--tx-text); }
+.treatment-sheets-heading p.ant-typography { color: var(--tx-muted); font-size: 13px; }
+.treatment-list-cards { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 14px; }
+
+.treatment-sheet-card {
+  min-width: 0; overflow: hidden; background: var(--tx-surface); border: 1px solid var(--tx-line);
+  border-radius: var(--tx-radius); box-shadow: 0 1px 2px rgba(16, 24, 40, .05); transition: box-shadow .2s, border-color .2s;
+}
+.treatment-sheet-card:hover { box-shadow: 0 4px 12px rgba(16, 24, 40, .07); }
+.treatment-sheet-card.is-open { border-color: var(--tx-primary-line); box-shadow: 0 6px 20px rgba(23, 92, 211, .08); }
+.treatment-sheet-card-top {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center;
+  min-height: 60px; padding: 12px 16px 12px 20px; position: relative;
+}
+.treatment-sheet-card-top::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: #d0d5dd; }
+.treatment-sheet-card.is-open .treatment-sheet-card-top { background: linear-gradient(90deg, var(--tx-primary-soft), #fff 70%); border-bottom: 1px solid var(--tx-line-soft); }
+.treatment-sheet-card.is-open .treatment-sheet-card-top::before { background: var(--tx-primary); }
+.treatment-sheet-created { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 14px; color: var(--tx-text-2); }
+.treatment-sheet-created strong { color: var(--tx-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+.treatment-sheet-card-actions { display: flex; align-items: center; gap: 6px; }
+.treatment-sheet-card-actions .ant-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 32px; height: 32px; padding: 0;
+  border-color: var(--tx-line); border-radius: 8px; color: var(--tx-text-2);
+}
+.treatment-sheet-card-actions .ant-btn svg { width: 15px; height: 15px; }
+.treatment-sheet-card-actions .ant-btn:not(:disabled):hover { color: var(--tx-primary); border-color: var(--tx-primary-line); background: var(--tx-primary-soft); }
+.treatment-sheet-card-actions .ant-btn[aria-label^="Xóa phiếu"]:not(:disabled):hover { color: var(--tx-danger); border-color: #fecdca; background: var(--tx-danger-soft); }
+
+.treatment-sheet-state {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid transparent;
+  border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: filter .15s;
+}
+.treatment-sheet-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.treatment-sheet-state > span { font-size: 11px; line-height: 1; transform: translateY(-2px); opacity: .7; }
+.treatment-sheet-state:not(:disabled):hover { filter: brightness(.96); }
+.treatment-sheet-state:disabled { cursor: not-allowed; opacity: .75; }
+.treatment-sheet-state.is-pending { color: var(--tx-warning); background: var(--tx-warning-soft); border-color: #fedf89; }
+.treatment-sheet-state.is-complete { color: var(--tx-success); background: var(--tx-success-soft); border-color: #abefc6; }
+.treatment-sheet-state.is-cancelled { color: var(--tx-danger); background: var(--tx-danger-soft); border-color: #fecdca; }
+.treatment-sheet-toggle {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: 2px;
+  border: 1px solid var(--tx-line); border-radius: 50%; background: var(--tx-surface); color: var(--tx-text-2);
+  font-size: 18px; font-weight: 600; line-height: 1; cursor: pointer; transition: all .15s;
+}
+.treatment-sheet-toggle:hover { color: #fff; background: var(--tx-primary); border-color: var(--tx-primary); }
+.treatment-sheet-card.is-open .treatment-sheet-toggle { color: var(--tx-primary); border-color: var(--tx-primary-line); background: var(--tx-primary-soft); }
+.treatment-sheet-card.is-open .treatment-sheet-toggle:hover { color: #fff; background: var(--tx-primary); }
+.treatment-sheet-card > .ant-alert { margin: 0 16px 12px; }
+
+/* Tạo phiếu mới */
+.treatment-sheet-create-row {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; min-width: 0;
+  padding: 16px; border: 1px dashed #c8d0dc; border-radius: var(--tx-radius); background: rgba(255, 255, 255, .7);
+}
+.treatment-sheet-create-row > label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 100%; color: var(--tx-text-2); font-weight: 600; }
+.treatment-sheet-create-row > .ant-alert { width: 100%; min-width: 0; }
+.treatment-sheet-create-row .treatment-sheet-create.ant-btn {
+  min-width: 160px; height: 36px; padding: 0 18px; color: #fff; background: var(--tx-primary); border-color: var(--tx-primary);
+  border-radius: 8px; font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+}
+.treatment-sheet-create-row .treatment-sheet-create.ant-btn:not(:disabled):hover { color: #fff; background: var(--tx-primary-hover); border-color: var(--tx-primary-hover); }
+.treatment-sheet-create-row .treatment-sheet-create.ant-btn:disabled { color: #98a2b3; background: #f2f4f7; border-color: var(--tx-line); box-shadow: none; }
+
+/* ---------- Thân phiếu ---------- */
+.treatment-sheet-body { display: grid; gap: 22px; min-width: 0; padding: 16px 20px 20px; }
+.treatment-sheet-body > .ant-alert { margin: 0; }
+.treatment-sheet-body section { min-width: 0; margin: 0; }
+.treatment-sheet-print-title { display: none; }
+.treatment-sheet-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.treatment-sheet-tools:empty { display: none; }
+.treatment-sheet-tools a { font-weight: 600; color: var(--tx-primary); }
+
+/* Tiêu đề mục: thanh nhấn + chip tổng tiền */
+.treatment-sheet-band { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 10px; }
+.treatment-sheet-band > .treatment-sheet-band-title { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 12px; }
+.treatment-sheet-band h3, .treatment-sheet-section-title, .treatment-sheet-minor-heading {
+  display: flex; align-items: center; gap: 10px; margin: 0; color: var(--tx-text);
+  font-size: 13px; font-weight: 700; letter-spacing: .4px; line-height: 1.4;
+}
+.treatment-sheet-band h3::before, .treatment-sheet-section-title::before, .treatment-sheet-minor-heading::before {
+  content: ""; width: 4px; height: 16px; border-radius: 2px; background: var(--tx-primary);
+}
+.treatment-sheet-band-title .ant-btn { height: 28px; border-radius: 8px; color: var(--tx-primary); border-color: var(--tx-primary-line); background: var(--tx-primary-soft); font-weight: 500; }
+.treatment-sheet-band-title .ant-btn:not(:disabled):hover { color: #fff !important; background: var(--tx-primary) !important; border-color: var(--tx-primary) !important; }
+.treatment-sheet-band-title .ant-btn:disabled { color: #98a2b3; background: #f9fafb; border-color: var(--tx-line); }
+.treatment-sheet-band > div:not(.treatment-sheet-band-title) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.treatment-sheet-band > div:not(.treatment-sheet-band-title) > :is(span, strong) {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; white-space: nowrap;
+  font-size: 12.5px; font-variant-numeric: tabular-nums; border: 1px solid var(--tx-line); background: var(--tx-surface-2); color: var(--tx-text-2);
+}
+.treatment-sheet-band > div:not(.treatment-sheet-band-title) > span:nth-of-type(2) { color: var(--tx-warning); background: var(--tx-warning-soft); border-color: #fedf89; }
+.treatment-sheet-band > div:not(.treatment-sheet-band-title) > strong { color: #fff; background: var(--tx-primary); border-color: var(--tx-primary); font-weight: 700; }
+
+/* Bảng kế hoạch / quá trình */
+.treatment-sheet-table-scroll { max-width: 100%; overflow: hidden; border: 1px solid var(--tx-line); border-radius: 10px; background: var(--tx-surface); }
+.treatment-sheet-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 13px; color: var(--tx-text-2); }
+.treatment-sheet-table th, .treatment-sheet-table td {
+  padding: 10px 10px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--tx-line-soft); overflow-wrap: anywhere;
+}
+.treatment-sheet-table th {
+  padding-top: 9px; padding-bottom: 9px; background: var(--tx-surface-2); color: var(--tx-muted);
+  font-size: 12px; font-weight: 600; line-height: 1.35; border-bottom-color: var(--tx-line);
+}
+.treatment-sheet-table tbody tr:last-child > td { border-bottom: 0; }
+.treatment-sheet-table tbody tr { transition: background .12s; }
+.treatment-sheet-table tbody tr:hover > td { background: #f8fbff; }
+.treatment-sheet-table :is(th:last-child, td:last-child) { text-align: center; }
+.treatment-sheet-table td small { display: block; margin-top: 2px; color: var(--tx-muted); font-size: 11.5px; line-height: 1.45; }
+.treatment-sheet-table td strong { font-weight: 600; }
+.treatment-sheet-table a { color: var(--tx-primary); }
+.treatment-sheet-table button:focus-visible, .treatment-sheet-table a:focus-visible { outline: 2px solid var(--tx-primary); outline-offset: 2px; }
+.treatment-sheet-table tbody td:nth-child(3) { color: var(--tx-text); font-weight: 500; }
+.treatment-sheet-table tbody td[colspan] { padding: 22px 12px; color: var(--tx-muted); text-align: center; font-weight: 400; background: var(--tx-surface); }
+/* Cột tiền canh phải, số thẳng hàng */
+.treatment-sheet-table :is(th, td):is(:nth-child(7), :nth-child(8)) { text-align: right; font-variant-numeric: tabular-nums; }
+.treatment-sheet-table tbody td:nth-child(7) { color: var(--tx-text); font-weight: 600; }
+.treatment-sheet-table tbody td:nth-child(7) small { font-weight: 400; }
+
+.treatment-sheet-plan-table :is(th, td):nth-child(1) { width: 10%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(2) { width: 7%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(3) { width: 18%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(4) { width: 9%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(5) { width: 16%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(6) { width: 14%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(7) { width: 11%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(8) { width: 9%; }
+.treatment-sheet-plan-table :is(th, td):nth-child(9) { width: 6%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(1) { width: 9%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(2) { width: 6%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(3) { width: 16%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(4) { width: 17%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(5) { width: 13%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(6) { width: 14%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(7) { width: 12%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(8) { width: 7%; }
+.treatment-sheet-actual-table :is(th, td):nth-child(9) { width: 6%; }
+.treatment-sheet-actual-table td:nth-child(4) { white-space: pre-wrap; }
+
+/* Hạng mục đã hoàn tất: gạch ngang, chữ nhạt */
+.treatment-sheet-row-completed > td:not(:last-child),
+.treatment-sheet-row-completed > td:not(:last-child) small { text-decoration: line-through; text-decoration-color: #98a2b3; }
+.treatment-sheet-row-completed > td:not(:last-child) { color: #98a2b3 !important; background: #fcfcfd; }
+
+/* Nút trong bảng */
+.treatment-sheet-plus {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: 8px; background: var(--tx-primary); color: #fff !important;
+  font-size: 18px; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: 0 1px 2px rgba(16, 24, 40, .1);
+}
+.treatment-sheet-plus:not(:disabled):hover { background: var(--tx-primary-hover); }
+.treatment-sheet-plus:disabled { background: #d0d5dd; cursor: not-allowed; box-shadow: none; }
+.treatment-sheet-row-action {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0 0 6px;
+  border: 1px solid var(--tx-line); border-radius: 8px; background: var(--tx-surface); color: var(--tx-text-2);
+  font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; transition: all .15s;
+}
+.treatment-sheet-row-action:hover, .treatment-sheet-row-action[aria-expanded="true"] { color: var(--tx-primary); border-color: var(--tx-primary-line); background: var(--tx-primary-soft); }
+.treatment-sheet-table td .ant-btn { border-radius: 8px; }
+.treatment-sheet-edit-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.treatment-sheet-edit-actions small[role="alert"] { flex-basis: 100%; color: var(--tx-danger); text-align: left; }
+.treatment-sheet-edit-actions .ant-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px; line-height: 1; }
+.treatment-sheet-edit-actions .ant-btn:not(.ant-btn-primary):not(:disabled):hover { color: var(--tx-primary); border-color: var(--tx-primary-line); background: var(--tx-primary-soft); }
+.treatment-sheet-edit-actions .ant-btn[aria-label^="Xóa"]:not(:disabled):hover,
+.treatment-sheet-edit-actions .ant-btn[aria-label="Đóng hàng nhập"]:not(:disabled):hover { color: var(--tx-danger); border-color: #fecdca; background: var(--tx-danger-soft); }
+.treatment-sheet-table .material-note-trigger.ant-btn, .treatment-sheet-table .lab-order-trigger.ant-btn { color: var(--tx-muted); border-radius: 6px; }
+.treatment-sheet-table .material-note-trigger.ant-btn:not(:disabled):hover, .treatment-sheet-table .lab-order-trigger.ant-btn:not(:disabled):hover { color: var(--tx-primary); background: var(--tx-primary-soft); }
+
+/* Hàng đang nhập */
+.treatment-sheet-table .treatment-sheet-edit-row > td { padding: 8px 6px; vertical-align: top; }
+.treatment-sheet-table .treatment-sheet-edit-row > td, .treatment-sheet-table .treatment-sheet-edit-row:hover > td { background: #f5f8ff; }
+.treatment-sheet-table .treatment-sheet-edit-row > td:first-child { box-shadow: inset 3px 0 0 var(--tx-primary); }
+.treatment-sheet-edit-row .ant-form-item { margin: 0 0 4px; }
+.treatment-sheet-edit-row .ant-form-item:last-child { margin-bottom: 0; }
+.treatment-sheet-edit-row .ant-form-item-explain-error { font-size: 11px; line-height: 1.3; }
+.treatment-sheet-edit-row :is(.ant-select, .ant-input-number) { width: 100%; }
+.treatment-sheet-edit-row .ant-input-number-handler-wrap { display: none; }
+.treatment-sheet-edit-row :is(.ant-input, .ant-select-selector, .ant-input-number) { border-radius: 6px !important; font-size: 12.5px; }
+.treatment-sheet-edit-row textarea.ant-input { min-height: 54px; resize: vertical; }
+
+/* Ô ghi chú / labo có nút icon */
+.treatment-sheet-note-input { display: flex; gap: 4px; align-items: flex-start; }
+.treatment-sheet-note-input > .ant-form-item { min-width: 0; flex: 1; }
+.treatment-sheet-note-input .material-note-trigger.ant-btn { flex: 0 0 28px; min-width: 28px; height: 28px; padding: 3px; }
+.treatment-sheet-actual-table .treatment-sheet-note-input { position: relative; display: block; padding-right: 32px; min-height: 28px; }
+.treatment-sheet-actual-table .treatment-sheet-note-input .material-note-trigger.ant-btn { position: absolute; top: -2px; right: 0; }
+.treatment-sheet-lab-cell { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+.treatment-sheet-lab-cell > span { min-width: 0; overflow-wrap: anywhere; }
+.treatment-sheet-lab-cell .lab-order-trigger.ant-btn { flex: 0 0 28px; min-width: 28px; height: 28px; padding: 3px; margin-top: -2px; }
+
+/* Thanh hành động dưới bảng quá trình */
+.treatment-sheet-actions-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.treatment-sheet-actions-bar .ant-pagination { margin-left: auto; }
+.treatment-sheet-actions-bar .treatment-sheet-create.ant-btn {
+  height: 36px; padding: 0 16px; border: 1px dashed var(--tx-primary-line); border-radius: 8px;
+  color: var(--tx-primary); background: var(--tx-primary-soft); font-weight: 600;
+}
+.treatment-sheet-actions-bar .treatment-sheet-create.ant-btn:not(:disabled):hover { border-style: solid; border-color: var(--tx-primary); color: #fff; background: var(--tx-primary); }
+.treatment-sheet-actions-bar .treatment-sheet-create.ant-btn:disabled { color: #98a2b3; background: #f9fafb; border-color: var(--tx-line); }
+.treatment-sheet-actions-bar .treatment-sheet-pay.ant-btn { height: 36px; min-width: 112px; padding: 0 18px; border-radius: 8px; font-weight: 600; }
+.treatment-sheet-actions-bar .treatment-sheet-pay.ant-btn:not(:disabled) { background: var(--tx-success); border-color: var(--tx-success); box-shadow: 0 1px 2px rgba(16, 24, 40, .1); }
+.treatment-sheet-actions-bar .treatment-sheet-pay.ant-btn:not(:disabled):hover { background: #085d3a; border-color: #085d3a; }
+
+/* Hình ảnh và ghi chú */
+.treatment-sheet-images, .treatment-sheet-notes { padding-top: 18px; border-top: 1px solid var(--tx-line-soft); }
+.treatment-sheet-images .patient-image-gallery { padding: 12px 0 0; }
+.treatment-sheet-images .treatment-sheet-image-tile { border-radius: 10px; border-color: #c8d0dc; background: var(--tx-surface-2); transition: all .15s; }
+.treatment-sheet-images .treatment-sheet-image-tile:not(:disabled):hover { border-color: var(--tx-primary); background: var(--tx-primary-soft); }
+.treatment-sheet-images .patient-image-card img { border-radius: 8px; }
+.treatment-sheet-notes { display: grid; gap: 10px; justify-items: start; }
+.treatment-sheet-notes > .ant-input-textarea-affix-wrapper, .treatment-sheet-notes > textarea.ant-input, .treatment-sheet-notes > .ant-alert { justify-self: stretch; }
+.treatment-sheet-notes textarea.ant-input { min-height: 84px; border-radius: 10px; }
+.treatment-sheet-notes > .ant-btn { justify-self: end; height: 32px; padding: 0 16px; border-radius: 8px; }
+.treatment-sheet-notes > .ant-btn:not(:disabled) { color: var(--tx-primary); border-color: var(--tx-primary-line); background: var(--tx-primary-soft); font-weight: 600; }
+
+/* ---------- Modal chọn kế hoạch điều trị ---------- */
+.apply-item-plan-modal .ant-modal-body { display: grid; gap: 12px; }
+.apply-item-plan-modal .ant-modal-body > p { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--tx-primary-soft); color: var(--tx-text-2); }
+.apply-item-plan-modal .ant-pagination { justify-self: end; }
+.apply-item-plan-modal .ant-table-wrapper { border: 1px solid var(--tx-line); border-radius: 10px; overflow: hidden; }
+.apply-item-plan-modal .ant-table-thead > tr > th { background: var(--tx-surface-2); color: var(--tx-muted); font-weight: 600; }
+
+/* ---------- Modal thanh toán phiếu ---------- */
+.dossier-pay-modal .ant-modal-title { font-size: 17px; }
+.dossier-pay-modal .ant-modal-body > .ant-alert { margin-bottom: 16px; }
+.dossier-pay-modal .ant-tabs-nav { margin-bottom: 18px; }
+.dossier-pay-modal .ant-tabs-tab { font-weight: 500; }
+.dossier-pay-loading { display: grid; place-items: center; min-height: 160px; }
+.dossier-pay-pane { display: grid; gap: 16px; min-width: 0; color: var(--tx-text-2); }
+.dossier-pay-summary {
+  display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; border-radius: 10px;
+  background: linear-gradient(90deg, var(--tx-primary-soft), #f8fbff); border: 1px solid #dbe6fe; color: var(--tx-text);
+}
+.dossier-pay-summary::before { content: "₫"; display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--tx-primary); color: #fff; font-weight: 700; }
+.dossier-pay-summary strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.dossier-pay-section { display: grid; gap: 10px; min-width: 0; }
+.dossier-pay-section h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; font-weight: 700; color: var(--tx-text); }
+.dossier-pay-section h4::before { content: ""; width: 4px; height: 14px; border-radius: 2px; background: #7a5af8; }
+.dossier-pay-note { margin: 0; padding: 10px 12px; border-radius: 8px; background: #f4f3ff; color: #4a1fb8; font-size: 12.5px; line-height: 1.5; }
+.dossier-pay-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--tx-line); border-radius: 10px; }
+.dossier-pay-table { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.dossier-pay-table th, .dossier-pay-table td { padding: 10px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--tx-line-soft); }
+.dossier-pay-table th { background: var(--tx-surface-2); color: var(--tx-muted); font-size: 12px; font-weight: 600; border-bottom-color: var(--tx-line); white-space: nowrap; }
+.dossier-pay-table tbody tr:last-child > td { border-bottom: 0; }
+.dossier-pay-table tbody tr:hover > td { background: #f8fbff; }
+.dossier-pay-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dossier-pay-table .due { color: var(--tx-danger); font-weight: 600; }
+.dossier-pay-table .paid { color: var(--tx-success); }
+.dossier-pay-table td:first-child { color: var(--tx-muted); }
+.dossier-pay-table td.service { color: var(--tx-text); font-weight: 500; }
+.dossier-pay-input.ant-input-number { width: 150px; border-radius: 8px; }
+.dossier-pay-input .ant-input-number-input { text-align: right; font-weight: 600; }
+.dossier-pay-empty { margin: 0; padding: 22px 12px; border: 1px dashed var(--tx-line); border-radius: 10px; color: var(--tx-muted); text-align: center; background: var(--tx-surface-2); }
+.dossier-pay-footer {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 14px;
+  padding: 14px 16px; border-radius: 10px; background: var(--tx-surface-2); border: 1px solid var(--tx-line);
+}
+.dossier-pay-footer > strong { margin-right: auto; font-size: 15px; color: var(--tx-text); font-variant-numeric: tabular-nums; }
+.dossier-pay-footer > span { color: var(--tx-muted); font-variant-numeric: tabular-nums; }
+.dossier-pay-footer .ant-btn, .dossier-pay-advance .ant-btn { height: 36px; border-radius: 8px; font-weight: 600; }
+.dossier-pay-footer .ant-segmented, .dossier-pay-advance .ant-segmented { padding: 3px; border-radius: 9px; }
+.dossier-pay-paid-labs { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.dossier-pay-paid-labs li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--tx-line); border-radius: 8px; }
+.dossier-pay-paid-labs li strong { color: var(--tx-success); font-variant-numeric: tabular-nums; }
+.dossier-pay-advance-balance {
+  display: flex; align-items: center; gap: 14px; margin: 0; padding: 14px 16px; border-radius: 10px;
+  background: var(--tx-success-soft); border: 1px solid #abefc6; line-height: 1.55;
+}
+.dossier-pay-advance-balance strong { color: var(--tx-success); font-size: 15px; white-space: nowrap; }
+.dossier-pay-advance { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--tx-line); border-radius: 10px; background: var(--tx-surface-2); }
+.dossier-pay-advance .ant-input-number { width: 200px; border-radius: 8px; }
+.dossier-pay-advance .ant-input-number-input { text-align: right; font-weight: 600; }
+
+/* Bill chuyển khoản payOS */
+.dossier-pay-bill { display: grid; gap: 12px; margin-bottom: 18px; padding: 18px 20px; border: 1px solid #dbe6fe; border-radius: var(--tx-radius); background: linear-gradient(180deg, #f8fbff, #fff); }
+.dossier-pay-bill h3 { margin: 0; font-size: 15px; color: var(--tx-text); }
+.dossier-pay-bill ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.dossier-pay-bill li { padding: 6px 10px; border-radius: 6px; background: #fff; border: 1px solid var(--tx-line-soft); }
+.dossier-pay-bill p { margin: 0; }
+.dossier-pay-bill-total strong { font-size: 20px; color: var(--tx-primary); font-variant-numeric: tabular-nums; }
+.dossier-pay-bill-status { display: inline-flex; width: fit-content; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--tx-warning-soft); color: var(--tx-warning); }
+.dossier-pay-bill-status.is-paid { background: var(--tx-success-soft); color: var(--tx-success); }
+.dossier-pay-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.dossier-pay-qr .ant-qrcode { flex: 0 0 auto; background: #fff; }
+.dossier-pay-qr > div:last-child { display: grid; gap: 6px; color: var(--tx-text-2); }
+
+/* ---------- Màn hẹp ---------- */
+@media (max-width: 950px) {
+  .treatment-sheets-heading { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+@media (max-width: 600px) {
+  .treatment-list.treatment-sheets { padding: 12px 8px; border-radius: 12px; }
+  .treatment-sheet-card-top { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 12px 12px 16px; }
+  .treatment-sheet-card-actions { justify-content: flex-end; flex-wrap: wrap; }
+  .treatment-sheet-body { padding: 12px 10px 16px; gap: 18px; }
+  .treatment-sheet-band > div:not(.treatment-sheet-band-title) { justify-content: flex-start; }
+  .treatment-sheet-actions-bar > .ant-btn { flex: 1 1 auto; }
+  .dossier-pay-footer > strong { flex-basis: 100%; }
+  .dossier-pay-input.ant-input-number { width: 120px; }
+  .dossier-pay-advance .ant-input-number { width: 100%; }
+}
+/* Dưới 900px mỗi hàng của bảng phiếu thành một thẻ, có tên cột bên cạnh giá trị; không cần cuộn ngang. */
+@media screen and (max-width: 900px) {
+  .treatment-sheet-table-scroll { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  .treatment-sheet-table, .treatment-sheet-table tbody, .treatment-sheet-table tr, .treatment-sheet-table form { display: block; width: 100%; }
+  .treatment-sheet-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  /* Bảng kế hoạch: vẫn giữ nút "+" của tiêu đề để thêm hạng mục trên màn hẹp. */
+  .treatment-sheet-plan-table thead { position: static; display: block; width: auto; height: auto; overflow: visible; clip: auto; }
+  .treatment-sheet-plan-table thead tr { display: flex; justify-content: flex-end; }
+  .treatment-sheet-plan-table thead th { display: none; }
+  .treatment-sheet-plan-table thead th:last-child { display: block; width: auto !important; padding: 0 0 8px; border: 0; background: none; }
+  .treatment-sheet-table tbody tr { margin: 0 0 10px; padding: 6px 12px; border: 1px solid var(--tx-line); border-radius: 10px; background: var(--tx-surface); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+  .treatment-sheet-table tbody tr:hover > td { background: transparent; }
+  /* Nhãn cột nằm tuyệt đối bên trái để mọi nội dung (kể cả dòng phụ <small>) dồn ở cột giá trị. */
+  .treatment-sheet-table tbody tr > td {
+    display: block; position: relative; width: auto !important; min-height: 34px;
+    padding: 7px 0 7px calc(36% + 10px); border: 0; border-bottom: 1px dashed var(--tx-line-soft); font-size: 13px; text-align: left !important;
+  }
+  .treatment-sheet-table tbody tr > td::before { position: absolute; left: 0; top: 7px; width: 36%; color: var(--tx-muted); font-size: 12px; font-weight: 600; line-height: 1.45; }
+  .treatment-sheet-table tbody tr > td[colspan] { padding-left: 0; }
+  .treatment-sheet-table tbody tr > td[colspan]::before, .treatment-sheet-table tbody tr > td:last-child::before { content: none !important; }
+  .treatment-sheet-table tbody tr > td:last-child { display: flex; justify-content: flex-end; padding-left: 0; border-bottom: 0; }
+  .treatment-sheet-table tbody tr > td[colspan]:last-child { display: block; }
+  .treatment-sheet-table tbody .treatment-sheet-edit-row > td { padding: 7px 4px 7px calc(36% + 10px); }
+  .treatment-sheet-table tbody .treatment-sheet-edit-row > td:last-child { padding-left: 0; }
+  .treatment-sheet-table tbody tr:last-child > td:not(:last-child) { border-bottom: 1px dashed var(--tx-line-soft); }
+  .treatment-sheet-table .treatment-sheet-edit-row > td:first-child { box-shadow: none; }
+  .treatment-sheet-table tr.treatment-sheet-edit-row { border-color: var(--tx-primary-line); background: #f5f8ff; }
+  .treatment-sheet-plan-table td:nth-child(1)::before { content: "Ngày"; }
+  .treatment-sheet-plan-table td:nth-child(2)::before { content: "Răng"; }
+  .treatment-sheet-plan-table td:nth-child(3)::before { content: "Điều trị/dịch vụ"; }
+  .treatment-sheet-plan-table td:nth-child(4)::before { content: "Thời gian dự kiến (phút)"; }
+  .treatment-sheet-plan-table td:nth-child(5)::before { content: "Ghi chú"; }
+  .treatment-sheet-plan-table td:nth-child(6)::before { content: "Bác sĩ & phụ tá"; }
+  .treatment-sheet-plan-table td:nth-child(7)::before { content: "Chi phí"; }
+  .treatment-sheet-plan-table td:nth-child(8)::before { content: "Giảm giá"; }
+  .treatment-sheet-actual-table td:nth-child(1)::before { content: "Ngày"; }
+  .treatment-sheet-actual-table td:nth-child(2)::before { content: "Răng"; }
+  .treatment-sheet-actual-table td:nth-child(3)::before { content: "Điều trị/dịch vụ"; }
+  .treatment-sheet-actual-table td:nth-child(4)::before { content: "Ghi chú"; }
+  .treatment-sheet-actual-table td:nth-child(5)::before { content: "Bác sĩ & phụ tá"; }
+  .treatment-sheet-actual-table td:nth-child(6)::before { content: "Labo"; }
+  .treatment-sheet-actual-table td:nth-child(7)::before { content: "Chi phí"; }
+  .treatment-sheet-actual-table td:nth-child(8)::before { content: "Giảm giá"; }
+}
+
+/* ---------- Bản in (nút In phiếu) ---------- */
+@media print {
+  .treatment-list.treatment-sheets { padding: 0; background: #fff; }
+  .treatment-sheets-heading > div { border-left: 0; padding-left: 0; }
+  .treatment-sheet-card-top, .treatment-sheet-create-row, .treatment-sheet-tools, .treatment-sheet-actions-bar,
+  .treatment-sheet-table a, .treatment-sheet-table button, .treatment-sheet-edit-row, .treatment-sheet-band-title .ant-btn,
+  .treatment-sheet-notes > .ant-btn, .treatment-sheet-image-tile, .treatment-list-cards ~ .ant-btn { display: none !important; }
+  .treatment-sheet-card:not(.is-open) { display: none; }
+  .treatment-sheet-card, .treatment-sheet-card.is-open { border: 0; border-radius: 0; box-shadow: none; }
+  .treatment-sheet-body { padding: 0; gap: 14px; }
+  .treatment-sheet-print-title { display: block; margin: 0; font-size: 16px; }
+  .treatment-sheet-band > div:not(.treatment-sheet-band-title) > :is(span, strong) { height: auto; padding: 0; border: 0; background: none !important; color: #000 !important; }
+  .treatment-sheet-band h3::before, .treatment-sheet-section-title::before, .treatment-sheet-minor-heading::before { display: none; }
+  .treatment-sheet-table-scroll { overflow: visible; border-radius: 0; border-color: #999; }
+  .treatment-sheet-table { min-width: 0; font-size: 10px; color: #000; }
+  .treatment-sheet-table th, .treatment-sheet-table td { padding: 4px 5px; border-bottom: 1px solid #bbb; background: #fff !important; color: #000; font-size: 10px; }
+  .treatment-sheet-table td small { color: #333; font-size: 9px; }
+  .treatment-sheet-images, .treatment-sheet-notes { padding-top: 8px; border-top: 0; }
+  .treatment-sheet-notes textarea.ant-input { min-height: 0; border-color: #bbb; }
+}
+
+/* Bill QR: hàng tiêu đề + nút kiểm tra/hủy QR, trạng thái đã thanh toán (gộp với main 30/11/2026) */
+.dossier-pay-bill-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dossier-pay-bill-actions { display: flex; gap: 8px; }
+.dossier-pay-bill.is-paid { border-color: #b7eb8f; background: #f6ffed; }
+.dossier-pay-pane > .ant-alert { margin-top: 12px; }

@@ -10,7 +10,7 @@ export type TreatmentItem = {
   id: string; serviceId: number; serviceName: string; region: string | null; unit: string;
   quantity: number; plannedOrder: number; estimatedMinutes: number | null;
   estimatedStart: string | null; estimatedEnd: string | null; agreedUnitPriceVnd: number;
-  decision: 'Proposed' | 'Agreed' | 'Refused' | 'Deferred'; progress: string;
+  decision: 'Proposed' | 'Agreed' | 'Refused' | 'Deferred'; progress: string; displayCompleted?: boolean;
   counseling: string | null; decisionMaker: string | null; representativeBasis: string | null;
   decidedAt: string | null; consentDocumentId: string | null; consentPlanVersion: number | null;
   warrantyPolicy: string | null; warrantyPolicyVersion: string | null; warrantyScope: string | null;
@@ -22,6 +22,7 @@ export type OwnTreatmentSummaryItem = {
   performedItems: { id: string; performedAt: string; serviceName: string; region: string | null;
     quantity: number; unit: string; outcome: string | null }[];
   payments: { id: string; paidOn: string; method: string; totalVnd: number; source: string }[];
+  advanceBalanceVnd: number; // deposit not yet applied to a service or lab fee
 };
 
 // GET /api/me/appointments — MyAppointmentCard của máy chủ (không có branchName: chỉ có ở chi tiết).

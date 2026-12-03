@@ -3,6 +3,7 @@ import { Alert, Button, Descriptions, Form, Input, InputNumber, List, Modal, Spa
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../services/api';
 import type { PatientCodeSequence, PatientCodeSequencePreview } from './generalSettings';
+import { errorMessage } from '../../services/errors';
 
 const base = '/api/system-settings/settings/patient-code-sequence';
 
@@ -17,7 +18,7 @@ export default function PatientCodeSequenceCard({ revision }: { revision: number
 
   async function load() {
     setLoadError(undefined);
-    try { setData(await api<PatientCodeSequence>(base)); } catch (e) { setLoadError((e as Error).message); }
+    try { setData(await api<PatientCodeSequence>(base)); } catch (e) { setLoadError(errorMessage(e)); }
   }
   // A prefix change (new general version) changes the next code shown here.
   useEffect(() => { void load(); }, [revision]);
@@ -48,7 +49,7 @@ export default function PatientCodeSequenceCard({ revision }: { revision: number
       const failure = e as ApiError;
       if (failure.status !== 0) pending.current = null;
       setError(failure); setPreview(null);
-      if (failure.code === 'MSG111') await load();
+      if (failure.code === 'MSG41') await load();
     } finally { setBusy(false); }
   }
 

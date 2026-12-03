@@ -2,6 +2,7 @@ import { Alert, Button, Form, Input, Modal, Select, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type SystemMessage } from '../../services/api';
 import { type Account, roleLabels } from './types';
+import { errorMessage } from '../../services/errors';
 
 type Policy = { requiredLength: number; requireDigit: boolean; requireLowercase: boolean; requireUppercase: boolean; requireNonAlphanumeric: boolean };
 export default function AccountEditor({ account, roles, onClose, onSaved }: {
@@ -26,7 +27,7 @@ export default function AccountEditor({ account, roles, onClose, onSaved }: {
     let active = true;
     setError(null);
     void api<Policy>('/api/auth/policy', {}, false).then(value => { if (active) setPolicy(value); })
-      .catch(e => { if (active) setError((e as Error).message); });
+      .catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, [account, policyRevision]);
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function AccountEditor({ account, roles, onClose, onSaved }: {
     try {
       const current = await api<Account>(`/api/accounts/${account.id}`);
       setLatest(current); setVersion(current.version); setConflict(false); setError(null);
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
     finally { submitting.current = false; setBusy(false); }
   }
   async function save() {
@@ -65,8 +66,8 @@ export default function AccountEditor({ account, roles, onClose, onSaved }: {
       onSaved(result.notification.message);
     } catch (failure) {
       if (failure instanceof Error) setError(failure.message);
-      if (failure instanceof ApiError && failure.code === 'MSG111') setConflict(true);
-      if (failure instanceof ApiError && failure.code === 'MSG139'
+      if (failure instanceof ApiError && failure.code === 'MSG41') setConflict(true);
+      if (failure instanceof ApiError && failure.code === 'MSG46'
         && failure.field && ['userName', 'employeeCode', 'email', 'phone'].includes(failure.field)) {
         form.setFields([{ name: failure.field, errors: [failure.message] }]);
       }

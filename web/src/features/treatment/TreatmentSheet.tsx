@@ -14,6 +14,8 @@ import LabOrderModal, { type LabOrderSummary } from './LabOrderModal';
 import MaterialNotePicker, { mergeMaterialUses, type MaterialUse } from './MaterialNotePicker';
 import DossierPaymentModal from './DossierPaymentModal';
 import type { ActivityPage, SheetActivity, SheetContext } from './sheetTypes';
+import { errorMessage } from '../../services/errors';
+import './treatmentSheet.css';
 
 type Draft = { id: string; kind: 'Plan' | 'Actual'; row: SheetActualPreview; version: number };
 type Editor = { kind: 'plan' | 'actual'; row?: SheetActualPreview; itemId?: string; activity?: SheetActivity; transferItemId?: string };
@@ -28,8 +30,10 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
   const { user } = useAuth();
   // Owner, or staff in an access group granted treatment payments (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026).
   const canCollect = !!user?.effectiveRoles.includes('ClinicOwner') || !!user?.accessAssigned && has('finance.payments.create');
+  const canReadFinance = canCollect || has('finance.read');
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [billableService, setBillableService] = useState<{ dossierId: string; available: boolean } | null>(null);
+  const [paymentSummary, setPaymentSummary] = useState<{ dossierId: string; totalCostVnd: number; paidVnd: number; dueVnd: number; advanceReceivedVnd: number; paidActivityIds: Set<string> } | null>(null);
   const [dossier, setDossier] = useState<TreatmentDossier | null>(null), [context, setContext] = useState<SheetContext | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]), [activities, setActivities] = useState<ActivityPage | null>(null);
   const [error, setError] = useState<string>(), [activityError, setActivityError] = useState<string>();
@@ -63,14 +67,22 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
   useEffect(() => { let live = true; setError(undefined); void load().then(v => { if (live) accept(v); }).catch(e => { if (live) setError(e.message); }); return () => { live = false; }; }, [dossierId, dossierVersion, reload, patientId]);
   useEffect(() => { let live = true; void api<LabOrderSummary[]>(`/api/dossiers/${dossierId}/lab-orders`).then(v => { if (live) setLabOrders(v); }).catch(() => undefined); return () => { live = false; }; }, [dossierId, reload]);
   useEffect(() => {
-    if (!canCollect || dossier?.state === 'Cancelled') return;
+    if (!canReadFinance || dossier?.state === 'Cancelled') { setBillableService(null); setPaymentSummary(null); return; }
     let live = true;
-    setBillableService(null);
-    void api<{ lines: { priceVnd: number }[] }>(`/api/dossiers/${dossierId}/payments/context`)
-      .then(value => { if (live) setBillableService({ dossierId, available: value.lines.some(line => line.priceVnd > 0) }); })
-      .catch(() => { if (live) setBillableService({ dossierId, available: false }); });
+    void api<{ lines: { activityId: string; priceVnd: number; paidVnd: number }[]; labFees?: { activityId: string; totalFeeVnd: number; paidVnd: number }[]; totalCostVnd: number; advanceReceivedVnd: number }>(`/api/dossiers/${dossierId}/payments/context`)
+      .then(value => {
+        if (!live) return;
+        const paidVnd = value.lines.reduce((s, l) => s + l.paidVnd, 0) + (value.labFees ?? []).reduce((s, l) => s + l.paidVnd, 0);
+        const totalCostVnd = value.totalCostVnd ?? (value.lines.reduce((s, l) => s + l.priceVnd, 0) + (value.labFees ?? []).reduce((s, l) => s + l.totalFeeVnd, 0));
+        const paidActivityIds = new Set<string>();
+        value.lines.forEach(l => { if (l.paidVnd > 0) paidActivityIds.add(l.activityId); });
+        (value.labFees ?? []).forEach(l => { if (l.paidVnd > 0) paidActivityIds.add(l.activityId); });
+        setBillableService({ dossierId, available: value.lines.some(line => line.priceVnd > 0) || !!value.labFees?.some(lab => lab.totalFeeVnd > 0) });
+        setPaymentSummary({ dossierId, totalCostVnd, paidVnd, dueVnd: Math.max(0, totalCostVnd - paidVnd), advanceReceivedVnd: value.advanceReceivedVnd ?? 0, paidActivityIds });
+      })
+      .catch(() => { if (live) { setBillableService({ dossierId, available: false }); setPaymentSummary(null); } });
     return () => { live = false; };
-  }, [dossierId, dossier?.state, reload, canCollect]);
+  }, [dossierId, dossier?.state, reload, canReadFinance]);
   useEffect(() => {
     let live = true; setActivityError(undefined); setActivities(null);
     void api<ActivityPage>(`/api/dossiers/${dossierId}/activities?page=${page}&pageSize=20`).then(v => { if (live) setActivities(v); }).catch(e => { if (live) setActivityError(e.message); });
@@ -123,7 +135,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
       await api(`/api/dossiers/${dossierId}/sheet-items/${item.id}${command === 'perform' ? '/perform' : command === 'mark' ? '/display-completion' : ''}`, {
         method: command === 'perform' ? 'POST' : command === 'mark' ? 'PATCH' : 'DELETE', body: JSON.stringify({ ...body, requestKey: actionKey.current.key }) });
       actionKey.current = null; refresh(); return true;
-    } catch (e) { setError((e as Error).message); return false; }
+    } catch (e) { setError(errorMessage(e)); return false; }
     finally { actionGuard.current = false; setBusy(false); }
   }
   function planRow(item: TreatmentItem, id = item.id): SheetActualPreview {
@@ -159,7 +171,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
           requestKey: attempt.confirmKey }) });
       accept({ value: result.dossier, ctx: context, rows: drafts.filter(d => d.id !== attempt.row.id) });
       copying.current = null; refresh();
-    } catch (e) { setCopyError({ message: (e as Error).message, stale: e instanceof ApiError && e.code === 'MSG111' }); }
+    } catch (e) { setCopyError({ message: errorMessage(e), stale: e instanceof ApiError && e.code === 'MSG41' }); }
     finally { actionGuard.current = false; setBusy(false); }
   }
   async function reloadCopy() {
@@ -173,7 +185,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
         attempt.expected = loaded.value.version; attempt.confirmKey = crypto.randomUUID();
         setCopyError({ message: 'Đã đọc phiên bản mới. Bạn có thể thử lại sao chép.', stale: false });
       }
-    } catch (e) { setCopyError({ message: (e as Error).message, stale: true }); }
+    } catch (e) { setCopyError({ message: errorMessage(e), stale: true }); }
     finally { actionGuard.current = false; setBusy(false); }
   }
   // Saves the picked materials straight into the note of a saved activity (same PUT as editing a row).
@@ -220,7 +232,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
     try {
       await api(`/api/dossiers/${dossierId}/sheet-activities/${activity.id}`, { method: 'DELETE', body: JSON.stringify({ ...body, requestKey: actionKey.current.key }) });
       actionKey.current = null; refresh(); return true;
-    } catch (e) { setError((e as Error).message); return false; }
+    } catch (e) { setError(errorMessage(e)); return false; }
     finally { actionGuard.current = false; setBusy(false); }
   }
   async function saveNote() {
@@ -230,7 +242,7 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
     try {
       const result = await api<{ dossier: TreatmentDossier }>(`/api/dossiers/${dossierId}/note`, { method: 'PATCH', body: JSON.stringify({ note, expectedVersion: noteKey.current.version, requestKey: noteKey.current.key }) });
       noteSaved.current = note; noteDirty.current = false; noteKey.current = null; setDossier(result.dossier); onLoaded(result.dossier);
-    } catch (e) { setNoteError((e as Error).message); } finally { setNoteBusy(false); }
+    } catch (e) { setNoteError(errorMessage(e)); } finally { setNoteBusy(false); }
   }
   if (!dossier || !context) return error ? <Alert type="error" message={error} action={<Button onClick={refresh}>Thử lại</Button>} /> : <Skeleton active />;
   const items = dossier.items;
@@ -239,8 +251,12 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
     ...drafts.filter(d=>d.kind==='Plan').map(draft=>({id:draft.id,day:draft.row.date?.slice(0,10) ?? '',order:1000000,item:null as TreatmentItem|null,draft}))
   ].sort((a,b)=>a.day===b.day ? a.order-b.order || a.id.localeCompare(b.id) : !a.day ? 1 : !b.day ? -1 : a.day.localeCompare(b.day));  const gross = items.reduce((s,i) => s + Math.round(i.quantity * i.agreedUnitPriceVnd), 0);
   const discount = items.reduce((s,i) => s + (i.discount?.amountVnd ?? 0), 0);
-  const canPay = dossier.id === dossierId && dossier.state === 'Open' && (activities?.total ?? 0) > 0
-    && billableService?.dossierId === dossierId && billableService.available;
+  // Payment (including a deposit) opens as soon as the plan or the work done carries money.
+  const planHasMoney = items.some(i => Math.round(i.quantity * i.agreedUnitPriceVnd) - (i.discount?.amountVnd ?? 0) > 0);
+  const actualHasMoney = (activities?.items.some(a => Math.round(a.quantity * a.priceSnapshotVnd) - (a.discountSnapshotVnd ?? 0) > 0) ?? false)
+    || labOrders.some(o => o.totalFeeVnd > 0);
+  const canPay = dossier.id === dossierId && dossier.state === 'Open'
+    && (planHasMoney || actualHasMoney || (billableService?.dossierId === dossierId && billableService.available));
   const member = (id?: number | null) => context.members.find(m => m.id === id)?.name ?? '—';
   const canWrite = context.allowedActions.includes('Draft');
   const closeEditor = () => { setEditor(null); write.current = null; refresh(); };
@@ -268,11 +284,23 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
           { key: 'complete', label: item.displayCompleted ? 'Bỏ hoàn tất' : 'Hoàn tất', disabled: !has('treatment.items.update') || !canWrite || busy || !!editor, onClick: () => void act(item,'mark') },
           { key: 'copy', label: 'Sao chép', disabled: !has('treatment.items.create') || !canWrite || busy || !!editor || !!copyError, onClick: () => void copyItem(item) },
           { key: 'edit', label: 'Sửa', disabled: !has('treatment.items.update') || !canWrite || busy || !!editor, onClick: () => edit(item) },
-          { key: 'delete', label: 'Xóa', disabled: !has('treatment.items.delete') || !canWrite || busy || !!editor, onClick: () => { setError(undefined); setDeleting(item); } },
+          { key: 'delete', label: (() => {
+              const linkedPaid = paymentSummary?.dossierId === dossierId && !!activities?.items.some(a => a.itemId === item.id && paymentSummary.paidActivityIds.has(a.id));
+              const itemNet = Math.max(0, Math.round(item.quantity * item.agreedUnitPriceVnd) - (item.discount?.amountVnd ?? 0));
+              const depositLocked = paymentSummary?.dossierId === dossierId && paymentSummary.advanceReceivedVnd > 0 && (gross - discount - itemNet) < paymentSummary.advanceReceivedVnd;
+              return linkedPaid || depositLocked ? 'Xóa (đã thanh toán/trả trước)' : 'Xóa';
+            })(), disabled: !has('treatment.items.delete') || !canWrite || busy || !!editor || (paymentSummary?.dossierId === dossierId && (!!activities?.items.some(a => a.itemId === item.id && paymentSummary.paidActivityIds.has(a.id)) || (paymentSummary.advanceReceivedVnd > 0 && (gross - discount - Math.max(0, Math.round(item.quantity * item.agreedUnitPriceVnd) - (item.discount?.amountVnd ?? 0))) < paymentSummary.advanceReceivedVnd))), onClick: () => { setError(undefined); setDeleting(item); } },
         ] }}><button className="treatment-sheet-row-action" aria-label={`Chức năng ${item.serviceName}`}>⋯</button></Dropdown></td>
       </tr>;})}{editor?.kind === 'plan' && !planRows.some(r=>r.id===(editor.itemId ?? editor.row?.id)) && rowEditor('plan')}
       {!items.length && !editor && !drafts.some(d => d.kind === 'Plan') && <tr><td colSpan={9}>Chưa có hạng mục. Nhấn + để thêm.</td></tr>}</tbody></table></div></section>
-    <section><div className="treatment-sheet-band"><h3>QUÁ TRÌNH ĐIỀU TRỊ/DỊCH VỤ</h3></div>
+    <section><div className="treatment-sheet-band"><h3>QUÁ TRÌNH ĐIỀU TRỊ/DỊCH VỤ</h3>
+      {paymentSummary?.dossierId === dossierId && (paymentSummary.totalCostVnd > 0 || paymentSummary.advanceReceivedVnd > 0) && <div>
+        <span>Tổng chi phí (DV + Labo): {money(paymentSummary.totalCostVnd)}</span>
+        <span>Đã trả: {money(paymentSummary.paidVnd)}</span>
+        <strong>Còn thu: {money(paymentSummary.dueVnd)}</strong>
+        {paymentSummary.advanceReceivedVnd > 0 && <span>Tiền cọc: {money(paymentSummary.advanceReceivedVnd)}</span>}
+      </div>}
+    </div>
       {activityError && <Alert type="error" message={activityError} action={<Button onClick={refresh}>Thử lại</Button>} />}
       <div className="treatment-sheet-table-scroll"><table className="treatment-sheet-table treatment-sheet-actual-table"><thead><tr><th>Ngày</th><th>Răng</th><th>Điều trị/dịch vụ</th><th>Ghi chú</th><th>Bác sĩ & phụ tá</th><th>Labo</th><th>Chi phí</th><th>Giảm giá</th><th /></tr></thead><tbody>
         {activities?.items.filter(a => a.id !== editor?.activity?.id).map(a => <tr key={a.id}><td>{date(a.performedAt)}</td><td>{a.region || '—'}</td><td>{a.serviceNameSnapshot ?? dossier.items.find(i => i.id === a.itemId)?.serviceName ?? context.services.find(s => s.id === a.serviceId)?.name ?? 'Dịch vụ đã lưu'}</td><td><div className="treatment-sheet-note-input"><span>{a.outcome || '—'}</span>
@@ -282,16 +310,18 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
             <Tooltip title="Phiếu labo"><Button className="lab-order-trigger" type="text" size="small" icon={<ExperimentOutlined />} aria-label={`Phiếu labo cho ${a.serviceNameSnapshot ?? 'điều trị'}`}
               disabled={!has('treatment.read') || busy || !!editor} onClick={() => setLabFor(a)} /></Tooltip></div></td><td>{money(Math.round(a.quantity*a.priceSnapshotVnd))}<small>{fees[a.feeStatus] ?? a.feeStatus}</small>{labOrders.find(o => o.activityId === a.id && o.totalFeeVnd > 0) && <small>Phí labo: {money(labOrders.find(o => o.activityId === a.id)!.totalFeeVnd)}</small>}</td><td>{money(a.discountSnapshotVnd ?? 0)}</td>
           <td><div className="treatment-sheet-edit-actions"><Button size="small" title="Sửa" aria-label={`Sửa quá trình ${a.serviceNameSnapshot ?? 'điều trị'}`} disabled={!has('treatment.actuals.update') || !canWrite || busy || !!editor} onClick={() => editActivity(a)}>✎</Button>
-            <Button size="small" title="Xóa" aria-label={`Xóa quá trình ${a.serviceNameSnapshot ?? 'điều trị'}`} disabled={!has('treatment.actuals.delete') || !canWrite || busy || !!editor} onClick={() => { setError(undefined); setDeletingActivity(a); }}>×</Button></div></td></tr>)}
+            {(() => { const isPaid = paymentSummary?.dossierId === dossierId && paymentSummary.paidActivityIds.has(a.id); return (
+            <Button size="small" title={isPaid ? 'Không thể xóa vì mục này đã được thanh toán hoặc trả trước một phần' : 'Xóa'} aria-label={`Xóa quá trình ${a.serviceNameSnapshot ?? 'điều trị'}`} disabled={!has('treatment.actuals.delete') || !canWrite || busy || !!editor || isPaid} onClick={() => { setError(undefined); setDeletingActivity(a); }}>×</Button>
+            ); })()}</div></td></tr>)}
         {activities?.total === 0 && <tr><td colSpan={9}>Phiếu chưa có việc điều trị.</td></tr>}
         {!activities && !activityError && <tr><td colSpan={9}><Skeleton active paragraph={{rows:1}} /></td></tr>}
         {drafts.filter(d => d.kind === 'Actual' && d.id !== editor?.row?.id).map(d => <tr key={d.id}><td>{d.row.date || '—'}</td><td>{d.row.regions?.join(', ')}</td><td>{d.row.serviceName}<small>Nháp</small></td><td>{d.row.note}</td><td>{member(d.row.dentistId)}</td><td>{d.row.labWork}</td><td>{money(d.row.costVnd)}</td><td>—</td><td><Button size="small" disabled={!has('treatment.actuals.create')} onClick={() => setEditor({kind:'actual',row:d.row})}>Sửa nháp</Button></td></tr>)}
         {rowEditor('actual')}
-      </tbody></table></div><Button className="treatment-sheet-create" aria-label="Thêm quá trình điều trị" disabled={!has('treatment.actuals.create') || !canWrite || !!editor || busy} onClick={() => setEditor({kind:'actual'})}>+ Thêm việc đã làm</Button>
-      {canCollect && <Button type="primary" style={{ marginLeft: 12 }}
-        disabled={!canPay} title={!canPay ? 'Cần có dịch vụ có phí trong kế hoạch và quá trình điều trị trước khi thu tiền.' : undefined}
+      </tbody></table></div><div className="treatment-sheet-actions-bar"><Button className="treatment-sheet-create" aria-label="Thêm quá trình điều trị" disabled={!has('treatment.actuals.create') || !canWrite || !!editor || busy} onClick={() => setEditor({kind:'actual'})}>+ Thêm việc đã làm</Button>
+      {canCollect && <Button type="primary" className="treatment-sheet-pay"
+        disabled={!canPay} title={!canPay ? 'Chưa có khoản nào có phí trong kế hoạch hoặc quá trình điều trị nên chưa thu tiền được.' : undefined}
         onClick={() => { if (canPay) setPaymentOpen(true); }}>Trả tiền</Button>}
-      {(activities?.total ?? 0) > 20 && <Pagination current={page} total={activities?.total} pageSize={20} onChange={setPage} />}</section>
+      {(activities?.total ?? 0) > 20 && <Pagination current={page} total={activities?.total} pageSize={20} onChange={setPage} />}</div></section>
     <section className="treatment-sheet-images"><h3 className="treatment-sheet-section-title">HÌNH ẢNH</h3>{has('documents.read') && <PatientImageGallery patientId={patientId} dossierId={dossierId} canUpload={has('documents.upload')} canDelete={has('documents.delete')} />}</section>
     <section className="treatment-sheet-notes"><h3 className="treatment-sheet-minor-heading">GHI CHÚ</h3><Input.TextArea aria-label="Ghi chú hồ sơ" value={note} maxLength={4000} disabled={!has('treatment.dossiers.update') || !canWrite || noteBusy}
       onChange={e => { setNote(e.target.value); noteDirty.current = e.target.value !== noteSaved.current; }} /><Button size="small" loading={noteBusy} disabled={!has('treatment.dossiers.update') || !canWrite || note === noteSaved.current} onClick={() => void saveNote()}>Lưu ghi chú</Button>{noteError && <Alert type="error" message={noteError} />}</section>

@@ -289,3 +289,8 @@ Màn giá và duyệt giảm trừ điều trị (trước đây menu "Dịch v�
 - Trang mục lục Thiết lập hệ thống hiển thị mỗi mục thành một thẻ riêng (biểu tượng, tên, mô tả), gồm cả "Công ty cung cấp vật liệu", "Công ty labo", "Loại công việc labo".
 - Khi vào một mục, chỉ hiển thị danh mục đó; bỏ cột menu danh mục bên trái (Công ty cung cấp vật liệu / Công ty labo / Loại công việc labo).
 - Không đổi API hay quyền.
+
+## Điều chỉnh (28/11/2026): bật `publicBookable` cho dịch vụ ngoài Khám trong Cài đặt đặt lịch
+
+- Màn Cài đặt đặt lịch (`/booking-settings`, API `PUT /api/booking-settings/{branchId}`) cho phép bật/tắt cờ `publicBookable` cho các dịch vụ ngoài `Khám` (`isInitialExamination = false`).
+- Dịch vụ `Khám` (`isInitialExamination = true`) luôn giữ `publicBookable = true` và không cho đổi tên/cờ `isInitialExamination`; các dịch vụ khác khi bật `publicBookable = true` được hiển thị để khách tự đặt online và tiếp nhận/đặt lịch tại quầy (Standard/WalkIn) mà không cần chuyển thành `isInitialExamination`.

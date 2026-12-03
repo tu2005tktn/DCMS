@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Tabs, Tag, Timeline, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Spin, Tabs, Tag, Timeline, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../services/api';
 import AiCariesPanel, { supportsAiAnalysis } from './AiCariesPanel';
@@ -15,7 +15,7 @@ const accessMessage = (e: ApiError) => e.status === 403 ? 'Bạn không có quy�
   : e.status === 401 ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' : e.message;
 
 // S20 detail/viewer/history. Content is fetched with the session and shown through a temporary blob: URL that is
-// revoked on close; only Ready files with the server-granted action can be opened.
+// revoked on close; only Ready files with the server-granted action are auto-previewed and opened.
 export default function DocumentDetailDrawer({ documentId, onClose }: { documentId: string | null; onClose: () => void }) {
   const [doc, setDoc] = useState<DocumentItem | null>(null);
   const [history, setHistory] = useState<DocumentHistoryEntry[] | null>(null);
@@ -24,11 +24,20 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
   const [viewType, setViewType] = useState('');
   const [viewError, setViewError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
-    if (!documentId) return;
+    setViewUrl(null);
+    setViewType('');
+    setViewError(null);
+    if (!documentId) {
+      setDoc(null);
+      setHistory(null);
+      setError(null);
+      return;
+    }
     let active = true;
-    setDoc(null); setHistory(null); setError(null); setViewError(null);
+    setDoc(null); setHistory(null); setError(null);
     Promise.all([documentsApi.detail(documentId), documentsApi.history(documentId)])
       .then(([d, h]) => { if (active) { setDoc(d); setHistory(h); } })
       .catch(e => { if (active) setError(accessMessage(e as ApiError)); });
@@ -36,35 +45,81 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
   }, [documentId]);
 
   useEffect(() => () => { if (viewUrl) URL.revokeObjectURL(viewUrl); }, [viewUrl]);
-  function closeAll() { if (viewUrl) URL.revokeObjectURL(viewUrl); setViewUrl(null); onClose(); }
 
   const canView = doc?.fileState === 'Ready' && doc.allowedActions.includes('view');
   const canDownload = doc?.fileState === 'Ready' && doc.allowedActions.includes('download');
 
-  async function open(disposition: 'inline' | 'attachment') {
-    if (!doc) return;
+  useEffect(() => {
+    if (!doc || !canView) return;
+    let active = true;
+    setOpening(true);
+    setViewError(null);
+    documentsApi.content(doc.documentId, 'inline')
+      .then(blob => {
+        if (!active) return;
+        const url = URL.createObjectURL(blob);
+        setViewUrl(url);
+        setViewType(blob.type || doc.contentType);
+      })
+      .catch(e => {
+        if (active) setViewError(accessMessage(e as ApiError));
+      })
+      .finally(() => {
+        if (active) setOpening(false);
+      });
+    return () => { active = false; };
+  }, [doc?.documentId, doc?.version, canView]);
+
+  function closeAll() {
+    setViewUrl(null);
+    setViewType('');
+    onClose();
+  }
+
+  async function loadInline() {
+    if (!doc || !canView) return;
     setOpening(true); setViewError(null);
     try {
-      const blob = await documentsApi.content(doc.documentId, disposition);
+      const blob = await documentsApi.content(doc.documentId, 'inline');
       const url = URL.createObjectURL(blob);
-      if (disposition === 'attachment') {
-        const a = document.createElement('a');
-        a.href = url; a.download = doc.fileName; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } else { if (viewUrl) URL.revokeObjectURL(viewUrl); setViewUrl(url); setViewType(blob.type); }
+      setViewUrl(url);
+      setViewType(blob.type || doc.contentType);
     } catch (e) { setViewError(accessMessage(e as ApiError)); }
     finally { setOpening(false); }
   }
 
+  async function downloadFile() {
+    if (!doc || !canDownload) return;
+    setDownloading(true); setViewError(null);
+    try {
+      const blob = await documentsApi.content(doc.documentId, 'attachment');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = doc.fileName; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setViewError(accessMessage(e as ApiError)); }
+    finally { setDownloading(false); }
+  }
+
   return <Drawer open={documentId !== null} onClose={closeAll} width={820} destroyOnClose title={doc?.fileName ?? 'Tài liệu'}
     extra={doc && <Space>
-      <Button disabled={!canView} loading={opening} onClick={() => void open('inline')}>Xem</Button>
-      <Button disabled={!canDownload} onClick={() => void open('attachment')}>Tải về</Button></Space>}>
+      {canView && viewUrl && <Button onClick={() => window.open(viewUrl, '_blank', 'noopener,noreferrer')}>Mở tab mới</Button>}
+      <Button type="primary" disabled={!canDownload} loading={downloading} onClick={() => void downloadFile()}>Tải về</Button>
+    </Space>}>
     {error ? <Alert type="error" showIcon message={error} /> : !doc ? <Skeleton active /> : <Tabs items={[
       { key: 'info', label: 'Thông tin', children: <>
         {doc.fileState !== 'Ready' && <Alert className="form-alert" showIcon type={doc.fileState === 'Rejected' ? 'error' : 'info'}
           message={doc.fileState === 'Rejected' ? `Tệp bị từ chối: ${doc.rejectReason ?? 'không đạt kiểm tra'}` : 'Tệp đang được kiểm tra an toàn, chưa thể mở.'} />}
-        {viewError && <Alert className="form-alert" type="error" showIcon message={viewError} />}
+        {canView && (viewError
+          ? <Alert className="form-alert" type="error" showIcon message={viewError}
+              action={<Button size="small" onClick={() => void loadInline()}>Thử lại</Button>} />
+          : opening && !viewUrl
+            ? <div className="document-viewer-loading"><Spin tip="Đang tải xem trước..." /></div>
+            : viewUrl && <div className="document-viewer">
+                {viewType.startsWith('image/') ? <img src={viewUrl} alt={doc.fileName} />
+                  : <iframe src={viewUrl} title={doc.fileName} />}
+              </div>)}
+        {!canView && viewError && <Alert className="form-alert" type="error" showIcon message={viewError} />}
         <Descriptions bordered size="small" column={1} items={[
           { label: 'Trạng thái', children: <Tag color={fileStateColors[doc.fileState]}>{fileStateLabels[doc.fileState]}</Tag> },
           { label: 'Loại', children: documentTypeLabels[doc.documentType] ?? doc.documentType },
@@ -77,12 +132,8 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
           { label: 'Người tải / lúc', children: `${doc.uploaderName} · ${formatStamp(doc.uploadedAt)}` },
           { label: 'Phiên bản', children: doc.version },
         ]} />
-        {viewUrl && <div className="document-viewer">
-          {viewType.startsWith('image/') ? <img src={viewUrl} alt={doc.fileName} />
-            : <iframe src={viewUrl} title={doc.fileName} />}
-        </div>}
         <Typography.Paragraph type="secondary" className="patient-section">
-          Bác sĩ đánh giá lâm sàng tại workspace S19; màn này không có duyệt, công bố hay xóa tài liệu.</Typography.Paragraph>
+          Bác sĩ đánh giá lâm sàng tại màn khám bệnh; màn này không có duyệt, công bố hay xóa tài liệu.</Typography.Paragraph>
       </> },
       ...(supportsAiAnalysis(doc) ? [{ key: 'ai', label: 'AI sâu răng', children: <AiCariesPanel doc={doc} onAnalyzed={a => {
         setDoc(d => d && { ...d, version: d.version + 1, aiAnalyses: [a, ...(d.aiAnalyses ?? []).filter(x => x.analysisId !== a.analysisId)] });

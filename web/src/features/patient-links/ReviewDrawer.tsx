@@ -6,6 +6,8 @@ import {
   auditLabels, formatDate, formatTime, identityMismatches, statusColors, statusLabels,
   type LinkAudit, type LinkDecisionResult, type LinkReviewDetail, type PatientCandidate,
 } from './types';
+import { errorMessage } from '../../services/errors';
+import AuditDiff from '../../components/AuditDiff';
 
 type DecisionMode = 'reject' | 'revoke';
 type Props = { id: number | null; onClose: () => void; onChanged: () => void };
@@ -51,7 +53,7 @@ export default function ReviewDrawer({ id, onClose, onChanged }: Props) {
     try {
       const result = await api<PatientCandidate[]>(`/api/patient-link-reviews/${detail.id}/patients?keyword=${encodeURIComponent(keyword.trim())}`);
       setCandidates(result); setPatientId(null);
-    } catch (failure) { setSearchError((failure as Error).message); }
+    } catch (failure) { setSearchError(errorMessage(failure)); }
     finally { setSearching(false); }
   }
 
@@ -59,7 +61,7 @@ export default function ReviewDrawer({ id, onClose, onChanged }: Props) {
     if (!detail) return;
     setAuditError(null);
     try { setAudit(await api<LinkAudit[]>(`/api/patient-link-reviews/${detail.id}/audit`)); }
-    catch (failure) { setAuditError((failure as Error).message); }
+    catch (failure) { setAuditError(errorMessage(failure)); }
   }
 
   async function submit(path: string, body: object) {
@@ -101,7 +103,7 @@ export default function ReviewDrawer({ id, onClose, onChanged }: Props) {
       : { version: detail.version, decisionReason: values.decisionReason, publicNote: values.publicNote || null });
   }
 
-  const stale = error?.code === 'MSG111';
+  const stale = error?.code === 'MSG41';
   const selectedPatient = candidates?.find(item => item.patient.id === patientId)?.patient;
   const selectedMismatches = detail && selectedPatient ? identityMismatches(detail, selectedPatient) : [];
   return <Drawer open={id != null} onClose={onClose} width={960} destroyOnClose
@@ -193,7 +195,7 @@ export default function ReviewDrawer({ id, onClose, onChanged }: Props) {
         : <Timeline items={audit.map(entry => ({ children: <>
             <Typography.Text strong>{auditLabels[entry.action] ?? entry.action}</Typography.Text> — {entry.actorName} — {formatTime(entry.occurredAt)}
             {entry.reason && <div>Ghi chú: {entry.reason}</div>}
-            <details><summary>Dữ liệu trước/sau</summary><pre>{JSON.stringify({ before: JSON.parse(entry.beforeJson), after: JSON.parse(entry.afterJson) }, null, 2)}</pre></details>
+            <details><summary>Dữ liệu trước/sau</summary><AuditDiff before={entry.beforeJson} after={entry.afterJson} /></details>
           </> }))} /> },
     ]} />}
 

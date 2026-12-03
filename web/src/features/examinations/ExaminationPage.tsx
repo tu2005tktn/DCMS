@@ -10,6 +10,8 @@ import DocumentList, { type DocumentFilters } from '../clinical-documents/Docume
 import { usePatientDocumentContexts } from '../clinical-documents/PatientDocumentsPage';
 import type { DocumentItem } from '../clinical-documents/types';
 import { dispositionLabels, selectedDiagnoses, unscopedDiagnoses, uniqueDiagnoses, findingText, diagnosisText, type ExaminationContent, type ExaminationVersion, type History, type Workspace, type Investigation, type InvestigationPage } from './types';
+import { effectiveFactState, formatMedicalFact } from './medicalFacts';
+import MedicalFactsSection from './MedicalFactsSection';
 import ToothChart from './ToothChart';
 import InvestigationsPanel from './InvestigationsPanel';
 import { surfaceOptions, surfaceText } from './odontogram';
@@ -59,11 +61,11 @@ export default function ExaminationPage() {
     setAmending(false); setAmendReason(''); setEnding(false); setBusy(false);setValidationAttempt(0); setHistory([]); setVersions([]); setTab('exam'); pendingCommand.current = undefined;
     api<Workspace>(`/api/visits/${visitId}/examination`).then(value => {
       if (active) { setW(value); setContent(value.examination?.content ?? value.initialContent); }
-    }).catch(e => { if (active) setError((e as Error).message); }); return () => { active = false; };
+    }).catch(e => { if (active) setError(errorMessage(e)); }); return () => { active = false; };
   }, [visitId]);
   useEffect(() => { if (!w) return; let active = true;
     Promise.all([api<History[]>(`/api/visits/${visitId}/clinical-history`), api<ExaminationVersion[]>(`/api/visits/${visitId}/examination/versions`)])
-      .then(([h, v]) => { if (active) { setHistory(h); setVersions(v); } }).catch(e => { if (active) setError((e as Error).message); });
+      .then(([h, v]) => { if (active) { setHistory(h); setVersions(v); } }).catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, [w, visitId]);
   useEffect(() => {
@@ -122,7 +124,7 @@ export default function ExaminationPage() {
       }) }); if (token !== generation.current) return;
       setW(result); setContent(result.examination?.content ?? result.initialContent); setDirty(false); setValidationAttempt(0); setAmending(false); setAmendReason(''); pendingCommand.current = undefined;
       if (confirm) setTab('summary');
-    } catch (e) { if (token === generation.current) setError((e as ApiError).code === 'MSG111' ? 'Lượt đã thay đổi. Bản nhập vẫn còn; tải lại phiên bản trước khi lưu tiếp.' : (e as Error).message); }
+    } catch (e) { if (token === generation.current) setError((e as ApiError).code === 'MSG41' ? 'Lượt đã thay đổi. Bản nhập vẫn còn; tải lại phiên bản trước khi lưu tiếp.' : errorMessage(e)); }
     finally { if (token === generation.current) setBusy(false); }
   }
   async function investigationsChanged(page: InvestigationPage, mutation: boolean) {
@@ -147,13 +149,13 @@ export default function ExaminationPage() {
     if (busy) return; const token = generation.current; setBusy(true);
     try { const latest = await api<Workspace>(`/api/visits/${visitId}/examination`); if (token !== generation.current) return; setW(latest);
       if (!dirty) setContent(latest.examination?.content ?? latest.initialContent); pendingCommand.current = undefined; setError(undefined);
-    } catch (e) { if (token === generation.current) setError((e as Error).message); } finally { if (token === generation.current) setBusy(false); }
+    } catch (e) { if (token === generation.current) setError(errorMessage(e)); } finally { if (token === generation.current) setBusy(false); }
   }
   async function review(doc: DocumentItem) {
     setError(undefined);
     try { await api(`/api/clinical-documents/${doc.documentId}/review`, { method: 'POST', body: JSON.stringify({ patientId: w!.visit.patientId,
       visitId, expectedVersion: doc.version, requestKey: crypto.randomUUID() }) }); }
-    catch (e) { setError((e as Error).message); throw e; }
+    catch (e) { setError(errorMessage(e)); throw e; }
   }
   async function completeVisit() {
     if (!w || busy || !workReviewed) return;
@@ -167,11 +169,11 @@ export default function ExaminationPage() {
       const result = await api<Workspace>(`/api/visits/${visitId}/complete`, { method: 'POST', body: JSON.stringify({ ...payload, requestKey: pendingCommand.current.key }) });
       if (token !== generation.current) return;
       setW(result); setEnding(false); setWorkReviewed(false); pendingCommand.current = undefined;
-    } catch (e) { if (token === generation.current) setError((e as Error).message); }
+    } catch (e) { if (token === generation.current) setError(errorMessage(e)); }
     finally { if (token === generation.current) setBusy(false); }
   }
   if (!w || !content) return error ? <Alert type="error" message={error} /> : <Spin />;
-  if(w.visit.purpose === 'TreatmentContinuation') return <Navigate replace to={`/patients/${w.visit.patientId}?tab=treatment`} />;
+  if(w.visit.purpose === 'TreatmentContinuation') return <Navigate replace to={w.visit.openVisitPath || `/patients/${w.visit.patientId}?tab=treatment`} />;
   const v = w.visit; const editable = w.allowedActions.includes('save') || amending; const handoff = w.allowedActions.includes('handoff');
   const findings = content.findings;
   function applyTeeth(teeth: number[], condition: string, surfaces: string[], diagnoses: string[], references: ReferenceSnapshot[]) {
@@ -211,10 +213,14 @@ export default function ExaminationPage() {
               ]} />
       <div className="clinical-alerts" aria-label="Cảnh báo y khoa">
         {(['allergies','medicalHistory','medications'] as const).map(name => {
-          const detail = content[name].detail?.trim();
-          return <div key={name} className={detail ? 'clinical-alert present' : 'clinical-alert'}>
+          const fact = content[name];
+          const state = effectiveFactState(fact);
+          const cls = state === 'Present'
+            ? (name === 'allergies' && fact.severity === 'Severe' ? 'clinical-alert present severe' : 'clinical-alert present')
+            : state === 'None' ? 'clinical-alert none' : 'clinical-alert';
+          return <div key={name} className={cls}>
             <strong>{{ allergies: 'Dị ứng', medicalHistory: 'Tiền sử', medications: 'Thuốc đang dùng' }[name]}</strong>
-            <span>{detail || 'Chưa ghi'}</span></div>;
+            <span>{formatMedicalFact(fact, name)}</span></div>;
         })}
       </div>
       {w.allowedActions.includes('start') && <Button aria-label="Bắt đầu khám" type="primary" disabled={busy} loading={busy} onClick={() => void command(true)}>Bắt đầu khám</Button>}
@@ -224,10 +230,7 @@ export default function ExaminationPage() {
         {w.examination?.confirmed && !amending && <Alert type="success" message="Đã hoàn tất khám" description="Kết quả đã được lưu. Xem tổng kết để chọn bước tiếp theo." />}
         <Form layout="vertical" disabled={!editable || busy}>
           <Form.Item label="Lý do khám / triệu chứng" required><Input.TextArea id="exam-symptoms" aria-label="Lý do khám / triệu chứng" value={content.symptoms ?? ''} maxLength={4000} onChange={e => change({ symptoms: e.target.value })} /></Form.Item>
-          <div className="clinical-facts">{(['medicalHistory','allergies','medications'] as const).map((name,i) => <Card size="small" key={name} title={['Tiền sử','Dị ứng','Thuốc đang dùng'][i]} className="clinical-fact">
-            <Input.TextArea aria-label={['Tiền sử','Dị ứng','Thuốc đang dùng'][i]} placeholder="Có thông tin thì ghi vào, không có thì để trống" rows={2} value={content[name].detail ?? ''} maxLength={4000}
-              onChange={e => change({ [name]: { detail: e.target.value, state: e.target.value.trim() ? 'Present' : 'Unknown', verified: false } })} />
-          </Card>)}</div>
+          <MedicalFactsSection content={content} disabled={!editable || busy} onChange={change} />
           {diagnosisOptionsError && <Alert type="error" message="Không tải được danh mục chẩn đoán" description={diagnosisOptionsError} action={<Button onClick={reloadDiagnosisOptions}>Thử lại</Button>} />}
           <div className="exam-workspace">
           <div className="exam-chart-column">
@@ -298,6 +301,7 @@ export default function ExaminationPage() {
         </>}
         {!amending && w.allowedActions.includes('amend') && <Button key="amend-examination" aria-label="Đính chính kết quả" disabled={busy} onClick={() => { setAmending(true); setDirty(true); }}>Đính chính kết quả</Button>}
         {!amending && handoff && <Link to={`/patients/${v.patientId}?tab=treatment&sourceExaminationVisitId=${visitId}&examinationVersion=${w.examination?.version ?? 0}`}><Button type="primary">Lập kế hoạch điều trị</Button></Link>}
+        {!amending && !handoff && v.status === 'ExaminationConfirmed' && user?.permissions.includes('treatment.read') && <Link to={`/patients/${v.patientId}?tab=treatment`}><Button type="primary">Chuyển tới điều trị</Button></Link>}
         {!amending && w.allowedActions.includes('complete') && <Button disabled={busy} onClick={() => { setWorkReviewed(false); setEnding(true); }}>Kết thúc lượt khám</Button>}</Space>
         {v.status === 'ExaminationConfirmed' && <Typography.Paragraph type="secondary" style={{ marginTop: 16 }}>Phiếu khám đã hoàn tất. Kết thúc lượt khám trước khi chuyển sang phiếu điều trị.</Typography.Paragraph>}
       </Card> },
@@ -307,7 +311,7 @@ export default function ExaminationPage() {
           <details><summary>Xem toàn bộ nội dung phiên bản</summary><Descriptions column={1} size="small" items={[
             { label: 'Lý do khám / triệu chứng', children: version.content.symptoms ?? 'Chưa ghi' },
             ...(['medicalHistory', 'allergies', 'medications'] as const).map((name, i) => ({ label: ['Tiền sử', 'Dị ứng', 'Thuốc đang dùng'][i],
-              children: version.content[name].detail?.trim() ? version.content[name].detail : 'Chưa ghi' })),
+              children: formatMedicalFact(version.content[name], name) })),
             { label: 'Kết quả khám', children: version.content.findings.map((f, i) => <div key={i}>{f.tooth ? `Răng ${f.tooth}` : f.region || 'Chưa chọn vùng'}: {findingText(f) || 'Chưa ghi tình trạng'} {surfaceText(f.surfaces) && `(${surfaceText(f.surfaces)})`}</div>) },
             { label: 'Dặn dò / lời khuyên', children: version.content.advice ?? 'Chưa ghi' },
             { label: 'Hướng xử trí', children: dispositionLabels[version.content.disposition ?? ''] ?? 'Chưa ghi' },
@@ -331,3 +335,4 @@ export default function ExaminationPage() {
   </>;
 }
 import { usePermissions } from '../authentication/usePermissions';
+import { errorMessage } from '../../services/errors';

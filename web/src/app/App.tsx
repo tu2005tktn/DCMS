@@ -38,6 +38,7 @@ import CommercialTreatmentPage from '../features/treatment/CommercialTreatmentPa
 
 import ItemPlansPage from '../features/treatment/ItemPlansPage';
 import CustomerPrescriptionsPage, { CustomerPrescriptionDetailPage } from '../features/customer-prescriptions/CustomerPrescriptionsPage';
+import { errorMessage } from '../services/errors';
 
 function LegacyCommercialRedirect() {
   const { search } = useLocation();
@@ -127,7 +128,7 @@ function Home() {
   const [error, setError] = useState<string | null>(null);
   return <><Typography.Title level={2}>Tài khoản của tôi</Typography.Title>
     <Card title={user?.fullName} extra={<Button aria-label="Cập nhật quyền" loading={busy} onClick={() => {
-      setBusy(true); setError(null); void refresh().catch(e => setError((e as Error).message)).finally(() => setBusy(false));
+      setBusy(true); setError(null); void refresh().catch(e => setError(errorMessage(e))).finally(() => setBusy(false));
     }}>Cập nhật quyền</Button>}>
       {error && <Alert type="error" message={error} showIcon className="form-alert" />}
       <Typography.Paragraph>Tên đăng nhập: <strong>{user?.userName}</strong></Typography.Paragraph>

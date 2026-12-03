@@ -3,6 +3,7 @@ import { Alert, Button, Card, Checkbox, Empty, Input, InputNumber, Select, Space
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
+import { errorMessage } from '../../services/errors';
 
 type Service = { id: number; name: string; durationMinutes: number; active: boolean; publicBookable: boolean; isInitialExamination?: boolean };
 type Settings = { branchId: number; slotIntervalMinutes: number; version: number; services: Service[] };
@@ -23,7 +24,7 @@ export default function BookingSettingsPage() {
     let active = true;
     api<{ id: number; name: string }[]>('/api/booking-settings/options')
       .then(value => { if (active) { setBranches(value); setBranchId(current => value.some(b => b.id === current) ? current : value[0]?.id); } })
-      .catch(failure => { if (active) setError((failure as Error).message); });
+      .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
   }, [revision]);
   useEffect(() => {
@@ -32,7 +33,7 @@ export default function BookingSettingsPage() {
     setLoading(true); setSettings(null); setError(null); setNotice(null); setDirty(false); retry.current = null;
     api<Settings>(`/api/booking-settings/${branchId}`)
       .then(value => { if (active) setSettings(value); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [branchId, revision]);
@@ -50,12 +51,11 @@ export default function BookingSettingsPage() {
         body: JSON.stringify({ ...payload, requestKey: retry.current.key }) });
       setSettings(result); setDirty(false); retry.current = null;
       setNotice('Đã lưu cấu hình. Các lịch hẹn đã đặt giữ nguyên thời lượng.');
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
     finally { setSaving(false); }
   }
   return <>
     <Typography.Title level={2}>Cài đặt đặt lịch</Typography.Title>
-    <Typography.Paragraph>Khám lần đầu / đợt mới chỉ có dịch vụ Khám. Nhập bước chia giờ và thời lượng Khám tại đây. Các dịch vụ điều trị giữ riêng để dùng theo phác đồ của bệnh nhân.</Typography.Paragraph>
     {error && <Alert className="form-alert" type="error" showIcon message={error}
       action={<Button disabled={!has('booking-settings.manage') || saving} onClick={() => setRevision(value => value + 1)}>{dirty ? 'Bỏ thay đổi và tải lại' : 'Thử lại'}</Button>} />}
     {notice && <Alert className="form-alert" type="success" showIcon message={notice} />}
@@ -81,7 +81,9 @@ export default function BookingSettingsPage() {
               onChange={value => update({ ...settings, services: settings.services.map((v, i) => i === index ? { ...v, durationMinutes: value ?? 0 } : v) })} /> },
             { title: 'Hoạt động', width: 120, render: (_, s, index) => <Checkbox aria-label={`Dịch vụ hoạt động ${index + 1}`} checked={s.active} disabled={!has('booking-settings.manage') || saving}
               onChange={event => update({ ...settings, services: settings.services.map((v, i) => i === index ? { ...v, active: event.target.checked } : v) })} /> },
-            { title: 'Dùng cho', width: 170, render: (_, s) => s.isInitialExamination ? 'Khám lần đầu / đợt mới' : 'Điều trị theo phác đồ' },
+            { title: 'Cho đặt online', width: 130, render: (_, s, index) => <Checkbox aria-label={`Cho đặt online ${index + 1}`} checked={s.isInitialExamination || s.publicBookable} disabled={!has('booking-settings.manage') || saving || s.isInitialExamination}
+              onChange={event => update({ ...settings, services: settings.services.map((v, i) => i === index ? { ...v, publicBookable: event.target.checked } : v) })} /> },
+            { title: 'Dùng cho', width: 190, render: (_, s) => s.isInitialExamination ? 'Khám lần đầu / đợt mới' : s.publicBookable ? 'Đặt lịch online & điều trị' : 'Điều trị theo phác đồ' },
           ]} />
         <Space wrap style={{ marginTop: 24 }}>
           <Button disabled={!has('booking-settings.manage') || saving || settings.services.length >= 500} onClick={() => update({ ...settings,

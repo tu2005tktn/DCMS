@@ -101,6 +101,26 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
         if (code != null) Assert.Equal(code, (await response.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
     }
 
+    [Fact] public async Task DayListPutsMissedBookingsFirstThenUpcomingThenCheckedInThenClosed()
+    {
+        var s = await Prepare(); using var client = await Login();
+        using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        Appointment At(string name, string status, int seconds) => new() { Code = "AP-" + Guid.NewGuid().ToString("N"), BranchId = s.BranchId,
+            DentistId = s.DentistId, ChairId = s.ChairId, ServiceId = s.ServiceId, AttendeeName = name, Status = status,
+            BookingInfo = new AppointmentBookingInfo { BookerName = "SYNTHETIC", BookerContact = "0912345678", AttendeeRelation = "Self" },
+            StartAt = fixture.Clock.Now.AddSeconds(seconds), EndAt = fixture.Clock.Now.AddSeconds(seconds).AddMinutes(15), CreatedAt = fixture.Clock.Now };
+        db.AddRange(At("closed-1", "NoShow", -10), At("closed-2", "Cancelled", -9), At("in-1", "CheckedIn", -8), At("in-2", "InProgress", -7),
+            At("missed-2", "Confirmed", -1), At("upcoming-2", "Confirmed", 2), At("missed-1", "Confirmed", -2), At("upcoming-1", "Confirmed", 1),
+            At("closed-3", "Completed", -6));
+        await db.SaveChangesAsync();
+
+        var page = await client.GetFromJsonAsync<ReceptionPage<ReceptionAppointment>>(
+            $"/api/reception/appointments?branchId={s.BranchId}&date={Today:yyyy-MM-dd}&page=1&pageSize=20");
+
+        Assert.Equal(["missed-1", "missed-2", "upcoming-1", "upcoming-2", "in-1", "in-2", "closed-1", "closed-2", "closed-3"],
+            page!.Items.Where(x => x.AppointmentId != s.AppointmentId).Select(x => x.AttendeeName));
+    }
+
     [Fact] public async Task CheckInLinksActualAttendeeAndExposesSameVisitToAssignedDentistWithoutSideEffects()
     {
         var s = await Prepare(false); using var client = await Login();
@@ -108,7 +128,7 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
         var patientsBefore = await db.Patients.CountAsync(); var linksBefore = await db.PatientAccountLinks.CountAsync();
         var v = await Check(client, s); Assert.Equal("Queued", v.Status); Assert.Equal("CheckedIn", v.AppointmentStatus); Assert.Equal(s.PatientId, v.PatientId);
         Assert.Equal(fixture.Clock.Now, v.ArrivalAt);
-        using var dentist = await Login("dentist.demo"); var read = await dentist.GetFromJsonAsync<VisitResult>($"/api/visits/{v.VisitId}");
+        using var dentist = await Login("dentist.demo"); var read = (await dentist.GetFromJsonAsync<ReceptionDetail>($"/api/reception/appointments/{v.AppointmentId}"))!.Visit;
         Assert.Equal(v.VisitId, read!.VisitId); Assert.Equal(s.AppointmentId, read.AppointmentId);
         var queue = await dentist.GetFromJsonAsync<ReceptionPage<VisitResult>>($"/api/reception/queue?branchId={s.BranchId}&date={Today:yyyy-MM-dd}");
         Assert.Single(queue!.Items); Assert.Equal(v.VisitId, queue.Items[0].VisitId);
@@ -116,6 +136,54 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
         Assert.Single(await db.Set<VisitAudit>().Where(x => x.VisitId == v.VisitId).ToArrayAsync());
         Assert.Equal("CheckedIn", (await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == s.AppointmentId)).Status);
         Assert.Equal(0, await db.AppointmentOutboxEvents.CountAsync(x => x.AggregateId == s.AppointmentId));
+    }
+
+    [Fact] public async Task CheckInAutoLinksPublicSelfAndFamilyBookerAccounts()
+    {
+        var s = await Prepare(false);
+        using var assistant = await Login();
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+
+        // 1) Self booking by Public account -> auto verifies PatientAccountLink + Patient role
+        var selfUser = new ApplicationUser { UserName = "selfbook." + Guid.NewGuid().ToString("N")[..8], FullName = "SYNTHETIC người đến", AccountType = "Public", IsActive = true };
+        Assert.True((await users.CreateAsync(selfUser, fixture.Password)).Succeeded);
+        Assert.True((await users.AddToRoleAsync(selfUser, "Guest")).Succeeded);
+        var selfAppt = await db.Appointments.SingleAsync(x => x.Id == s.AppointmentId);
+        selfAppt.BookerAccountId = selfUser.Id;
+        selfAppt.BookingInfo = new AppointmentBookingInfo { BookerName = selfUser.FullName, BookerContact = "0912345678", AttendeeRelation = "Self" };
+        await db.SaveChangesAsync();
+
+        var selfVisit = await Check(assistant, s);
+        var patientAfterSelf = await assistant.GetFromJsonAsync<DCMS.Application.Features.Patients.PatientDetail>($"/api/patients/{s.PatientId}");
+        Assert.Equal(selfUser.UserName, patientAfterSelf!.Link.VerifiedAccountUserName);
+        var freshRoles = (await db.Users.AsNoTracking().SingleAsync(x => x.Id == selfUser.Id)).AssignedRoles;
+        Assert.Contains(AccountRoles.Patient, freshRoles);
+        Assert.Equal(selfVisit.PatientId, s.PatientId);
+
+        // 2) Relative booking with FamilyMemberId -> auto grants DefaultFamilyBooking + DelegatedLinks
+        var s2 = await Prepare(false);
+        var relUser = new ApplicationUser { UserName = "relbook." + Guid.NewGuid().ToString("N")[..8], FullName = "Người đặt hộ", AccountType = "Public", IsActive = true };
+        Assert.True((await users.CreateAsync(relUser, fixture.Password)).Succeeded);
+        Assert.True((await users.AddToRoleAsync(relUser, "Guest")).Succeeded);
+        var relPatient = new PatientProfile { PatientCode = "REL-" + Guid.NewGuid().ToString("N")[..8], FullName = "Bé Người Thân", NormalizedName = "BE NGUOI THAN", BirthDate = new DateOnly(2016, 4, 10), CreatedAt = fixture.Clock.Now, UpdatedAt = fixture.Clock.Now };
+        var member = new DCMS.Domain.Features.FamilyMembers.FamilyMember { OwnerAccountId = relUser.Id, FullName = "Bé Người Thân", Relationship = "Child", BirthDate = new DateOnly(2016, 4, 10) };
+        db.AddRange(relPatient, member);
+        await db.SaveChangesAsync();
+        var relAppt = await db.Appointments.SingleAsync(x => x.Id == s2.AppointmentId);
+        relAppt.BookerAccountId = relUser.Id;
+        relAppt.FamilyMemberId = member.Id;
+        relAppt.AttendeeName = member.FullName;
+        relAppt.BookingInfo = new AppointmentBookingInfo { BookerName = relUser.FullName, BookerContact = "0912345679", AttendeeRelation = "Relative", AttendeeBirthDate = member.BirthDate };
+        await db.SaveChangesAsync();
+
+        var relSetup = s2 with { PatientId = relPatient.Id };
+        await Check(assistant, relSetup);
+        var patientAfterRel = await assistant.GetFromJsonAsync<DCMS.Application.Features.Patients.PatientDetail>($"/api/patients/{relPatient.Id}");
+        Assert.Null(patientAfterRel!.Link.VerifiedAccountUserName);
+        var delegated = Assert.Single(patientAfterRel.Link.DelegatedLinks!);
+        Assert.Equal((relUser.UserName, "Child"), (delegated.AccountUserName, delegated.Relationship));
     }
     [Fact] public async Task ConcurrentSameAndDifferentKeysAndTwoStaffCreateOneVisitAndOneAudit()
     {
@@ -132,43 +200,66 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
         var s = await Prepare(); using var client = await Login(); var command = Command(s); var first = await Check(client, s, command);
         using (var scope = fixture.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>(); var v = await db.Visits.SingleAsync(x => x.Id == first.VisitId); v.Status = status; v.Version++; await db.SaveChangesAsync(); }
         var replay = await Check(client, s, command); Assert.Equal(first.VisitId, replay.VisitId); Assert.Equal(status, replay.Status); Assert.Equal(2, replay.VisitVersion); Assert.True(replay.Replayed);
-        await Error(await client.PostAsJsonAsync(Path(s), command with { Note = "changed" }), HttpStatusCode.Conflict, "MSG111");
+        await Error(await client.PostAsJsonAsync(Path(s), command with { Note = "changed" }), HttpStatusCode.Conflict, "MSG41");
     }
     [Theory] [InlineData("Cancelled")] [InlineData("NoShow")] [InlineData("Completed")]
     public async Task IneligibleAppointmentNeverCreatesVisit(string status)
     {
         var s = await Prepare(); using var client = await Login();
         using (var scope = fixture.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>(); (await db.Appointments.SingleAsync(x => x.Id == s.AppointmentId)).Status = status; await db.SaveChangesAsync(); }
-        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, status == "NoShow" ? "MSG47" : "MSG42");
+        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, status == "NoShow" ? "MSG36" : "MSG34");
     }
     [Theory] [InlineData(-1)] [InlineData(1)]
     public async Task AppointmentOnAnotherClinicDayIsExplainedBeforeSubmitAndRejected(int day)
     {
         var s = await Prepare(dayOffset: day); using var client = await Login(); var detail = await client.GetFromJsonAsync<ReceptionDetail>($"/api/reception/appointments/{s.AppointmentId}");
         Assert.False(detail!.Appointment.CanCheckIn); Assert.NotNull(detail.Appointment.IneligibleReason);
-        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, "MSG42");
+        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, "MSG34");
     }
     [Fact] public async Task SamePhoneDoesNotMatchAnotherPatientAndIdentityConfirmationIsRequired()
     {
         var s = await Prepare(false); using var client = await Login(); int other;
         using (var scope = fixture.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>(); var p = new PatientProfile { PatientCode = Guid.NewGuid().ToString("N"), FullName = "SYNTHETIC khác người", Phone = "0912345678", CreatedAt = fixture.Clock.Now, UpdatedAt = fixture.Clock.Now }; db.Add(p); await db.SaveChangesAsync(); other = p.Id; }
-        await Error(await client.PostAsJsonAsync(Path(s), Command(s) with { PatientId = other }), HttpStatusCode.Conflict, "MSG43");
+        await Error(await client.PostAsJsonAsync(Path(s), Command(s) with { PatientId = other }), HttpStatusCode.Conflict, "MSG35");
         await Error(await client.PostAsJsonAsync(Path(s), Command(s) with { IdentityConfirmed = false }), HttpStatusCode.BadRequest);
         await Check(client, s);
     }
     [Fact] public async Task ArchivedPatientAndStaleVersionAreRejectedWithoutPartialWrite()
     {
-        var s = await Prepare(); using var client = await Login(); await Error(await client.PostAsJsonAsync(Path(s), Command(s) with { ExpectedVersion = 2 }), HttpStatusCode.Conflict, "MSG111");
+        var s = await Prepare(); using var client = await Login(); await Error(await client.PostAsJsonAsync(Path(s), Command(s) with { ExpectedVersion = 2 }), HttpStatusCode.Conflict, "MSG41");
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         (await db.Patients.SingleAsync(x => x.Id == s.PatientId)).IsArchived = true; await db.SaveChangesAsync();
-        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, "MSG202"); Assert.Equal(0, await db.Visits.CountAsync(x => x.AppointmentId == s.AppointmentId));
+        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, "MSG51"); Assert.Equal(0, await db.Visits.CountAsync(x => x.AppointmentId == s.AppointmentId));
     }
     [Fact] public async Task AppointmentFollowUpSourceIsCarriedByServer()
     {
         var s = await Prepare(); var source = Guid.NewGuid(); using var client = await Login();
-        using (var scope = fixture.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>(); var appointment = await db.Appointments.SingleAsync(x => x.Id == s.AppointmentId); var dossier = new DCMS.Domain.Features.Treatment.TreatmentDossier { Id = source, PatientId = appointment.PatientId!.Value, BranchId = appointment.BranchId, DentistId = appointment.DentistId, Code = "RCP-" + source.ToString("N"), StartedOn = DateOnly.FromDateTime(DateTime.UtcNow), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow }; db.Add(dossier); await db.SaveChangesAsync(); appointment.DossierId = source; await db.SaveChangesAsync(); }
+        Guid itemId;
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            var appointment = await db.Appointments.SingleAsync(x => x.Id == s.AppointmentId);
+            var svc = new SchedulingService { BranchId = s.BranchId, Name = "Trám răng test", Unit = "răng", PublicDurationMinutes = 30, ReferenceUnitPriceVnd = 300000 };
+            db.Add(svc); await db.SaveChangesAsync();
+            var dossier = new DCMS.Domain.Features.Treatment.TreatmentDossier { Id = source, PatientId = appointment.PatientId!.Value, BranchId = appointment.BranchId, DentistId = appointment.DentistId, Code = "RCP-" + source.ToString("N"), StartedOn = DateOnly.FromDateTime(DateTime.UtcNow), CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+            var item = new DCMS.Domain.Features.Treatment.TreatmentItem { DossierId = source, ServiceId = svc.Id, ServiceName = svc.Name, Unit = svc.Unit, Quantity = 1, AgreedUnitPriceVnd = 300000, PlannedOrder = 1 };
+            dossier.Items.Add(item); db.Add(dossier); await db.SaveChangesAsync();
+            itemId = item.Id;
+            appointment.Kind = "FollowUp"; appointment.DossierId = source; await db.SaveChangesAsync();
+        }
+        var preDetail = await client.GetFromJsonAsync<ReceptionDetail>($"/api/reception/appointments/{s.AppointmentId}");
+        Assert.Equal(("FollowUp", source), (preDetail!.Appointment.Kind, preDetail.Appointment.DossierId));
         var v = await Check(client, s, Command(s) with { Purpose = "TreatmentContinuation" });
+        Assert.Equal($"/patients/{s.PatientId}?tab=treatment&dossierId={source}&visitId={v.VisitId}", v.OpenVisitPath);
         using (var scope = fixture.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>(); var audit = await db.Set<VisitAudit>().SingleAsync(x => x.VisitId == v.VisitId && x.Action == "CheckIn"); Assert.Contains(source.ToString(), audit.AfterJson); }
+
+        using var dentist = await Login("dentist.demo");
+        var performed = await dentist.PostAsJsonAsync($"/api/dossiers/{source}/sheet-items/{itemId}/perform",
+            new { expectedVersion = 1, requestKey = Guid.NewGuid() });
+        Assert.True(performed.IsSuccessStatusCode, await performed.Content.ReadAsStringAsync());
+
+        var afterDetail = await client.GetFromJsonAsync<ReceptionDetail>($"/api/reception/appointments/{s.AppointmentId}");
+        Assert.Equal(("Completed", "Completed"), (afterDetail!.Visit!.Status, afterDetail.Appointment.Status));
     }
     [Fact] public async Task BackdatingRequiresExplicitCurrentGrantAndReason()
     {
@@ -190,11 +281,11 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
     [Fact] public async Task DentistOwnScopeAndRevokedBranchApplyToReadAndReplay()
     {
         var s = await Prepare(); using var client = await Login(); var command = Command(s); var v = await Check(client, s, command);
-        using var owner = await Login("owner.demo"); Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/visits/{v.VisitId}")).StatusCode); // chủ phòng khám xem mọi chi nhánh (S58-BRANCHES-AND-CHAIRS §4)
+        using var owner = await Login("owner.demo"); Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/reception/appointments/{v.AppointmentId}")).StatusCode); // chủ phòng khám xem mọi chi nhánh (S58-BRANCHES-AND-CHAIRS §4)
         using var dual = await Login("dual.demo"); using var dentist = await Login("dentist.demo");
         var queue = await dentist.GetFromJsonAsync<ReceptionPage<VisitResult>>($"/api/reception/queue?branchId={s.BranchId}&date={Today:yyyy-MM-dd}&dentistId={s.AssistantId}"); Assert.Single(queue!.Items);
         using (var scope = fixture.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>(); (await db.LoadMemberAsync(s.BranchId, s.AssistantId)).Active = false; await db.SaveChangesAsync(); }
-        await Error(await client.GetAsync($"/api/visits/{v.VisitId}"), HttpStatusCode.Forbidden); await Error(await client.PostAsJsonAsync(Path(s), command), HttpStatusCode.Forbidden);
+        await Error(await client.GetAsync($"/api/reception/appointments/{v.AppointmentId}"), HttpStatusCode.Forbidden); await Error(await client.PostAsJsonAsync(Path(s), command), HttpStatusCode.Forbidden);
     }
     [Theory] [InlineData("chair")] [InlineData("dentist")] [InlineData("patient")]
     public async Task RecheckBlocksOverlappingResourcesAndLeavesNoPartialReception(string kind)
@@ -207,18 +298,18 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
             ChairId = kind == "chair" ? s.ChairId : otherChair, ServiceId = s.ServiceId, StartAt = a.StartAt, EndAt = a.EndAt,
             PatientId = kind == "patient" ? s.PatientId : null, AttendeeName = "SYNTHETIC blocker", CreatedAt = fixture.Clock.Now,
             BookingInfo = new() { BookerName = "SYNTHETIC" } }); await db.SaveChangesAsync();
-        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, kind == "chair" ? "MSG28" : "MSG27");
+        await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.Conflict, kind == "chair" ? "MSG23" : "MSG22");
         Assert.Equal(0, await db.Visits.CountAsync(x => x.AppointmentId == s.AppointmentId)); Assert.Equal("Confirmed", (await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == s.AppointmentId)).Status);
     }
     [Fact] public async Task QuickBookingUsesExistingCommandThenCheckInAndResourceConflictsAreRejected()
     {
         var s = await Prepare(); using var client = await Login();
-        var available = (await client.GetFromJsonAsync<AvailabilityResult>($"/api/availability?branchId={s.BranchId}&dentistId={s.DentistId}&serviceId={s.ServiceId}&date={Today:yyyy-MM-dd}&durationMinutes=15"))!;
+        var available = (await client.GetFromJsonAsync<AvailabilityResult>($"/api/availability?branchId={s.BranchId}&dentistId={s.DentistId}&serviceId={s.ServiceId}&date={Today:yyyy-MM-dd}&durationMinutes=30"))!;
         var slot = available.Slots.First(x => x.Start > fixture.Clock.Now);
         var booking = new CreateAppointmentRequest(s.BranchId, new BookerContact("SYNTHETIC người đặt", "0912345678", null), new AppointmentAttendee(s.PatientId, "SYNTHETIC người đến", null),
-            "Relative", "WalkIn", "InPerson", s.ServiceId, null, s.DentistId, slot.ChairId, slot.Start, 15, null, "Vãng lai còn nguồn lực", Guid.NewGuid(), slot.ScheduleVersion, null, slot.BookingSettingsVersion);
+            "Relative", "WalkIn", "InPerson", s.ServiceId, null, s.DentistId, slot.ChairId, slot.Start, 30, null, "Vãng lai còn nguồn lực", Guid.NewGuid(), slot.ScheduleVersion, null, slot.BookingSettingsVersion);
         var response = await client.PostAsJsonAsync("/api/appointments", booking); Assert.Equal(HttpStatusCode.Created, response.StatusCode); var created = (await response.Content.ReadFromJsonAsync<AppointmentResult>())!;
-        await Error(await client.PostAsJsonAsync("/api/appointments", booking with { RequestKey = Guid.NewGuid() }), HttpStatusCode.Conflict, "MSG27");
+        await Error(await client.PostAsJsonAsync("/api/appointments", booking with { RequestKey = Guid.NewGuid() }), HttpStatusCode.Conflict, "MSG22");
         var v = await Check(client, s with { AppointmentId = created.AppointmentId }); Assert.Equal(created.AppointmentId, v.AppointmentId);
     }
     [Fact] public async Task CancelRaceNeverLeavesCancelledAppointmentWithAQueuedVisit()
@@ -251,7 +342,7 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
             """);
         try
         {
-            await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.ServiceUnavailable, "MSG144");
+            await Error(await client.PostAsJsonAsync(Path(s), Command(s)), HttpStatusCode.ServiceUnavailable, "MSG49");
             Assert.Equal(0, await db.Visits.CountAsync(x => x.AppointmentId == s.AppointmentId));
             Assert.Equal("Confirmed", (await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == s.AppointmentId)).Status);
             Assert.Equal(0, await db.AppointmentChanges.CountAsync(x => x.AppointmentId == s.AppointmentId));
@@ -297,7 +388,7 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"VISIT\" SET \"Purpose\"='TreatmentContinuation', \"DossierId\"={source}, \"AdditionalConcern\"='Legacy concern' WHERE \"Id\"={original.VisitId}");
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"CLINICAL_SOURCE_REFERENCE\" VALUES ({source},{s.PatientId},{s.BranchId},'Legacy course','Needs clinical review')");
         await db.Database.MigrateAsync();
-        var adopted = await client.GetFromJsonAsync<VisitResult>($"/api/visits/{original.VisitId}");
+        var adopted = (await client.GetFromJsonAsync<ReceptionDetail>($"/api/reception/appointments/{original.AppointmentId}"))!.Visit;
         Assert.Equal(original.VisitId, adopted!.VisitId); Assert.Equal(original.ArrivalAt, adopted.ArrivalAt);
         Assert.Equal("Legacy concern", adopted.Note);
         Assert.Equal(original.VisitId, (await Check(client, s, command)).VisitId);
@@ -311,6 +402,6 @@ public sealed class ReceptionApiTests(ReceptionFixture fixture) : IClassFixture<
         await db.GetService<IMigrator>().MigrateAsync(previous);
         await db.Database.MigrateAsync(); // Restore the current model after a data-preserving legacy rollback.
         Assert.Equal(2, await db.Visits.CountAsync());
-        Assert.Equal(original.VisitId, (await client.GetFromJsonAsync<VisitResult>($"/api/visits/{original.VisitId}"))!.VisitId);
+        Assert.Equal(original.VisitId, (await client.GetFromJsonAsync<ReceptionDetail>($"/api/reception/appointments/{original.AppointmentId}"))!.Visit!.VisitId);
     }
 }

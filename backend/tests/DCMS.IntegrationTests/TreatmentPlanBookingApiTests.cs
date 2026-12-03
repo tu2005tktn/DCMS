@@ -24,7 +24,7 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
     private int outboxBefore;
 
     private async Task AssertRejectedWithoutWrites(Setup s, HttpResponseMessage response,
-        HttpStatusCode expectedStatus = HttpStatusCode.Conflict, string expectedCode = "MSG230")
+        HttpStatusCode expectedStatus = HttpStatusCode.Conflict, string expectedCode = "MSG54")
     {
         Assert.Equal(expectedStatus, response.StatusCode);
         Assert.Equal(expectedCode, (await response.Content.ReadFromJsonAsync<DCMS.Application.Common.SystemMessage>())!.Code);
@@ -89,7 +89,7 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
     {
         var s = await Prepare(); using var client = await Login();
         await AssertRejectedWithoutWrites(s, await Book(client, s, s.Dossier, false),
-            HttpStatusCode.BadRequest, "APPOINTMENT_PATIENT_CONSENT_REQUIRED");
+            HttpStatusCode.BadRequest, "MSG65");
         Assert.Equal(HttpStatusCode.Created, (await Book(client, s, s.Dossier)).StatusCode);
     }
 
@@ -234,6 +234,22 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
     }
 
     [Theory]
+    [InlineData(10)]
+    [InlineData(20)]
+    public async Task NextVisitCandidatePreservesEditedEstimatedMinutes(int estimatedMinutes)
+    {
+        var s = await Prepare(); using var client = await Login();
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            (await db.TreatmentItems.SingleAsync(x => x.Id == s.Item)).EstimatedMinutes = estimatedMinutes;
+            await db.SaveChangesAsync();
+        }
+        var candidate = Assert.Single(await Candidates(client, s), x => x.DossierId == s.Dossier);
+        Assert.Equal(estimatedMinutes, candidate.DurationMinutes);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(481)]
     public async Task EditedDurationOutsideBoundsDoesNotCreateBooking(int durationMinutes)
@@ -259,7 +275,7 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
     public async Task AnotherPatientsDossierCannotBeBooked()
     {
         var s = await Prepare(); var other = await Prepare(); using var client = await Login();
-        await AssertRejectedWithoutWrites(s, await Book(client, s, other.Dossier), HttpStatusCode.Forbidden, "MSG06");
+        await AssertRejectedWithoutWrites(s, await Book(client, s, other.Dossier), HttpStatusCode.Forbidden, "MSG05");
     }
 
     [Fact]
@@ -322,7 +338,7 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
         Assert.Equal(original.AppointmentId, (await replay.Content.ReadFromJsonAsync<AppointmentResult>())!.AppointmentId);
         var changedConsent = await client.PostAsJsonAsync("/api/appointments", lastCommand! with { PatientConsentConfirmed = false });
         Assert.Equal(HttpStatusCode.Conflict, changedConsent.StatusCode);
-        Assert.Equal("MSG111", (await changedConsent.Content.ReadFromJsonAsync<DCMS.Application.Common.SystemMessage>())!.Code);
+        Assert.Equal("MSG41", (await changedConsent.Content.ReadFromJsonAsync<DCMS.Application.Common.SystemMessage>())!.Code);
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         var saved = Assert.Single(await db.Appointments.AsNoTracking().Where(x => x.PatientId == s.Patient).ToListAsync());
@@ -348,5 +364,30 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
         var report = (await client.GetFromJsonAsync<ScheduleAppointments>($"/api/working-schedules/appointments?dentistId={s.Dentist}&from={s.Date:yyyy-MM-dd}&to={s.Date:yyyy-MM-dd}"))!;
         var row = Assert.Single(report.Items, item => item.Id == original.AppointmentId);
         Assert.Equal(slot.Start, row.StartAt); Assert.True(row.IsTreatmentPlan);
+    }
+
+    [Fact]
+    public async Task ClinicAssistantCanReadCandidatesAndBookFollowUpAtCounter()
+    {
+        var s = await Prepare();
+        using var assistant = await Login("assistant.demo");
+        var ready = Assert.Single(await Candidates(assistant, s));
+        Assert.Equal(s.Item, ready.ItemId); Assert.Equal("Ready", ready.Status); Assert.Null(ready.Appointment);
+
+        await AssertRejectedWithoutWrites(s, await Book(assistant, s, s.Dossier, patientConsent: false),
+            HttpStatusCode.BadRequest, "MSG65");
+
+        var response = await Book(assistant, s, s.Dossier, patientConsent: true);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<AppointmentResult>())!;
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            var saved = await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == created.AppointmentId);
+            Assert.Equal(s.Dossier, saved.DossierId);
+            Assert.Equal("FollowUp", saved.Kind);
+        }
+        var booked = Assert.Single(await Candidates(assistant, s));
+        Assert.Equal("Booked", booked.Status); Assert.Equal(created.AppointmentId, booked.Appointment!.Id);
     }
 }

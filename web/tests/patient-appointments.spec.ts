@@ -19,7 +19,7 @@ async function setup(page: Page) {
       isArchived: false, createdAt: '2026-10-19T00:00:00Z', updatedAt: '2026-10-19T00:00:00Z', version: 1, link: {}, intakeHistory: [] };
     else if (url.pathname === '/api/patients/7/appointments') {
       queries.push(url);
-      if (fail) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'MSG144', message: 'Synthetic connection failure' }) });
+      if (fail) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'MSG49', message: 'Synthetic connection failure' }) });
       const items = url.searchParams.get('scope') === 'HISTORY' ? [] : [appointment];
       body = { items, total: items.length, page: 1, pageSize: 20 };
     } else if (url.pathname === `/api/appointments/${appointmentId}`) body = { appointment, bookerName: 'Booker', bookerPhoneMasked: '***' };
@@ -68,7 +68,7 @@ async function setupNextVisit(page: Page, candidatesStatus = 200, extra: { candi
       isArchived: false, createdAt: '2026-10-19T00:00:00Z', updatedAt: '2026-10-19T00:00:00Z', version: 1, link: {}, intakeHistory: [] });
     if (url.pathname === '/api/patients/7/appointments') return json({ items: [], total: 0, page: 1, pageSize: 20 });
     if (url.pathname === '/api/patients/7/next-visit-candidates') {
-      if (candidatesStatus !== 200) return json({ code: 'MSG06', message: 'Không có quyền.' }, candidatesStatus);
+      if (candidatesStatus !== 200) return json({ code: 'MSG05', message: 'Không có quyền.' }, candidatesStatus);
       return json({ items: [booked ? { ...candidate, status: 'Booked',
         appointment: { id: 'ap-1', code: 'AP-NEXT', startAt: '2099-01-12T02:00:00Z' } } : candidate] });
     }
@@ -85,7 +85,7 @@ async function setupNextVisit(page: Page, candidatesStatus = 200, extra: { candi
     if (url.pathname === '/api/appointments' && method === 'POST') {
       sent.push({ command: 'appointment', ...route.request().postDataJSON() }); booked = true;
       return json({ appointmentId: 'ap-1', code: 'AP-NEXT', version: 1, status: 'Confirmed', startAt: '2099-01-12T02:00:00Z', endAt: '2099-01-12T02:30:00Z',
-        notification: { code: 'MSG29', message: 'Đã đặt lịch.' } });
+        notification: { code: 'MSG24', message: 'Đã đặt lịch.' } });
     }
     return json({});
   });
@@ -289,6 +289,53 @@ test('a late response for the previous duration cannot replace the new slots', a
   await expect(drawer.getByRole('button', { name: '10:00', exact: true })).toHaveCount(0);
   await drawer.getByRole('button', { name: '09:00', exact: true }).click();
   await expect(drawer.getByText(/09:00–10:00/)).toBeVisible();
+});
+
+test('clinic assistant with appointments.create can see NextVisitPanel and book without treatment permissions or calling planned-date-preview', async ({ page }) => {
+  const sent: any[] = [];
+  let previewCalled = false;
+  let booked = false;
+  const candidate = { dossierId: 'd1', dossierCode: 'DT-001', itemId: 'i1', serviceId: 3, serviceName: 'Trám răng', region: '26',
+    estimatedStart: '2099-01-10', durationMinutes: 30, dentistId: 5, dentistName: 'Bác sĩ A', branchId: 1, status: 'Ready',
+    appointment: null, targetOn: '2099-01-10', windowFrom: '2099-01-06', windowTo: '2099-01-14' };
+  await page.addInitScript(() => sessionStorage.setItem('dcms.web.access-token', 'fixture'));
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url()), method = route.request().method();
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname === '/api/auth/me') return json({ id: 3, userName: 'assistant', fullName: 'Assistant', accountType: 'Staff',
+      roles: ['ClinicAssistant'], effectiveRoles: ['ClinicAssistant'], permissions: ['patients.read', 'appointments.read', 'appointments.create'], hasVerifiedPatientLink: false });
+    if (url.pathname === '/api/patients/7') return json({ id: 7, patientCode: 'P-FIXTURE', fullName: 'Synthetic patient',
+      isArchived: false, createdAt: '2026-10-19T00:00:00Z', updatedAt: '2026-10-19T00:00:00Z', version: 1, link: {}, intakeHistory: [] });
+    if (url.pathname === '/api/patients/7/appointments') return json({ items: [], total: 0, page: 1, pageSize: 20 });
+    if (url.pathname === '/api/patients/7/next-visit-candidates') {
+      return json({ items: [booked ? { ...candidate, status: 'Booked', appointment: { id: 'ap-1', code: 'AP-NEXT', startAt: '2099-01-12T02:00:00Z' } } : candidate] });
+    }
+    if (url.pathname === '/api/availability') {
+      const day = url.searchParams.get('date') ?? '';
+      const slots = day === '2099-01-12' ? [{ start: '2099-01-12T02:00:00Z', end: '2099-01-12T02:30:00Z', chairId: 1,
+        dentistId: 5, assistantId: null, scheduleVersion: 1, assistantScheduleVersion: null, bookingSettingsVersion: 1 }] : [];
+      return json({ slots });
+    }
+    if (url.pathname.includes('/planned-date-preview')) { previewCalled = true; return json({ code: 'MSG05', message: 'Không có quyền.' }, 403); }
+    if (url.pathname === '/api/appointments' && method === 'POST') {
+      sent.push(route.request().postDataJSON()); booked = true;
+      return json({ appointmentId: 'ap-1', code: 'AP-NEXT', version: 1, status: 'Confirmed', startAt: '2099-01-12T02:00:00Z', endAt: '2099-01-12T02:30:00Z',
+        notification: { code: 'MSG24', message: 'Đã đặt lịch.' } });
+    }
+    return json({});
+  });
+  await page.goto('/patients/7');
+  await page.getByRole('tab', { name: 'Lịch hẹn', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Hạng mục kế tiếp cần hẹn' })).toBeVisible();
+  await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
+  const drawer = page.getByRole('dialog').filter({ hasText: 'Đặt lịch theo kế hoạch điều trị' });
+  await drawer.getByRole('button', { name: '09:00', exact: true }).click();
+  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0912345678');
+  await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
+  await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
+  await expect(drawer).toBeHidden();
+  expect(previewCalled).toBe(false);
+  expect(sent[0]).toMatchObject({ kind: 'FollowUp', dossierId: 'd1', serviceId: 3, dentistId: 5, durationMinutes: 30, patientConsentConfirmed: true });
 });
 
 test('changing duration after a lost booking response uses a new request key and keeps the instruction', async ({ page }) => {

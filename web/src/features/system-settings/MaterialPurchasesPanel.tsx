@@ -5,6 +5,7 @@ import { api, ApiError } from '../../services/api';
 import { clinicToday, formatDate } from '../appointments/types';
 import './systemSettings.css';
 import { useAuth } from '../authentication/AuthContext';
+import { errorMessage } from '../../services/errors';
 
 // Purchase log of materials/instruments. Rules and API: docs/specs/MATERIAL-PURCHASES.md.
 type Purchase = { id: string; enteredOn: string; receivedOn: string | null; expiresOn: string | null; materialId: string; materialName: string; categoryName: string;
@@ -71,12 +72,12 @@ export default function MaterialPurchasesPanel() {
       if (!live) return;
       if (!v.items.length && v.total && page > 1) { setPage(Math.max(1, Math.ceil(v.total / size))); return; }
       setData(v);
-    }).catch(e => { if (live) { setError((e as Error).message); setData(null); } }).finally(() => { if (live) setLoading(false); });
+    }).catch(e => { if (live) { setError(errorMessage(e)); setData(null); } }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [query, from, to, payment, page, size, revision]);
   useEffect(() => {
     let live = true; setMaterialError(undefined);
-    void allMaterials().then(v => { if (live) setMaterials(v); }).catch(e => { if (live) { setMaterialError((e as Error).message); setMaterials(null); } });
+    void allMaterials().then(v => { if (live) setMaterials(v); }).catch(e => { if (live) { setMaterialError(errorMessage(e)); setMaterials(null); } });
     return () => { live = false; };
   }, [revision]);
 
@@ -129,7 +130,7 @@ export default function MaterialPurchasesPanel() {
       const latest = await api<Purchase>(`${base}/material-purchases/${target.id}`);
       if (deletion) { setDeleting(latest); deletePending.current = null; setDeleteError(undefined); }
       else { setDialog({ row: latest }); pending.current = null; setFormError(undefined); }
-    } catch (e) { if (deletion) setDeleteError((e as Error).message); else setFormError((e as Error).message); }
+    } catch (e) { if (deletion) setDeleteError(errorMessage(e)); else setFormError(errorMessage(e)); }
     finally { guard.current = false; setBusy(false); }
   }
   async function remove() {
@@ -140,7 +141,7 @@ export default function MaterialPurchasesPanel() {
     try {
       await api(`${base}/material-purchases/${deleting.id}`, { method: 'DELETE', body: JSON.stringify({ expectedVersion: deleting.version, requestKey: deletePending.current.key }) });
       setDeleting(null); deletePending.current = null; setRevision(v => v + 1);
-    } catch (e) { setDeleteError((e as Error).message); }
+    } catch (e) { setDeleteError(errorMessage(e)); }
     finally { guard.current = false; setBusy(false); }
   }
 
@@ -228,10 +229,14 @@ export default function MaterialPurchasesPanel() {
         </Form.Item>
         <Space align="start" wrap>
           <Form.Item name="unitPriceVnd" label="Đơn giá (₫)" rules={[{ required: true, message: 'Vui lòng nhập đơn giá.' }]}>
-            <InputNumber aria-label="Đơn giá" min={0} max={1_000_000_000_000} precision={0} step={1000} style={{ width: 180 }} />
+            <InputNumber<number> aria-label="Đơn giá" min={0} max={1_000_000_000_000} precision={0} step={1000} decimalSeparator="," style={{ width: 180 }}
+              formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+              parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />
           </Form.Item>
           <Form.Item name="paidVnd" label="Đã thanh toán (₫)" rules={[{ required: true, message: 'Vui lòng nhập số đã thanh toán.' }]}>
-            <InputNumber aria-label="Đã thanh toán" min={0} max={1_000_000_000_000} precision={0} step={1000} style={{ width: 180 }} />
+            <InputNumber<number> aria-label="Đã thanh toán" min={0} max={1_000_000_000_000} precision={0} step={1000} decimalSeparator="," style={{ width: 180 }}
+              formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+              parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />
           </Form.Item>
         </Space>
         <p aria-live="polite">Tổng: <strong>{vnd(preview)}</strong> · Còn nợ: <strong>{vnd(Math.max(preview - previewPaid, 0))}</strong>

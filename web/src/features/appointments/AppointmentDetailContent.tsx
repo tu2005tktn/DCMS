@@ -1,8 +1,9 @@
 import { Alert, Button, Descriptions, Skeleton, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
-import { formatClock, formatDate, kindLabels, localDate, sourceLabels, statusColors, statusLabels, type StaffAppointmentDetail } from './types';
+import { formatClock, formatDate, kindLabels, localDate, sourceLabels, statusView, type StaffAppointmentDetail } from './types';
 import StaffAppointmentActions from './StaffAppointmentActions';
+import { errorMessage } from '../../services/errors';
 
 export default function AppointmentDetailContent({ id, revision, onChanged }: { id: string; revision: number; onChanged?: () => void }) {
   const [detail, setDetail] = useState<StaffAppointmentDetail | null>(null);
@@ -16,7 +17,7 @@ export default function AppointmentDetailContent({ id, revision, onChanged }: { 
     setDetail(null); setError(null);
     api<StaffAppointmentDetail>(`/api/appointments/${id}`)
       .then(result => { if (active) setDetail(result); })
-      .catch(failure => { if (active) setError((failure as Error).message); });
+      .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
   }, [id, revision, retry]);
 
@@ -27,9 +28,9 @@ export default function AppointmentDetailContent({ id, revision, onChanged }: { 
       <h3>Lịch hẹn {a.code}</h3>
       <div className="patient-section"><StaffAppointmentActions size="middle" appointment={a} onChanged={message => { setNotice(message); setRetry(value => value + 1); onChanged?.(); }} /></div>
       <Descriptions column={1} bordered size="small" items={[
-        { label: 'Trạng thái', children: <Tag color={statusColors[a.status]}>{statusLabels[a.status]}</Tag> },
+        { label: 'Trạng thái', children: <Tag color={statusView(a).color}>{statusView(a).label}</Tag> },
         { label: 'Thời gian', children: `${formatDate(localDate(a.startAt))} · ${formatClock(a.startAt)}–${formatClock(a.endAt)} (${a.durationMinutes} phút)` },
-        { label: 'Chi nhánh / ghế', children: `${a.branchName} · ${a.chairName}` },
+        { label: 'Chi nhánh', children: a.branchName },
         { label: 'Nha sĩ', children: a.dentistName },
         { label: 'Dịch vụ', children: a.serviceName ?? '—' },
         { label: 'Lý do', children: detail.reason ?? '—' },

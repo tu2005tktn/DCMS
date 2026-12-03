@@ -12,15 +12,14 @@ import { formatDate, formatDateTime } from '@/features/appointments/appointments
 import { useSession } from '@/features/auth/session/useSession';
 import { RecordApiError } from '@/features/medical-records/medical-records.api';
 import { spacing } from '@/theme/spacing';
+import { ExaminationFields, InvestigationList } from './ExaminationResultView';
 import ImageViewer from './ImageViewer';
 import { visitResultsApi } from './visit-results.api';
 import { useAuthorizedImage } from './useAuthorizedImage';
 import {
-  dispositionLabels, documentTypeLabels, investigationStateLabels, isImage, sourceLabels, visitStatusLabels,
+  documentTypeLabels, isImage, sourceLabels, visitStatusLabels,
   type OwnDocument, type OwnVisitDetail,
 } from './visit-results.types';
-
-const surfaceLabels: Record<string, string> = { M: 'gần', D: 'xa', O: 'nhai', B: 'ngoài', L: 'trong', I: 'cắn' };
 
 export default function VisitResultDetailScreen() {
   const { visitId } = useLocalSearchParams<{ visitId: string }>();
@@ -107,31 +106,12 @@ export default function VisitResultDetailScreen() {
       </Card>
 
       <Card title="Kết quả khám">
-        <Item label="Lý do khám" value={exam.symptoms} />
-        {exam.findings.length > 0 && <View style={styles.block}>
-          <Text style={styles.label}>Kết quả theo răng / vùng</Text>
-          {exam.findings.map((f, i) => <View key={i} style={styles.finding}>
-            <Text style={styles.findingTitle}>{f.tooth ? `Răng ${f.tooth}` : f.region || 'Vùng khám'}{f.surfaces.length ? ` · mặt ${f.surfaces.map(s => surfaceLabels[s] ?? s).join(', ')}` : ''}</Text>
-            {f.diagnoses.length > 0 && <Text style={styles.value}>{f.diagnoses.join('; ')}</Text>}
-            {!!f.condition?.trim() && <Text style={styles.muted}>{f.condition}</Text>}
-          </View>)}
-        </View>}
-        <Item label="Chẩn đoán" value={exam.diagnoses.join('; ')} />
-        {exam.conclusion && exam.conclusion !== exam.diagnoses.join('; ') && <Item label="Kết luận" value={exam.conclusion} />}
-        <Item label="Dặn dò" value={exam.advice} />
-        <Item label="Hướng xử trí" value={exam.disposition ? dispositionLabels[exam.disposition] ?? exam.disposition : null} />
-        <Item label="Nhu cầu quay lại" value={exam.returnNeed} />
-        <Item label="Chuyển khám" value={exam.referralDestination} />
+        <ExaminationFields exam={exam} />
         <Text style={styles.note}>Nhu cầu quay lại chưa phải lịch hẹn. Lịch đã đặt nằm ở mục Lịch hẹn của tôi.</Text>
       </Card>
 
       {investigations.length > 0 && <Card title="Cận lâm sàng">
-        {investigations.map(o => <View key={o.id} style={styles.finding}>
-          <Text style={styles.findingTitle}>{o.name}{o.region ? ` · ${o.region}` : ''}</Text>
-          <Text style={styles.muted}>{investigationStateLabels[o.state] ?? o.state}</Text>
-          {o.resultText && <Text style={styles.value}>Kết quả: {o.resultText}</Text>}
-          {o.interpretation && <Text style={styles.value}>Nhận định: {o.interpretation}</Text>}
-        </View>)}
+        <InvestigationList investigations={investigations} />
       </Card>}
 
       {visit.hasPrescription && <Card title="Đơn thuốc mua ngoài">
@@ -143,7 +123,7 @@ export default function VisitResultDetailScreen() {
         {!documentsError && documentTotal === 0 && <Text style={styles.muted}>Lượt khám này chưa có ảnh hoặc tài liệu được phép xem.</Text>}
         {images.length > 0 && <View style={styles.grid}>
           {images.map((doc, i) => <Thumbnail key={doc.documentId} doc={doc} token={token} onOpen={() => setViewer(i)}
-            onDenied={status => authFailure(new RecordApiError('Phiên hoặc liên kết không còn hiệu lực.', status, 'MSG06'))} />)}
+            onDenied={status => authFailure(new RecordApiError('Phiên hoặc liên kết không còn hiệu lực.', status, 'MSG05'))} />)}
         </View>}
         {files.map(doc => <View key={doc.documentId} style={styles.file}>
           <Text style={styles.findingTitle}>{documentTypeLabels[doc.documentType] ?? doc.documentType} · {formatDate(`${doc.sourceDate}T12:00:00+07:00`)}</Text>
@@ -154,7 +134,7 @@ export default function VisitResultDetailScreen() {
       </Card>
     </ScrollView>
     <ImageViewer images={images} index={viewer} token={token} onIndex={setViewer} onClose={() => setViewer(null)}
-      onDenied={status => authFailure(new RecordApiError('Phiên hoặc liên kết không còn hiệu lực.', status, 'MSG06'))} />
+      onDenied={status => authFailure(new RecordApiError('Phiên hoặc liên kết không còn hiệu lực.', status, 'MSG05'))} />
   </>;
 }
 
@@ -174,11 +154,6 @@ function Thumbnail({ doc, token, onOpen, onDenied }: { doc: OwnDocument; token: 
   </Pressable>;
 }
 
-function Item({ label, value }: { label: string; value: string | null | undefined }) {
-  if (!value?.trim()) return null;
-  return <View style={styles.block}><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text></View>;
-}
-
 const styles = StyleSheet.create({
   list: { backgroundColor: palette.background },
   page: { padding: spacing.lg, gap: spacing.md },
@@ -187,10 +162,6 @@ const styles = StyleSheet.create({
   note: { color: palette.muted, fontSize: 12, fontStyle: 'italic' },
   meta: { color: palette.text, fontSize: 14 },
   ok: { color: palette.success, fontWeight: '600' },
-  block: { gap: 2 },
-  label: { color: palette.muted, fontSize: 13, fontWeight: '600' },
-  value: { color: palette.text, fontSize: 15 },
-  finding: { borderLeftWidth: 3, borderLeftColor: palette.primary, paddingLeft: spacing.sm, gap: 2, marginTop: 4 },
   findingTitle: { color: palette.text, fontWeight: '600', fontSize: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   thumb: { width: 96, gap: 2 },

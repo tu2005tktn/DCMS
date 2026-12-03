@@ -5,6 +5,7 @@ import { useAuth } from '../authentication/AuthContext';
 import { roleLabels } from '../accounts/types';
 import { editableGrants, toggleGrant, type AccessCapabilities, type AccessGroup, type GrantOption, type GroupPreview, type GroupValues, type StaffAccess } from './accessGroups';
 import './accessGroups.css';
+import { errorMessage } from '../../services/errors';
 
 const base = '/api/system-settings/access-groups';
 type Data = { groups: AccessGroup[]; staff: StaffAccess[]; options: GrantOption[]; capabilities: AccessCapabilities };
@@ -35,7 +36,7 @@ export default function AccessGroupsPanel() {
       ]);
       if (token !== generation.current) return;
       const value = { groups, staff, options, capabilities }; setData(value); return value;
-    } catch (error) { if (token === generation.current) setLoadError((error as Error).message); }
+    } catch (error) { if (token === generation.current) setLoadError(errorMessage(error)); }
     finally { if (token === generation.current) setLoading(false); }
   }
   const permissionKey = auth.user?.permissions.join('|');
@@ -110,7 +111,7 @@ export default function AccessGroupsPanel() {
   async function openAudit() {
     setAudit({});
     try { const page = await api<{ items: Audit[] }>('/api/system-settings/settings/audit?section=access-groups&pageSize=100'); setAudit({ rows: page.items }); }
-    catch (error) { setAudit({ error: (error as Error).message }); }
+    catch (error) { setAudit({ error: errorMessage(error) }); }
   }
   const failureView = failure && <Alert className="access-group-error" role="alert" type="error" showIcon message={failure.message} />;
   if (!data) return <>{loadError ? <Alert type="error" message={loadError} action={<Button onClick={() => void load()}>Thử lại phân quyền</Button>} /> : <Spin />}</>;
@@ -181,7 +182,7 @@ export default function AccessGroupsPanel() {
       {preview && <Alert type="info" showIcon message={`Ảnh hưởng ${preview.affected} nhân viên`} description={<>
         <div>Thêm: {preview.added.map(grantLabel).join('; ') || 'Không có'}</div><div>Thu hồi: {preview.removed.map(grantLabel).join('; ') || 'Không có'}</div>
       </>} />}
-      {failureView}{failure?.code === 'MSG111' && <Button disabled={busy} onClick={() => void reloadEditor()}>Đọc lại phiên bản nhóm, giữ bản nhập</Button>}
+      {failureView}{failure?.code === 'MSG41' && <Button disabled={busy} onClick={() => void reloadEditor()}>Đọc lại phiên bản nhóm, giữ bản nhập</Button>}
       </>}
     </Modal>
     <Modal open={!!assignment} title={`Gán nhóm quyền · ${assignment?.staff.name ?? ''}`} okText="Lưu nhóm cho nhân viên" okButtonProps={{ 'aria-label': 'Lưu nhóm cho nhân viên', disabled: busy || !can('staff.access.assign') }} cancelText="Hủy" confirmLoading={busy}
@@ -194,7 +195,7 @@ export default function AccessGroupsPanel() {
           onChange={branches => { setAssignment({ ...assignment, branches }); setFailure(undefined); }} /></Form.Item>
         <Typography.Paragraph type="secondary">Chọn trong các chi nhánh nhân viên đã tham gia và bạn được quản lý.</Typography.Paragraph>
         <Form.Item label="Lý do gán nhóm" required><Input.TextArea aria-label="Lý do gán nhóm" value={assignment.reason} maxLength={1000} onChange={e => { setAssignment({ ...assignment, reason: e.target.value }); setFailure(undefined); }} /></Form.Item>
-        {failureView}{failure?.code === 'MSG111' && <Button disabled={busy} onClick={() => void reloadAssignment()}>Đọc lại phiên bản nhân viên và nhóm</Button>}
+        {failureView}{failure?.code === 'MSG41' && <Button disabled={busy} onClick={() => void reloadAssignment()}>Đọc lại phiên bản nhân viên và nhóm</Button>}
       </Form>}
     </Modal>
     <Modal open={!!stateChange} title={`${stateChange?.group.active ? 'Ngừng dùng' : 'Khôi phục'} nhóm quyền`} okText="Xác nhận trạng thái" okButtonProps={{ 'aria-label': 'Xác nhận trạng thái', disabled: busy || !can('access-groups.manage') }} cancelText="Hủy" confirmLoading={busy}
@@ -202,7 +203,7 @@ export default function AccessGroupsPanel() {
       <Typography.Paragraph>{stateChange?.group.name}. Nhóm còn nhân viên phải được chuyển hết nhân viên trước khi ngừng.</Typography.Paragraph>
       <Form.Item label="Lý do đổi trạng thái" required><Input.TextArea aria-label="Lý do đổi trạng thái" disabled={busy || !can('access-groups.manage')} maxLength={1000} value={stateChange?.reason}
         onChange={e => { setStateChange(value => value ? { ...value, reason: e.target.value } : value); setFailure(undefined); }} /></Form.Item>
-      {failureView}{failure?.code === 'MSG111' && <Button disabled={busy} onClick={() => void run(async () => { const group = await api<AccessGroup>(`${base}/${stateChange!.group.id}`); setStateChange(value => value ? { ...value, group } : value); pending.current = undefined; })}>Đọc lại trạng thái nhóm</Button>}
+      {failureView}{failure?.code === 'MSG41' && <Button disabled={busy} onClick={() => void run(async () => { const group = await api<AccessGroup>(`${base}/${stateChange!.group.id}`); setStateChange(value => value ? { ...value, group } : value); pending.current = undefined; })}>Đọc lại trạng thái nhóm</Button>}
     </Modal>
     <Drawer open={!!audit} title="Lịch sử phân quyền" aria-label="Lịch sử phân quyền" width="min(900px, 100vw)" onClose={() => setAudit(undefined)}>
       {audit?.error ? <Alert type="error" message={audit.error} action={<Button onClick={() => void openAudit()}>Tải lại lịch sử</Button>} /> : <Table<Audit> rowKey="id" loading={!audit?.rows} dataSource={audit?.rows} locale={{ emptyText: <Empty description="Chưa có thay đổi phân quyền." /> }} columns={[

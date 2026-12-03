@@ -4,7 +4,8 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api';
 import { customerCareApi } from './customerCare.api';
-import { clinicParts, statusLabels, toDueAt, type CareBranch, type CareOptions, type CarePatient, type CareStatus, type CareWorklistItem } from './types';
+import { clinicParts, customerCode, statusLabels, toDueAt, type CareBranch, type CareOptions, type CarePatient, type CareStatus, type CareWorklistItem } from './types';
+import { errorMessage } from '../../services/errors';
 
 // S60 "Thêm chăm sóc" (docs/specs/S60-CUSTOMER-CARE-WEB.vi.md §4). Edit keeps patient and type fixed.
 // `branches` are the branches the user may write in; a branch field appears only when there are two or more.
@@ -51,7 +52,7 @@ export default function CareTaskModal({ open, options, branches, initialBranchId
     timer.current = window.setTimeout(() => {
       const order = ++searchOrder.current; setSearching(true); setSearchError(undefined);
       customerCareApi.patients(branch.id, term.trim()).then(rows => { if (order === searchOrder.current) setPatients(rows); })
-        .catch(e => { if (order === searchOrder.current) { setPatients([]); setSearchError((e as Error).message); } })
+        .catch(e => { if (order === searchOrder.current) { setPatients([]); setSearchError(errorMessage(e)); } })
         .finally(() => { if (order === searchOrder.current) setSearching(false); });
     }, 300);
   }
@@ -83,7 +84,7 @@ export default function CareTaskModal({ open, options, branches, initialBranchId
       <Button key="save" type="primary" loading={busy} onClick={() => void save()}>Lưu</Button>]}>
     {confirmContext}
     {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={error.message}
-      description={error.code === 'MSG111' ? 'Phiếu vừa được người khác cập nhật. Đóng hộp thoại, tải lại danh sách rồi sửa lại.' : undefined} />}
+      description={error.code === 'MSG41' ? 'Phiếu vừa được người khác cập nhật. Đóng hộp thoại, tải lại danh sách rồi sửa lại.' : undefined} />}
     <Form form={form} layout="horizontal" labelCol={{ span: 6 }} wrapperCol={{ span: 18 }} disabled={busy}>
       <Form.Item label="Chi nhánh" name="branchId" hidden={editing != null || branches.length < 2} rules={[{ required: true, message: 'Chọn chi nhánh.' }]}>
         <Select aria-label="Chi nhánh tạo phiếu" options={branches.map(b => ({ value: b.id, label: b.name }))}
@@ -103,7 +104,7 @@ export default function CareTaskModal({ open, options, branches, initialBranchId
         </Space>
       </Form.Item>
       {editing
-        ? <Form.Item label="Khách hàng"><Typography.Text>{editing.patientCode} · {editing.patientName}{editing.phone ? ` · ${editing.phone}` : ''}</Typography.Text></Form.Item>
+        ? <Form.Item label="Khách hàng"><Typography.Text>{customerCode(editing)} · {editing.patientName}{editing.phone ? ` · ${editing.phone}` : ''}</Typography.Text></Form.Item>
         : <Form.Item label="Khách hàng" name="patientId" rules={[{ required: true, message: 'Vui lòng chọn khách hàng.' }]}
             extra={searchError ?? 'Chỉ gợi ý khách đã hoặc đang khám tại chi nhánh này.'} validateStatus={searchError ? 'error' : undefined}>
             <Select aria-label="Khách hàng" showSearch filterOption={false} onSearch={search} loading={searching} allowClear

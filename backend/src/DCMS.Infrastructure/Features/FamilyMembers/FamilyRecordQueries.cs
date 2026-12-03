@@ -7,6 +7,8 @@ using DCMS.Domain.Features.Examinations;
 using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Prescriptions;
 using DCMS.Domain.Features.Scheduling;
+using DCMS.Infrastructure.Features.Examinations;
+using DCMS.Infrastructure.Features.Treatment;
 using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.FamilyMembers;
@@ -33,7 +35,8 @@ public sealed partial class FamilyRecordService
         var patient = await db.Patients.AsNoTracking().SingleAsync(x => x.Id == row.PatientId, ct);
         var branch = await db.Set<SchedulingBranch>().AsNoTracking().Where(x => x.Id == row.BranchId).Select(x => x.Name).SingleAsync(ct);
         await RecordReadAsync(row, actor, "RecordRead", ct);
-        return new(patient.PatientCode, patient.FullName, patient.BirthDate, branch, row.Scopes, row.ExpiresAt!.Value);
+        return new(patient.PatientCode, patient.FullName, patient.BirthDate, branch, row.Scopes, row.ExpiresAt!.Value,
+            patient.Gender, patient.Phone, patient.Address, patient.GuardianName, patient.GuardianRelationship, patient.GuardianPhone);
     }
     public async Task<FamilyPage<FamilyAppointmentDto>> AppointmentsAsync(int actor, Guid memberId, int page, int pageSize, CancellationToken ct)
     {
@@ -57,21 +60,34 @@ public sealed partial class FamilyRecordService
             var query = from v in db.Visits.AsNoTracking() join e in db.Set<VisitExamination>().AsNoTracking() on v.Id equals e.VisitId
                 join dentist in db.Employees on v.DentistId equals dentist.Id join b in db.Set<SchedulingBranch>() on v.BranchId equals b.Id
                 where v.PatientId == row.PatientId && v.BranchId == row.BranchId && DCMS.Domain.Features.Visits.VisitStatuses.HasConfirmedExamination.Contains(v.Status)
-                orderby v.ArrivalAt descending, v.Id select new { v.Id, v.ArrivalAt, DentistName = dentist.FullName, BranchName = b.Name, e.ContentJson };
+                orderby v.ArrivalAt descending, v.Id select new { v.Id, v.ArrivalAt, v.Status, DentistName = dentist.FullName, BranchName = b.Name, e.ContentJson };
             total = await query.CountAsync(ct);
-            items = (await query.Skip(skip).Take(pageSize).ToArrayAsync(ct)).Select(x => {
+            var visits = new List<object>();
+            foreach (var x in await query.Skip(skip).Take(pageSize).ToArrayAsync(ct)) {
                 var content = DCMS.Infrastructure.Features.Examinations.ExaminationService.WithDerivedDiagnoses(JsonSerializer.Deserialize<ExaminationContent>(x.ContentJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
-                return (object)new FamilyExaminationDto(x.Id, x.ArrivalAt, x.DentistName, x.BranchName, content?.Symptoms,
-                    content?.Diagnoses?.ToArray() ?? (string.IsNullOrWhiteSpace(content?.Diagnosis) ? [] : [content.Diagnosis]), content?.Conclusion, content?.Advice);
-            }).ToArray();
+                visits.Add(new FamilyExaminationDto(x.Id, x.ArrivalAt, x.DentistName, x.BranchName, content.Symptoms,
+                    content.Diagnoses?.ToArray() ?? (string.IsNullOrWhiteSpace(content.Diagnosis) ? [] : [content.Diagnosis]), content.Conclusion, content.Advice,
+                    x.Status, OwnClinicalRecordService.Findings(content), content.Disposition, content.ReturnNeed, content.ReferralDestination,
+                    await OwnClinicalRecordService.InvestigationsAsync(db, x.Id, ct)));
+            }
+            items = visits.ToArray();
         } else if (scope == "Treatment") {
-            var query = db.TreatmentDossiers.AsNoTracking().Include(x => x.Items).Where(x => x.PatientId == row.PatientId
-                && x.BranchId == row.BranchId && x.State != "Deleted" && x.Items.Any());
-            total = await query.CountAsync(ct);
-            items = (await query.OrderByDescending(x => x.StartedOn).ThenBy(x => x.Id).Skip(skip).Take(pageSize).ToArrayAsync(ct))
-                .Select(x => (object)new FamilyTreatmentDto(x.Id, x.Code, x.Diagnosis, x.State, x.StartedOn,
-                    x.Items.OrderBy(i => i.PlannedOrder)
-                        .Select(i => new FamilyTreatmentItem(i.ServiceName, i.Region, i.DisplayCompleted ? "Completed" : "Planned", i.EstimatedStart, null)).ToArray())).ToArray();
+            // Same list as the patient's own record (a sheet needs planned items or a payment), limited to the granted branch.
+            var dossiers = await db.TreatmentDossiers.AsNoTracking().Include(x => x.Items).Where(x => x.PatientId == row.PatientId
+                && x.BranchId == row.BranchId && x.State != "Deleted").OrderByDescending(x => x.StartedOn).ThenBy(x => x.Id).ToListAsync(ct);
+            var payments = await TreatmentPatientRecords.PaymentsAsync(db, dossiers, ct);
+            var listed = dossiers.Where(x => x.Items.Count > 0 || payments.ContainsKey(x.Id)).ToArray();
+            total = listed.Length;
+            var shown = listed.Skip(skip).Take(pageSize).ToArray();
+            var shownIds = shown.Select(x => x.Id).ToArray();
+            var activities = await db.ClinicalActivities.AsNoTracking().Where(x => shownIds.Contains(x.DossierId))
+                .OrderByDescending(x => x.PerformedAt).ToArrayAsync(ct);
+            items = shown.Select(x => (object)new FamilyTreatmentDto(x.Id, x.Code, x.Diagnosis, x.State, x.StartedOn,
+                x.Items.OrderBy(i => i.PlannedOrder).Select(i => new FamilyTreatmentItem(i.ServiceName, i.Region,
+                    i.DisplayCompleted ? "Completed" : "Planned", i.EstimatedStart, null, i.Quantity, i.Unit)).ToArray(),
+                TreatmentPatientRecords.Performed(x, activities),
+                payments.GetValueOrDefault(x.Id)?.Items ?? [],
+                payments.GetValueOrDefault(x.Id)?.AdvanceBalanceVnd ?? 0)).ToArray();
         } else if (scope == "Prescriptions") {
             var query = from p in db.PatientPrescriptions.AsNoTracking()
                 join e in db.Employees.AsNoTracking() on p.PrescriberEmployeeId equals e.Id
@@ -112,16 +128,16 @@ public sealed partial class FamilyRecordService
         var row = await GrantedAsync(actor, memberId, "Documents", ct);
         var document = await Documents(row).SingleOrDefaultAsync(x => x.Id == documentId, ct) ?? throw Missing();
         var root = configuration["ClinicalDocuments:StoragePath"];
-        if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root)) throw new BusinessException(503, SystemMessages.Get("MSG144"));
+        if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root)) throw new BusinessException(503, SystemMessages.Get("MSG49"));
         root = Path.GetFullPath(root);
         for (var directory = new DirectoryInfo(Directory.GetCurrentDirectory()); directory != null; directory = directory.Parent)
             if ((Directory.Exists(Path.Combine(directory.FullName, ".git")) || File.Exists(Path.Combine(directory.FullName, ".git")))
                 && (root.Equals(directory.FullName, StringComparison.OrdinalIgnoreCase) || root.StartsWith(directory.FullName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
-                throw new BusinessException(503, SystemMessages.Get("MSG144"));
+                throw new BusinessException(503, SystemMessages.Get("MSG49"));
         byte[] bytes;
         try { bytes = await File.ReadAllBytesAsync(Path.Combine(root, document.Id.ToString("N")), ct); }
-        catch (IOException) { throw new BusinessException(503, SystemMessages.Get("MSG144")); }
-        if (Convert.ToHexString(SHA256.HashData(bytes)) != document.Sha256) throw new BusinessException(409, SystemMessages.Get("MSG42"));
+        catch (IOException) { throw new BusinessException(503, SystemMessages.Get("MSG49")); }
+        if (Convert.ToHexString(SHA256.HashData(bytes)) != document.Sha256) throw new BusinessException(409, SystemMessages.Get("MSG34"));
         await GrantedAsync(actor, memberId, "Documents", ct);
         await RecordReadAsync(row, actor, "DocumentRead", ct);
         return new(bytes, document.ContentType, document.FileName);

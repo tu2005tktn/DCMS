@@ -1,12 +1,14 @@
 import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSession } from '@/features/auth/session/useSession';
 import { patientLinkApi } from '@/features/patient-link/patient-link.api';
 import { medicalRecordsApi, RecordApiError } from '@/features/medical-records/medical-records.api';
 import { type OwnTreatmentSummaryItem, type VisitCard } from '@/features/medical-records/medical-records.types';
 import { notificationRepo } from '@/features/appointments/notification.repo';
+import { formatNotificationTime, mobileRouteFor } from '@/features/appointments/notification-routes';
 import type { NotificationDto } from '@/features/appointments/notification.types';
 import { formatClock, formatDate } from '@/features/appointments/appointments.rules';
 import { ApiError } from '@/services/api/api-error';
@@ -24,9 +26,10 @@ export default function HomeScreen() {
   const [records, setRecords] = useState<Load<OwnTreatmentSummaryItem[]>>(initial);
   const [visits, setVisits] = useState<Load<VisitCard[]>>(initial);
   const [notifications, setNotifications] = useState<Load<NotificationDto[]>>(initial);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
-    setLink(initial()); setRecords(initial()); setVisits(initial()); setNotifications(initial());
+    setLink(initial()); setRecords(initial()); setVisits(initial()); setNotifications(initial()); setUnreadCount(0);
   }, [user?.id]);
   const load = useCallback(async () => {
     if (!token || !user || user.accountType !== 'Public') return;
@@ -48,14 +51,45 @@ export default function HomeScreen() {
     const visitTask = medicalRecordsApi.visits(token, 'UPCOMING')
       .then(page => setVisits({ status: 'ready', value: page.items }))
       .catch((error: unknown) => { if (error instanceof ApiError && error.status === 401) void signOut('expired'); else setVisits({ status: 'error', value: null }); });
-    const noticeTask = notificationRepo.list(user.id, { limit: 3 }, token)
+    const noticeTask = notificationRepo.list(user.id, { limit: 5, unreadOnly: true }, token)
       .then(page => setNotifications({ status: 'ready', value: page.items }))
       .catch(() => setNotifications({ status: 'error', value: null }));
-    await Promise.allSettled([linkTask, visitTask, noticeTask]);
+    const unreadTask = notificationRepo.unreadCount(user.id, token)
+      .then(res => setUnreadCount(res.count))
+      .catch(() => undefined);
+    await Promise.allSettled([linkTask, visitTask, noticeTask, unreadTask]);
     setRefreshing(false);
   }, [token, user?.id, user?.accountType, signOut]);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    const timer = setInterval(() => {
+      if (!token || !user || user.accountType !== 'Public') return;
+      void notificationRepo.unreadCount(user.id, token).then(res => setUnreadCount(res.count)).catch(() => undefined);
+      void notificationRepo.list(user.id, { limit: 5, unreadOnly: true }, token)
+        .then(page => setNotifications({ status: 'ready', value: page.items }))
+        .catch(() => undefined);
+    }, 30_000);
+    const appStateSub = AppState.addEventListener('change', next => { if (next === 'active') void load(); });
+    const pushSub = Platform.OS === 'android'
+      ? Notifications.addNotificationReceivedListener(() => { void load(); })
+      : null;
+    return () => { clearInterval(timer); appStateSub.remove(); pushSub?.remove(); };
+  }, [load, token, user?.id, user?.accountType]));
   const go = (href: Href) => router.push(href);
+  const openNotice = useCallback(async (item: NotificationDto) => {
+    if (!user || !token) return;
+    if (!item.readAt) {
+      await notificationRepo.markReadOne(item.id, user.id, token);
+      setUnreadCount(c => Math.max(0, c - 1));
+      setNotifications(cur => cur.value ? { status: 'ready', value: cur.value.filter(x => x.id !== item.id) } : cur);
+    }
+    const target = mobileRouteFor(item.deepLink);
+    if (item.deepLink && target) {
+      const check = await notificationRepo.checkDeepLink({ deepLink: item.deepLink }, user.id, token);
+      if (check.allowed) { router.push(target); return; }
+    }
+    router.push('/(home)/notifications');
+  }, [user, token, router]);
 
   if (state.status === 'initializing') return <View style={styles.center}><ActivityIndicator color={blue} /></View>;
   if (!user) return <Redirect href="/(auth)/sign-in" />;
@@ -63,7 +97,6 @@ export default function HomeScreen() {
     <Text style={styles.eyebrow}>DCMS · NHÂN VIÊN</Text><Text style={styles.title}>Xin chào, {user.fullName}</Text>
     <Section title="Công việc của bạn" />
     <Action label="Hộp thư hỗ trợ" onPress={() => go('/(home)/staff/requests')} />
-    <Action label="Lịch bị ảnh hưởng" onPress={() => go('/(home)/staff/schedule-impact')} />
     <Action label="Tài khoản" onPress={() => go('/(account)/home')} />
   </ScrollView></SafeAreaView>;
 
@@ -72,7 +105,7 @@ export default function HomeScreen() {
   const unread = notifications.value?.filter(item => !item.readAt) ?? [];
   return <SafeAreaView style={styles.safe} edges={['top']}>
     <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={blue} />} contentContainerStyle={styles.content}>
-      <View style={styles.topRow}><Text style={styles.brand}>DCMS</Text><Pressable onPress={() => go('/(home)/notifications')} accessibilityRole="button" style={styles.bell}><Text style={styles.bellText}>Thông báo{unread.length ? ` · ${unread.length}` : ''}</Text></Pressable></View>
+      <View style={styles.topRow}><Text style={styles.brand}>DCMS</Text><Pressable onPress={() => go('/(home)/notifications')} accessibilityRole="button" style={styles.bell}><Text style={styles.bellText}>Thông báo{unreadCount > 0 ? ` · ${unreadCount > 99 ? '99+' : unreadCount}` : ''}</Text></Pressable></View>
       <Text style={styles.eyebrow}>HÀNH TRÌNH SỨC KHỎE</Text><Text style={styles.title}>Xin chào, {user.fullName}</Text>
       <Pressable onPress={() => go('/book-appointment')} style={styles.primaryCard} accessibilityRole="button">
         <Text style={styles.primaryTitle}>Đặt lịch khám →</Text>
@@ -90,7 +123,7 @@ export default function HomeScreen() {
         <Action label={`${formatClock(nextVisit.start)} · ${formatDate(nextVisit.start)}`} detail={`Với ${nextVisit.dentistName} · ${nextVisit.status}`} onPress={() => go('/(account)/appointments')} />}
       <Section title="Thông báo mới" action="Xem tất cả" onPress={() => go('/(home)/notifications')} />
       {notifications.status === 'loading' ? <State text="Đang tải thông báo…" /> : notifications.status === 'error' ? <State text="Chưa tải được thông báo." retry={load} /> : unread.length === 0 ? <State text="Bạn chưa có thông báo mới." /> :
-        unread.slice(0, 2).map(item => <Action key={item.id} label={item.title} detail={item.body} onPress={() => go('/(home)/notifications')} />)}
+        unread.slice(0, 3).map(item => <Action key={item.id} label={item.title} detail={`${item.body}\n${formatNotificationTime(item.createdAt)}`} onPress={() => void openNotice(item)} />)}
       <Section title="Khám phá" />
       <Action label="Kết quả khám" onPress={() => go('/(account)/visit-results')} />
       <Action label="Đơn thuốc của tôi" onPress={() => go('/(account)/prescriptions')} />

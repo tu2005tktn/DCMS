@@ -3,7 +3,8 @@
  *
  * Nguồn: GET /api/patients/me/treatment-summary (projection máy chủ) — tải lại mỗi lần mở,
  * không nhận PatientId từ client. Tách bạch kế hoạch đã chốt với tiến độ thực tế;
- * phần findings/prescription/files/sync chưa có API thì hiển thị trạng thái nguồn trung thực.
+ * Đơn thuốc mở qua `/(account)/prescriptions` (`GET /api/patients/me/prescriptions`); kết quả khám và tệp
+ * xem tại `/(account)/visit-results` (`GET /api/patients/me/visits`, `/api/patients/me/documents`).
  * 401 → signOut('expired'); 403 → xóa dữ liệu nhạy cảm và quay về gate.
  */
 
@@ -16,7 +17,8 @@ import { useSession } from '@/features/auth/session/useSession';
 import { colors } from '@/theme/colors';
 import { spacing } from '@/theme/spacing';
 import { medicalRecordsApi, RecordApiError } from './medical-records.api';
-import { dossierStateLabels, money, type OwnTreatmentSummaryItem } from './medical-records.types';
+import type { OwnTreatmentSummaryItem } from './medical-records.types';
+import TreatmentDossierView from './TreatmentDossierView';
 
 export default function MedicalRecordDetailScreen() {
   const { dossierId } = useLocalSearchParams<{ dossierId: string }>();
@@ -86,35 +88,26 @@ export default function MedicalRecordDetailScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Card title={`Hồ sơ ${item.code}`}>
-        <View style={styles.headerRow}>
-          <View style={[styles.pill, { backgroundColor: item.state === 'Open' ? '#EFF8FF' : '#F2F4F7' }]}>
-            <Text style={[styles.pillText, { color: item.state === 'Open' ? '#175CD3' : '#344054' }]}>
-              {dossierStateLabels[item.state]}</Text>
-          </View>
-          <Text style={styles.muted}>Bắt đầu {item.startedOn}</Text>
-        </View>
-        <Text style={styles.diagnosis}>{item.diagnosis}</Text>
-        {lastSyncAt && <Text style={styles.muted}>Cập nhật: {new Date(lastSyncAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</Text>}
-      </Card>
-
-      <Card title="Hạng mục bác sĩ đã làm">
-        {(item.performedItems ?? []).length === 0
-          ? <Text style={styles.muted}>Chưa có hạng mục điều trị đã ghi nhận.</Text>
-          : item.performedItems.map(row => <View key={row.id} style={styles.itemBox}>
-            <Text style={styles.itemTitle}>{row.serviceName}{row.region ? ` · ${row.region}` : ''}</Text>
-            <Text style={styles.muted}>{new Date(row.performedAt).toLocaleDateString('vi-VN')} · {row.quantity} {row.unit}</Text>
-            {row.outcome ? <Text style={styles.muted}>Kết quả: {row.outcome}</Text> : null}
-          </View>)}
-      </Card>
-
-      <Card title="Thanh toán đã ghi">
-        {(item.payments ?? []).length === 0 ? <Text style={styles.muted}>Chưa có khoản thanh toán trên phiếu điều trị.</Text>
-          : item.payments.map(payment => <View key={payment.id} style={styles.itemBox}>
-            <Text style={styles.itemTitle}>{money(payment.totalVnd)}</Text>
-            <Text style={styles.muted}>{payment.paidOn} · {payment.method}</Text>
-          </View>)}
-      </Card>
+      <TreatmentDossierView
+        lastSyncAt={lastSyncAt}
+        dossier={{
+          code: item.code,
+          state: item.state,
+          diagnosis: item.diagnosis,
+          startedOn: item.startedOn,
+          plannedItems: (item.agreedItems ?? []).map(line => ({
+            id: line.id,
+            serviceName: line.serviceName,
+            region: line.region,
+            quantity: line.quantity,
+            unit: line.unit,
+            completed: Boolean(line.displayCompleted) || line.progress === 'Completed',
+          })),
+          performedItems: item.performedItems ?? [],
+          payments: item.payments ?? [],
+          advanceBalanceVnd: item.advanceBalanceVnd,
+        }}
+      />
 
       <Card title="Đơn thuốc">
         <Button title="Xem đơn thuốc" variant="secondary" onPress={() => router.push('/(account)/prescriptions')} />

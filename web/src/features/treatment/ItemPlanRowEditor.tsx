@@ -41,7 +41,10 @@ export default function ItemPlanRowEditor({ initial, options, busy, onDirty, onS
       options={members.filter(x => x.canDentist).map(x => ({ value: x.id, label: x.name }))} onChange={id => update({ dentistId: id ?? null })} />
       <Select disabled={busy} aria-label="Phụ tá" showSearch optionFilterProp="label" placeholder="Phụ tá" allowClear value={value.assistantId ?? undefined}
         options={members.filter(x => x.canAssistant).map(x => ({ value: x.id, label: x.name }))} onChange={id => update({ assistantId: id ?? null })} /></td>
-    <td><InputNumber disabled={busy} aria-label="Chi phí" changeOnBlur={false} value={value.costVnd} onChange={v => update({ costVnd: v as number })} /></td>
+    <td><InputNumber<number> disabled={busy} aria-label="Chi phí" changeOnBlur={false} decimalSeparator="," value={value.costVnd}
+      formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+      parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')}
+      onChange={v => update({ costVnd: v as number })} /></td>
     <td><Button disabled={busy} loading={busy} type="primary" aria-label="Đồng ý" onClick={() => void save()}>✓</Button>
       <Button disabled={busy} aria-label="Hủy sửa hạng mục" onClick={onCancel}>×</Button>
       {!!issues.length && <ul role="alert">{issues.map(x => <li key={x}>{x}</li>)}</ul>}</td>

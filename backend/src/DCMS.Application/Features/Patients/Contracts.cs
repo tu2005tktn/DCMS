@@ -8,7 +8,10 @@ public sealed record PatientListItem(int Id, string PatientCode, string FullName
     string? Phone, bool IsArchived, DateTimeOffset? LastVisitAt, DateTimeOffset UpdatedAt);
 public sealed record PatientPage(IReadOnlyList<PatientListItem> Items, int Total, int Page, int PageSize);
 
-public sealed record PatientLinkInfo(string? VerifiedAccountUserName, DateTimeOffset? VerifiedAt);
+public sealed record PatientDelegatedLinkInfo(string AccountUserName, string AccountFullName, string Relationship,
+    DateTimeOffset? VerifiedAt, DateTimeOffset? ExpiresAt);
+public sealed record PatientLinkInfo(string? VerifiedAccountUserName, DateTimeOffset? VerifiedAt,
+    IReadOnlyList<PatientDelegatedLinkInfo>? DelegatedLinks = null);
 // S58 catalog value as attached to the record; Active=false keeps showing a value that was deactivated after it was chosen.
 public sealed record PatientReference(Guid Id, string Name, bool Active);
 public sealed record PatientDetail(int Id, string PatientCode, string FullName, DateOnly? BirthDate, string? Gender,

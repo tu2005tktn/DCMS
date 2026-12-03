@@ -55,8 +55,8 @@ public sealed class AppointmentNotificationDispatcher(
                     await notifications.CreateAsync(requesterId, appointment.BranchId,
                         NotificationKind.SupportRequestUpdate,
                         rejected ? "Yêu cầu hỗ trợ bị từ chối" : "Yêu cầu hỗ trợ đã được xử lý",
-                        rejected ? $"Yêu cầu {request.Code} đã bị từ chối."
-                            : $"Yêu cầu {request.Code} đã được xử lý.",
+                        rejected ? "Yêu cầu hỗ trợ của bạn đã bị từ chối."
+                            : "Yêu cầu hỗ trợ của bạn đã được xử lý.",
                         appointment.Id.ToString(), request.Id.ToString(), $"/appointments/{appointment.Code}",
                         [NotificationChannel.InApp], $"support-event:{item.Id}", ct);
                 }
@@ -78,7 +78,8 @@ public sealed class AppointmentNotificationDispatcher(
             var recipients = await RecipientsAsync(appointment, ct);
             if (recipients.Count > 0)
             {
-                var kind = noShow ? NotificationKind.NoShow : cancelled ? NotificationKind.AppointmentCancelled
+                var restored = item.EventType.Equals("appointment.no_show_undone", StringComparison.OrdinalIgnoreCase);
+                var kind = noShow || restored ? NotificationKind.NoShow : cancelled ? NotificationKind.AppointmentCancelled
                     : item.EventType.Contains("resched", StringComparison.OrdinalIgnoreCase)
                         ? NotificationKind.AppointmentRescheduled : NotificationKind.AppointmentBooked;
                 var when = appointment.StartAt.ToOffset(TimeSpan.FromHours(7))
@@ -90,10 +91,14 @@ public sealed class AppointmentNotificationDispatcher(
                     NotificationKind.AppointmentRescheduled => "Lịch hẹn đã đổi",
                     _ => "Đặt lịch thành công"
                 };
-                var body = kind == NotificationKind.NoShow ? $"Lịch {appointment.Code} đã ghi nhận khách không tới."
+                if (restored) title = "Đã đính chính vắng mặt";
+                var body = restored ? $"Lịch hẹn vào {when} không còn bị ghi nhận khách không tới."
+                    : kind == NotificationKind.NoShow ? $"Lịch hẹn vào {when} đã ghi nhận khách không tới."
                     : kind == NotificationKind.AppointmentCancelled
-                    ? $"Lịch {appointment.Code} đã được huỷ."
-                    : $"Lịch {appointment.Code} vào {when}.";
+                    ? $"Lịch hẹn vào {when} đã được huỷ."
+                    : kind == NotificationKind.AppointmentRescheduled
+                    ? $"Lịch hẹn của bạn đã được đổi sang {when}."
+                    : $"Lịch hẹn của bạn vào {when}.";
                 foreach (var accountId in recipients)
                     await notifications.CreateAsync(accountId, appointment.BranchId, kind,
                         title, body, appointment.Id.ToString(), null, $"/appointments/{appointment.Code}",
@@ -123,7 +128,7 @@ public sealed class AppointmentNotificationDispatcher(
                     .ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
                 await notifications.CreateAsync(reminder.AccountId, appointment.BranchId,
                     NotificationKind.ReminderUpcoming, "Nhắc lịch hẹn",
-                    $"Bạn có lịch {appointment.Code} vào {when}.", appointment.Id.ToString(), null,
+                    $"Bạn có lịch hẹn vào {when}.", appointment.Id.ToString(), null,
                     $"/appointments/{appointment.Code}", [NotificationChannel.InApp], $"reminder:{reminder.Id}", ct);
                 reminder.Status = "Sent"; reminder.ProcessedAt = now;
             }

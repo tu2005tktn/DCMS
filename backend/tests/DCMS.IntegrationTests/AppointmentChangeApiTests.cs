@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Authentication;
+using DCMS.Application.Features.Reception;
 using DCMS.Application.Features.Scheduling;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
@@ -110,7 +111,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
     private async Task<AppointmentResult> Book(HttpClient client, Setup s, AvailabilitySlot slot, string relation = "Self")
     {
         var request = new CreateAppointmentRequest(s.BranchId, new("Synthetic booker", "0912345678", null),
-            new(null, "Synthetic attendee", null), relation, "Standard", "App", s.ServiceId, null, s.DentistId,
+            new(null, "Synthetic attendee " + Guid.NewGuid().ToString("N")[..6], null), relation, "Standard", "App", s.ServiceId, null, s.DentistId,
             null, slot.Start, 30, null, null, Guid.NewGuid(), slot.ScheduleVersion, null);
         var response = await client.PostAsJsonAsync("/api/appointments", request);
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
@@ -148,7 +149,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
             AttendeeName = patient.FullName, StartAt = start, EndAt = end, CreatedAt = start.AddDays(-1) };
         db.Add(source);
         await db.SaveChangesAsync();
-        return (s, new(id, source.Code, 1, "Confirmed", start, end, SystemMessages.Get("MSG29")));
+        return (s, new(id, source.Code, 1, "Confirmed", start, end, SystemMessages.Get("MSG24")));
     }
     private async Task<CreateAppointmentRequest> Replacement(HttpClient staff, Setup s, AppointmentResult source)
     {
@@ -178,7 +179,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var created = (await response.Content.ReadFromJsonAsync<AppointmentResult>())!;
         Assert.NotEqual(source.AppointmentId, created.AppointmentId); Assert.True(created.StartAt > fixture.Clock.Now); Assert.True(created.EndAt <= source.EndAt);
         Assert.Equal(HttpStatusCode.OK, (await staff.PostAsJsonAsync("/api/appointments", booking)).StatusCode);
-        await Message(await staff.PostAsJsonAsync("/api/appointments", booking with { RequestKey = Guid.NewGuid() }), HttpStatusCode.Conflict, "MSG27");
+        await Message(await staff.PostAsJsonAsync("/api/appointments", booking with { RequestKey = Guid.NewGuid() }), HttpStatusCode.Conflict, "MSG22");
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         var original = await db.Appointments.SingleAsync(x => x.Id == source.AppointmentId);
         Assert.Equal("NoShow", original.Status); Assert.Equal("SYNTHETIC original patient", original.AttendeeName); Assert.NotNull(original.PatientId); Assert.Equal(2, original.Version);
@@ -260,6 +261,158 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         Assert.Empty(await context.AppointmentChanges.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
     }
 
+    [Fact]
+    public async Task MistakenNoShowCanBeUndoneAndMarkedAgain()
+    {
+        var (_, source) = await DueAppointment(); using var staff = await Login("assistant.demo");
+        // Other tests share the synthetic dentist; their bookings in the same window would rightly block the undo.
+        using (var cleanup = fixture.Services.CreateScope())
+            await cleanup.ServiceProvider.GetRequiredService<DcmsDbContext>().Appointments
+                .Where(x => x.Id != source.AppointmentId && x.StartAt < source.EndAt && x.EndAt > source.StartAt)
+                .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled"));
+        (await staff.PostAsJsonAsync(Path(source, "no-show"), new NoShowAppointmentRequest(1, Guid.NewGuid(), "SYNTHETIC no-show"))).EnsureSuccessStatusCode();
+        var detail = await staff.GetFromJsonAsync<StaffAppointmentDetail>($"/api/appointments/{source.AppointmentId}");
+        Assert.True(detail!.Appointment.CanUndoNoShow);
+        await Ingest();
+        var undo = new NoShowAppointmentRequest(2, Guid.NewGuid(), "SYNTHETIC marked by mistake");
+        var response = await staff.PostAsJsonAsync(Path(source, "no-show/undo"), undo);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        Assert.Equal("Confirmed", (await response.Content.ReadFromJsonAsync<AppointmentChangeResult>())!.Appointment.Status);
+        Assert.Equal(HttpStatusCode.OK, (await staff.PostAsJsonAsync(Path(source, "no-show/undo"), undo)).StatusCode);
+        (await staff.PostAsJsonAsync(Path(source, "no-show"), new NoShowAppointmentRequest(3, Guid.NewGuid(), "SYNTHETIC really absent"))).EnsureSuccessStatusCode();
+        await Ingest();
+        using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        var tasks = await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync();
+        Assert.Equal("Cancelled", Assert.Single(tasks, x => x.Type == "MissedAppointmentUndone").Status);
+        Assert.Equal("Open", Assert.Single(tasks, x => x.Type == "MissedAppointment").Status);
+        Assert.Equal(3, await db.AppointmentChanges.CountAsync(x => x.AppointmentId == source.AppointmentId));
+        Assert.Single(await db.AppointmentOutboxEvents.Where(x => x.AggregateId == source.AppointmentId && x.EventType == "appointment.no_show_undone").ToArrayAsync());
+    }
+
+    [Theory]
+    [InlineData("no-show")]
+    [InlineData("late")]
+    public async Task MissedAppointmentCanBeMovedToAFreeSlotWithoutLeadTime(string state)
+    {
+        var (s, source) = await DueAppointment(); using var staff = await Login("assistant.demo");
+        if (state == "no-show") {
+            (await staff.PostAsJsonAsync(Path(source, "no-show"), new NoShowAppointmentRequest(1, Guid.NewGuid(), "SYNTHETIC no-show"))).EnsureSuccessStatusCode();
+            await Ingest();
+        }
+        var version = state == "no-show" ? 2 : 1;
+        // Search from now until the end of tomorrow so the test also works just before midnight.
+        var slots = new List<AvailabilitySlot>();
+        foreach (var date in new[] { s.Date, s.Date.AddDays(1) })
+        {
+            var response = await staff.GetAsync($"{Path(source, "availability")}?date={date:yyyy-MM-dd}");
+            if (response.IsSuccessStatusCode) slots.AddRange((await response.Content.ReadFromJsonAsync<AvailabilityResult>())!.Slots);
+        }
+        Assert.All(slots, x => Assert.True(x.Start > fixture.Clock.Now));
+        // Late at night an 80 minute slot no longer fits today, so only require a within-the-hour slot before then.
+        if (fixture.Clock.Now.ToOffset(TimeSpan.FromHours(7)).Hour < 22) Assert.Contains(slots, x => x.Start < fixture.Clock.Now.AddMinutes(60));
+        var slot = slots.OrderBy(x => x.Start).First();
+        var move = Move(source, slot) with { ExpectedVersion = version, ClinicInitiated = true };
+        var moved = await staff.PostAsJsonAsync(Path(source, "reschedule"), move);
+        Assert.True(moved.IsSuccessStatusCode, await moved.Content.ReadAsStringAsync());
+        var result = (await moved.Content.ReadFromJsonAsync<AppointmentChangeResult>())!.Appointment;
+        Assert.Equal("Confirmed", result.Status);
+        using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        var row = await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == source.AppointmentId);
+        Assert.Equal(slot.Start.ToUniversalTime(), row.StartAt);
+        Assert.Equal(state == "no-show" ? 2 : 1, await db.AppointmentChanges.CountAsync(x => x.AppointmentId == source.AppointmentId));
+        if (state == "no-show") {
+            var task = Assert.Single(await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
+            Assert.Equal(("MissedAppointmentRebooked", "Cancelled"), (task.Type, task.Status));
+            await Ingest();
+            Assert.Equal(1, await db.CareTasks.CountAsync(x => x.AppointmentId == source.AppointmentId));
+        }
+    }
+
+    [Theory]
+    [InlineData("recorded-yesterday", "MSG26")]
+    [InlineData("appointment-yesterday", "MSG26")]
+    [InlineData("booked-again", "MSG118")]
+    [InlineData("past-time", "MSG29")]
+    [InlineData("customer", "MSG26")]
+    public async Task MovingAMissedAppointmentKeepsItsLimits(string scenario, string code)
+    {
+        var (s, source) = await DueAppointment(); using var staff = await Login("assistant.demo");
+        var version = 1;
+        if (scenario is "recorded-yesterday" or "booked-again") {
+            (await staff.PostAsJsonAsync(Path(source, "no-show"), new NoShowAppointmentRequest(1, Guid.NewGuid(), "SYNTHETIC no-show"))).EnsureSuccessStatusCode();
+            version = 2;
+        }
+        var booker = scenario == "customer" ? await Public() : default;
+        using var customer = booker.Client;
+        using (var arrange = fixture.Services.CreateScope())
+        {
+            var db = arrange.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            var row = await db.Appointments.SingleAsync(x => x.Id == source.AppointmentId);
+            if (scenario == "recorded-yesterday")
+                (await db.AppointmentChanges.SingleAsync(x => x.AppointmentId == row.Id)).OccurredAt = fixture.Clock.Now.AddDays(-1);
+            if (scenario == "appointment-yesterday") { row.StartAt = fixture.Clock.Now.AddDays(-1); row.EndAt = row.StartAt.AddMinutes(30); }
+            if (scenario == "booked-again") {
+                var id = Guid.NewGuid();
+                db.Add(new Appointment { Id = id, Code = "AP-" + id.ToString("N").ToUpperInvariant(), BranchId = row.BranchId,
+                    DentistId = s.SecondDentistId, ChairId = row.ChairId, ServiceId = row.ServiceId, PatientId = row.PatientId, Kind = "Standard",
+                    BookingInfo = new AppointmentBookingInfo { BookerName = "SYNTHETIC booker", BookerContact = "0912345678" },
+                    AttendeeName = row.AttendeeName, StartAt = fixture.Clock.Now.AddDays(3), EndAt = fixture.Clock.Now.AddDays(3).AddMinutes(30),
+                    CreatedAt = fixture.Clock.Now });
+            }
+            if (scenario == "customer") row.BookerAccountId = booker.Id;
+            await db.SaveChangesAsync();
+        }
+        var start = scenario == "past-time" ? fixture.Clock.Now.AddMinutes(-30) : fixture.Clock.Now.AddDays(2);
+        var request = new RescheduleAppointmentRequest(version, Guid.NewGuid(), start, s.ChairId, 1, null, "SYNTHETIC move",
+            DentistId: s.DentistId, ClinicInitiated: scenario != "customer");
+        await Message(await (customer ?? staff).PostAsJsonAsync(Path(source, "reschedule"), request), HttpStatusCode.Conflict, code);
+    }
+
+    private async Task Ingest()
+    {
+        using var scope = fixture.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Treatment.CareTaskIngestionService>().IngestAsync(default);
+    }
+
+    [Theory]
+    [InlineData("slot-taken", "MSG120")]
+    [InlineData("next-day", "MSG119")]
+    [InlineData("not-no-show", "MSG26")]
+    [InlineData("customer", "MSG37")]
+    public async Task UndoNoShowRejectsReusedSlotLaterDayOrWrongActor(string scenario, string code)
+    {
+        var (s, source) = await DueAppointment(); using var staff = await Login("assistant.demo");
+        if (scenario != "not-no-show")
+            (await staff.PostAsJsonAsync(Path(source, "no-show"), new NoShowAppointmentRequest(1, Guid.NewGuid(), "SYNTHETIC no-show"))).EnsureSuccessStatusCode();
+        if (scenario == "slot-taken")
+            (await staff.PostAsJsonAsync("/api/appointments", await Replacement(staff, s, source))).EnsureSuccessStatusCode();
+        if (scenario == "next-day") {
+            using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            var change = await db.AppointmentChanges.SingleAsync(x => x.AppointmentId == source.AppointmentId);
+            change.OccurredAt = fixture.Clock.Now.AddDays(-1); await db.SaveChangesAsync();
+        }
+        using var customer = scenario == "customer" ? await Login("guest.demo") : null;
+        var response = await (customer ?? staff).PostAsJsonAsync(Path(source, "no-show/undo"),
+            new NoShowAppointmentRequest(scenario == "not-no-show" ? 1 : 2, Guid.NewGuid(), "SYNTHETIC undo"));
+        Assert.False(response.IsSuccessStatusCode);
+        Assert.Equal(code, (await response.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
+        using var check = fixture.Services.CreateScope(); var context = check.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        Assert.Equal(scenario == "not-no-show" ? "Confirmed" : "NoShow", (await context.Appointments.SingleAsync(x => x.Id == source.AppointmentId)).Status);
+    }
+
+    [Fact]
+    public async Task OverdueListHoldsOnlyEndedConfirmedBookings()
+    {
+        var (s, source) = await DueAppointment(); using var staff = await Login("assistant.demo");
+        var url = $"/api/reception/overdue?branchId={s.BranchId}";
+        Assert.Equal(0, (await staff.GetFromJsonAsync<ReceptionPage<ReceptionAppointment>>(url))!.Total);
+        await SetState(source, start: fixture.Clock.Now.AddDays(-3));
+        var page = (await staff.GetFromJsonAsync<ReceptionPage<ReceptionAppointment>>(url))!;
+        Assert.Equal(source.AppointmentId, Assert.Single(page.Items).AppointmentId);
+        await SetState(source, "NoShow");
+        Assert.Equal(0, (await staff.GetFromJsonAsync<ReceptionPage<ReceptionAppointment>>(url))!.Total);
+    }
+
     [Theory]
     [InlineData("confirmed")]
     [InlineData("expired")]
@@ -277,7 +430,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         using var customer = scenario == "customer" ? await Login("guest.demo") : null;
         var response = await (customer ?? staff).PostAsJsonAsync("/api/appointments", command);
         Assert.False(response.IsSuccessStatusCode);
-        if (scenario != "customer") Assert.Equal("APPOINTMENT_REPLACEMENT_UNAVAILABLE", (await response.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
+        if (scenario != "customer") Assert.Equal("MSG66", (await response.Content.ReadFromJsonAsync<SystemMessage>())!.Code);
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         Assert.Equal(1, await db.Appointments.CountAsync(x => x.BranchId == s.BranchId));
         Assert.Empty(await db.AppointmentReceipts.Where(x => x.RequestKey == command.RequestKey).ToArrayAsync());
@@ -314,11 +467,11 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
     public async Task ProactiveModeDoesNotExpandCustomerOrOtherDoctorsAccess()
     {
         var s = await Prepare(); var (customer, _) = await Public(); var a = await Book(customer, s, (await Slots(customer, s))[36]);
-        await Message(await customer.PostAsJsonAsync(Path(a, "cancel"), Cancel(a) with { ClinicInitiated = true }), HttpStatusCode.Forbidden, "MSG06");
+        await Message(await customer.PostAsJsonAsync(Path(a, "cancel"), Cancel(a) with { ClinicInitiated = true }), HttpStatusCode.Forbidden, "MSG05");
         using var dentist = await Login("dentist.demo");
         var availability = (await dentist.GetFromJsonAsync<AvailabilityResult>(Path(a, "availability") + $"?date={s.Date:yyyy-MM-dd}"))!;
         var transfer = Move(a, availability.Slots.First()) with { ClinicInitiated = true, DentistId = s.SecondDentistId };
-        await Message(await dentist.PostAsJsonAsync(Path(a, "reschedule"), transfer), HttpStatusCode.Forbidden, "MSG06");
+        await Message(await dentist.PostAsJsonAsync(Path(a, "reschedule"), transfer), HttpStatusCode.Forbidden, "MSG05");
         var other = s with { DentistId = s.SecondDentistId }; var b = await Book(customer, other, (await Slots(customer, other))[40]);
         Assert.Equal(HttpStatusCode.Forbidden, (await dentist.PostAsJsonAsync(Path(b, "cancel"), Cancel(b) with { ClinicInitiated = true })).StatusCode);
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
@@ -367,7 +520,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var response = await client.PostAsJsonAsync(Path(a, "reschedule"), command);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var moved = (await response.Content.ReadFromJsonAsync<AppointmentChangeResult>())!;
-        Assert.Equal("MSG35", moved.Notification.Code); Assert.Equal(command.NewStart, moved.Appointment.Start);
+        Assert.Equal("MSG30", moved.Notification.Code); Assert.Equal(command.NewStart, moved.Appointment.Start);
         Assert.Equal(30, moved.Appointment.DurationMinutes); Assert.Equal("RELATIVE", moved.Appointment.AttendeeKind);
         Assert.Equal(2, moved.Appointment.Version); Assert.Single(moved.Appointment.History);
         var available = await Slots(client, s);
@@ -376,7 +529,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var cancelled = await client.PostAsJsonAsync(Path(a, "cancel"), cancelCommand);
         Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
         var result = (await cancelled.Content.ReadFromJsonAsync<AppointmentChangeResult>())!;
-        Assert.Equal("Cancelled", result.Appointment.Status); Assert.Equal("MSG37", result.Notification.Code);
+        Assert.Equal("Cancelled", result.Appointment.Status); Assert.Equal("MSG31", result.Notification.Code);
         Assert.Equal(3, result.Appointment.Version); Assert.Equal(2, result.Appointment.History.Count);
         Assert.Contains(await Slots(client, s), x => x.Start == command.NewStart);
         Assert.DoesNotContain((await client.GetFromJsonAsync<MyAppointmentPage>("/api/me/appointments"))!.Items, x => x.Code == a.Code);
@@ -423,9 +576,9 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var first = (await (await client.PostAsJsonAsync(Path(a, "reschedule"), move)).Content.ReadFromJsonAsync<AppointmentChangeResult>())!;
         var repeated = (await (await client.PostAsJsonAsync(Path(a, "reschedule"), move)).Content.ReadFromJsonAsync<AppointmentChangeResult>())!;
         Assert.Equal(first.Appointment.Version, repeated.Appointment.Version); Assert.Single(repeated.Appointment.History);
-        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), move with { Reason = "changed" }), HttpStatusCode.Conflict, "MSG111");
-        await Message(await client.PostAsJsonAsync(Path(a, "cancel"), new CancelAppointmentRequest(2, move.RequestKey, move.Reason)), HttpStatusCode.Conflict, "MSG111");
-        await Message(await client.PostAsJsonAsync(Path(a, "cancel"), Cancel(a)), HttpStatusCode.Conflict, "MSG111");
+        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), move with { Reason = "changed" }), HttpStatusCode.Conflict, "MSG41");
+        await Message(await client.PostAsJsonAsync(Path(a, "cancel"), new CancelAppointmentRequest(2, move.RequestKey, move.Reason)), HttpStatusCode.Conflict, "MSG41");
+        await Message(await client.PostAsJsonAsync(Path(a, "cancel"), Cancel(a)), HttpStatusCode.Conflict, "MSG41");
         var cancel = new CancelAppointmentRequest(2, Guid.NewGuid(), "cancel");
         var one = await client.PostAsJsonAsync(Path(a, "cancel"), cancel);
         var two = await client.PostAsJsonAsync(Path(a, "cancel"), cancel);
@@ -445,9 +598,9 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
     {
         var s = await Prepare(); var (client, _) = await Public(); var slots = await Slots(client, s);
         var a = await Book(client, s, slots[36]); await Book(client, s, slots[40]);
-        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[40])), HttpStatusCode.Conflict, "MSG34");
-        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[44]) with { ScheduleVersion = 999 }), HttpStatusCode.Conflict, "MSG111");
-        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[44]) with { NewStart = fixture.Clock.Now.AddMinutes(59) }), HttpStatusCode.Conflict, "MSG34");
+        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[40])), HttpStatusCode.Conflict, "MSG29");
+        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[44]) with { ScheduleVersion = 999 }), HttpStatusCode.Conflict, "MSG41");
+        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[44]) with { NewStart = fixture.Clock.Now.AddMinutes(59) }), HttpStatusCode.Conflict, "MSG29");
         var unchanged = (await client.GetFromJsonAsync<MyAppointmentDetail>($"/api/me/appointments/{a.Code}"))!;
         Assert.Equal(a.StartAt, unchanged.Start); Assert.Equal(1, unchanged.Version); Assert.Empty(unchanged.History);
         // The check must exclude the old reservation, even if the new interval overlaps it.
@@ -465,7 +618,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         await SetState(a, start: fixture.Clock.Now.AddMinutes(minutes));
         var response = await client.PostAsJsonAsync(Path(a, "cancel"), Cancel(a));
         if (allowed) Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        else await Message(response, HttpStatusCode.Conflict, "MSG31");
+        else await Message(response, HttpStatusCode.Conflict, "MSG26");
     }
 
     [Theory]
@@ -478,8 +631,8 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
     {
         var s = await Prepare(); var (client, _) = await Public(); var slots = await Slots(client, s); var a = await Book(client, s, slots[36]);
         await SetState(a, status);
-        await Message(await client.PostAsJsonAsync(Path(a, "cancel"), Cancel(a)), HttpStatusCode.Conflict, "MSG31");
-        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[40])), HttpStatusCode.Conflict, "MSG31");
+        await Message(await client.PostAsJsonAsync(Path(a, "cancel"), Cancel(a)), HttpStatusCode.Conflict, "MSG26");
+        await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[40])), HttpStatusCode.Conflict, "MSG26");
     }
 
     [Fact]
@@ -489,10 +642,10 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var slots = await Slots(booker, s); var a = await Book(booker, s, slots[36]);
         var command = Cancel(a);
         using var anonymous = fixture.CreateClient();
-        await Message(await anonymous.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.Unauthorized, "MSG32");
+        await Message(await anonymous.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.Unauthorized, "MSG27");
         anonymous.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid");
-        await Message(await anonymous.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.Unauthorized, "MSG07");
-        await Message(await other.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.NotFound, "MSG102");
+        await Message(await anonymous.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.Unauthorized, "MSG06");
+        await Message(await other.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.NotFound, "MSG37");
         int linkId;
         using (var scope = fixture.Services.CreateScope())
         {
@@ -512,7 +665,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
             (await db.PatientAccountLinks.FindAsync(linkId))!.Status = PatientLinkStatus.Revoked;
             await db.SaveChangesAsync();
         }
-        await Message(await other.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.NotFound, "MSG102");
+        await Message(await other.PostAsJsonAsync(Path(a, "cancel"), command), HttpStatusCode.NotFound, "MSG37");
     }
 
     [Fact]
@@ -521,14 +674,14 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var s = await Prepare(); var (owner, _) = await Public(); var a = await Book(owner, s, (await Slots(owner, s))[36]);
         await SetState(a, start: fixture.Clock.Now.AddHours(2));
         using var assistant = await Login("assistant.demo"); using var dentist = await Login("dentist.demo");
-        await Message(await dentist.PostAsJsonAsync(Path(a, "cancel"), Cancel(a)), HttpStatusCode.Forbidden, "MSG06");
+        await Message(await dentist.PostAsJsonAsync(Path(a, "cancel"), Cancel(a)), HttpStatusCode.Forbidden, "MSG05");
         await Message(await assistant.PostAsJsonAsync(Path(a, "cancel"), Cancel(a)), HttpStatusCode.BadRequest, "MSG02");
         var command = Cancel(a) with { RequesterVerification = "Original contact and code verified" };
         var response = await assistant.PostAsJsonAsync(Path(a, "cancel"), command);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("STAFF", (await response.Content.ReadFromJsonAsync<AppointmentChangeResult>())!.Appointment.Access);
         var otherBranch = await Prepare(false); var b = await Book(owner, otherBranch, (await Slots(owner, otherBranch))[36]);
-        await Message(await assistant.PostAsJsonAsync(Path(b, "cancel"), Cancel(b) with { RequesterVerification = "verified" }), HttpStatusCode.NotFound, "MSG102");
+        await Message(await assistant.PostAsJsonAsync(Path(b, "cancel"), Cancel(b) with { RequesterVerification = "verified" }), HttpStatusCode.NotFound, "MSG37");
     }
 
     [Fact]
@@ -554,13 +707,13 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var results = await Task.WhenAll(client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[44])),
             client.PostAsJsonAsync(Path(b, "reschedule"), Move(b, slots[44])));
         Assert.Single(results, x => x.StatusCode == HttpStatusCode.OK);
-        await Message(Assert.Single(results, x => x.StatusCode != HttpStatusCode.OK), HttpStatusCode.Conflict, "MSG34");
+        await Message(Assert.Single(results, x => x.StatusCode != HttpStatusCode.OK), HttpStatusCode.Conflict, "MSG29");
         var winner = results[0].IsSuccessStatusCode ? a : b;
         var cancel = Cancel(winner) with { ExpectedVersion = 2 };
         var competing = await Task.WhenAll(client.PostAsJsonAsync(Path(winner, "cancel"), cancel),
             client.PostAsJsonAsync(Path(winner, "cancel"), cancel with { RequestKey = Guid.NewGuid() }));
         Assert.Single(competing, x => x.StatusCode == HttpStatusCode.OK);
-        await Message(Assert.Single(competing, x => x.StatusCode != HttpStatusCode.OK), HttpStatusCode.Conflict, "MSG111");
+        await Message(Assert.Single(competing, x => x.StatusCode != HttpStatusCode.OK), HttpStatusCode.Conflict, "MSG41");
     }
 
     [Fact]
@@ -582,7 +735,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
             blockerId = blocker.Id; db.Add(blocker); await db.SaveChangesAsync();
         }
         await Message(await client.PostAsJsonAsync(Path(a, "reschedule"), Move(a, slots[40])),
-            HttpStatusCode.Conflict, "MSG34");
+            HttpStatusCode.Conflict, "MSG29");
         using (var scope = fixture.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
@@ -609,8 +762,8 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         }
         var path = $"/api/appointments/{a.Code}/availability?date={s.Date:yyyy-MM-dd}";
         using var anonymous = fixture.CreateClient();
-        await Message(await anonymous.GetAsync(path), HttpStatusCode.Unauthorized, "MSG32");
-        await Message(await stranger.GetAsync(path), HttpStatusCode.NotFound, "MSG102");
+        await Message(await anonymous.GetAsync(path), HttpStatusCode.Unauthorized, "MSG27");
+        await Message(await stranger.GetAsync(path), HttpStatusCode.NotFound, "MSG37");
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/availability?branchId={s.BranchId}&dentistId={s.DentistId}&serviceId={s.ServiceId}&date={s.Date:yyyy-MM-dd}&durationMinutes=45")).StatusCode);
         var available = (await client.GetFromJsonAsync<AvailabilityResult>(path))!;
         Assert.NotEmpty(available.Slots);

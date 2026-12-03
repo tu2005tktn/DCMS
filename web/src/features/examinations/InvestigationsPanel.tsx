@@ -5,6 +5,7 @@ import UploadDrawer from '../clinical-documents/UploadDrawer';
 import DocumentDetailDrawer from '../clinical-documents/DocumentDetailDrawer';
 import { defaultConstraints, fileStateLabels, formatStamp, type PatientDocumentContexts } from '../clinical-documents/types';
 import type { Investigation, InvestigationPage, Workspace } from './types';
+import { errorMessage } from '../../services/errors';
 
 const stateLabels = { Ordered: 'Chờ kết quả', ResultAvailable: 'Chờ bác sĩ đọc', Reviewed: 'Bác sĩ đã đọc', Cancelled: 'Đã hủy' };
 const kindLabels = { XRay: 'Chụp phim răng hàm mặt', Imaging: 'Chẩn đoán hình ảnh khác', Lab: 'Xét nghiệm', Pathology: 'Giải phẫu bệnh / tế bào học', Other: 'Khác' };
@@ -33,7 +34,7 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   async function load(mutation = false) {
     try { const page = await api<InvestigationPage>(`/api/visits/${visitId}/investigations`); if (active.current) await onChanged(page, mutation); }
-    catch (failure) { if (active.current) setError((failure as Error).message); }
+    catch (failure) { if (active.current) setError(errorMessage(failure)); }
   }
   const pendingScan = orders.some(order => order.documents.some(file => file.fileState === 'PendingScan'));
   const polls = useRef(0);
@@ -62,7 +63,7 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
       const page = await api<InvestigationPage>(`/api/visits/${visitId}/investigations${order ? `/${order.id}/${mode.action}` : ''}`, { method: 'POST', body: JSON.stringify({ ...body, requestKey: pending.current.key }) });
       if (!active.current) return;
       await onChanged(page, true); if(mode.action === 'create' && amendmentOrder) onAmendmentReason?.(values.amendmentReason!.trim()); pending.current = undefined; setMode(undefined);
-    } catch (failure) { if (active.current) setError((failure as ApiError).code === 'MSG111' ? 'Lượt hoặc chỉ định đã thay đổi. Bản nhập vẫn còn; dùng Tải lại phiên bản ở đầu trang trước khi thử lại.' : (failure as Error).message); }
+    } catch (failure) { if (active.current) setError((failure as ApiError).code === 'MSG41' ? 'Lượt hoặc chỉ định đã thay đổi. Bản nhập vẫn còn; dùng Tải lại phiên bản ở đầu trang trước khi thử lại.' : errorMessage(failure)); }
     finally { if (active.current) { setWorking(false); onBusy(false); } }
   }
   const selectedKind = Form.useWatch('kind', form) ?? 'XRay';
@@ -120,7 +121,8 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
       </Form>
     </Modal>
     <UploadDrawer key={upload ?? 'none'} open={!!upload} patientId={workspace.visit.patientId} contexts={contexts} initialContext={{ visitId, investigationId: upload, investigationLabel: orders.find(order => order.id === upload)?.name, documentType: orders.find(order => order.id === upload)?.kind === 'XRay' ? 'XRay' : ['Lab', 'Pathology'].includes(orders.find(order => order.id === upload)?.kind ?? '') ? 'LabResult' : 'Other' }} constraints={defaultConstraints}
-      lockedVisitId={visitId} onClose={() => setUpload(undefined)} onUploaded={() => { polls.current = 0; void load(true); }} />
+      lockedVisitId={visitId} onClose={() => setUpload(undefined)} onUploaded={() => { polls.current = 0; void load(true); }}
+      onViewDocument={docId => { setUpload(undefined); polls.current = 0; void load(true); setDocumentId(docId); }} />
     <DocumentDetailDrawer documentId={documentId} onClose={() => setDocumentId(null)} />
   </section>;
 }

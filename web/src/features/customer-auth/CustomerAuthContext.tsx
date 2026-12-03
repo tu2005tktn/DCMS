@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
+import { errorMessage } from '../../services/errors';
 
 export type CustomerUser = {
   id: number; userName: string; fullName: string; accountType: string; roles: string[];
@@ -56,7 +57,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         expire(token);
       } else {
-        setState({ status: 'error', message: (error as Error).message });
+        setState({ status: 'error', message: errorMessage(error) });
       }
     }
   }, [expire]);
@@ -82,10 +83,10 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   }, [state.status === 'authenticated' ? state.accessToken : null, expire]);
 
   async function acceptSession(response: SignInResponse) {
-    if (!response.accessToken || !response.user) throw new ApiError(502, 'MSG144', 'Phản hồi đăng nhập không hợp lệ.');
+    if (!response.accessToken || !response.user) throw new ApiError(502, 'MSG49', 'Phản hồi đăng nhập không hợp lệ.');
     if (response.user.accountType !== 'Public') {
       await customerApi<void>('/api/auth/sign-out', { method: 'POST' }, response.accessToken).catch(() => undefined);
-      throw new ApiError(403, 'MSG06', 'Đây là tài khoản nhân viên. Vui lòng chọn đăng nhập Nhân viên.');
+      throw new ApiError(403, 'MSG05', 'Đây là tài khoản nhân viên. Vui lòng chọn đăng nhập Nhân viên.');
     }
     activeToken.current = response.accessToken;
     storeToken(response.accessToken);

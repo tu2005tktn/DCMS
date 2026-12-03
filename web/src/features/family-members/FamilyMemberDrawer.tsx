@@ -2,6 +2,7 @@ import { Alert, Button, Descriptions, Drawer, Form, Input, Select, Space } from 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api';
 import { clinicToday, familyDate, familyGender, genderLabels, relationships, relationshipLabel, useFamilyApi, validBirthDate, type FamilyMember, type Gender } from './types';
+import { errorMessage } from '../../services/errors';
 type Values = { fullName: string; relationship: string; birthDate?: string; gender?: Gender; contactPhone?: string };
 export default function FamilyMemberDrawer({ open, member, onClose, onSaved }: {
   open: boolean; member: FamilyMember | null; onClose: () => void; onSaved: (member: FamilyMember) => void;
@@ -32,13 +33,13 @@ export default function FamilyMemberDrawer({ open, member, onClose, onSaved }: {
     try {
       const saved = await request<FamilyMember>(member ? `/${member.id}` : '', { method: member ? 'PUT' : 'POST', body: JSON.stringify({ ...body, requestKey: key }) });
       dirty.current = false; onSaved(saved);
-    } catch (failure) { setError((failure as Error).message); setConflict(failure instanceof ApiError && failure.code === 'MSG111'); }
+    } catch (failure) { setError(errorMessage(failure)); setConflict(failure instanceof ApiError && failure.code === 'MSG41'); }
     finally { sending.current = false; setBusy(false); }
   }
   async function readLatest() {
     if (!member || sending.current) return;
     setBusy(true);
-    try { setLatest(await request<FamilyMember>(`/${member.id}`)); } catch (failure) { setError((failure as Error).message); }
+    try { setLatest(await request<FamilyMember>(`/${member.id}`)); } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
   return <Drawer title={member ? 'Sửa người thân' : 'Thêm người thân'} open={open} onClose={close} width={440}

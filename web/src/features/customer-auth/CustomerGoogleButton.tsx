@@ -1,6 +1,7 @@
 import { Alert, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { customerApi } from '../../services/customerApi';
+import { errorMessage } from '../../services/errors';
 
 type GoogleResponse = { credential?: string };
 type GoogleSdk = { accounts: { id: {
@@ -46,13 +47,13 @@ export function CustomerGoogleButton({ onCredential }: { onCredential: (idToken:
           if (!response.credential) { setMessage('Google không trả về thông tin đăng nhập.'); return; }
           setBusy(true); setMessage(null);
           void callback.current(response.credential)
-            .catch(error => setMessage((error as Error).message))
+            .catch(error => setMessage(errorMessage(error)))
             .finally(() => setBusy(false));
         } });
         window.google.accounts.id.renderButton(mount.current, {
           theme: 'outline', size: 'large', text: 'signin_with', width: Math.min(320, window.innerWidth - 64),
         });
-      } catch (error) { if (active) setMessage((error as Error).message); }
+      } catch (error) { if (active) setMessage(errorMessage(error)); }
       finally { if (active) setBusy(false); }
     })();
     return () => { active = false; };

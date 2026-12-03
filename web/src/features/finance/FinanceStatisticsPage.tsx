@@ -1,9 +1,11 @@
-import { Alert, Button, Card, Col, DatePicker, Input, Modal, Progress, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, DatePicker, Input, Modal, Progress, Row, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
+
+type PeriodPreset = 'all' | 'month' | 'quarter' | 'year' | 'custom';
 
 type Statistics = {
   serviceAmountVnd: number;
@@ -62,6 +64,7 @@ const stateLabels: Record<string, { label: string; color: string }> = {
 
 export default function FinanceStatisticsPage() {
   const canPickBranch = useCanPickBranch();
+  const [period, setPeriod] = useState<PeriodPreset>('all');
   const [from, setFrom] = useState<string>();
   const [to, setTo] = useState<string>();
   const [branchId, setBranchId] = useState<number>();
@@ -75,6 +78,28 @@ export default function FinanceStatisticsPage() {
   const [forfeitReason, setForfeitReason] = useState('');
   const [forfeitBusy, setForfeitBusy] = useState(false);
   const [forfeitError, setForfeitError] = useState<string>();
+
+  function selectPeriod(next: PeriodPreset) {
+    setPeriod(next);
+    const now = dayjs();
+    if (next === 'all') { setFrom(undefined); setTo(undefined); return; }
+    if (next === 'month') {
+      setFrom(now.startOf('month').format('YYYY-MM-DD'));
+      setTo(now.endOf('month').format('YYYY-MM-DD'));
+      return;
+    }
+    if (next === 'quarter') {
+      const qStartMonth = Math.floor(now.month() / 3) * 3;
+      const start = now.month(qStartMonth).startOf('month');
+      setFrom(start.format('YYYY-MM-DD'));
+      setTo(start.add(2, 'month').endOf('month').format('YYYY-MM-DD'));
+      return;
+    }
+    if (next === 'year') {
+      setFrom(now.startOf('year').format('YYYY-MM-DD'));
+      setTo(now.endOf('year').format('YYYY-MM-DD'));
+    }
+  }
 
   async function forfeitDeposit() {
     if (!forfeitTarget || !forfeitReason.trim() || forfeitBusy) return;
@@ -129,7 +154,7 @@ export default function FinanceStatisticsPage() {
       { key: 'advance' as DetailModalKind, label: 'Tiền nhận trước', short: 'Nhận trước', value: s.advanceReceivedVnd, color: '#06aed4', bg: '#ecfdff', count: `${(s.advanceEntries ?? []).length} biến động` },
       { key: 'outstanding' as DetailModalKind, label: 'Tiền còn cần thu', short: 'Còn cần thu', value: s.remainingReceivableVnd, color: '#f79009', bg: '#fffaeb', count: `${(s.outstandingDossiers ?? []).length} phiếu nợ` },
       { key: 'materials' as DetailModalKind, label: 'Tiền dụng cụ vật liệu', short: 'Vật liệu', value: s.materialPurchaseVnd, color: '#7a5af8', bg: '#f4f3ff', count: `${(s.materialPurchases ?? []).length} lần nhập` },
-      { key: 'profit' as DetailModalKind, label: 'Lãi', short: 'Lãi theo buổi', value: s.profitVnd, color: s.profitVnd >= 0 ? '#16a34a' : '#ef4444', bg: s.profitVnd >= 0 ? '#f0fdf4' : '#fef2f2', count: `${s.treatmentSessionCount ?? 0} ngày điều trị` },
+      { key: 'profit' as DetailModalKind, label: s.profitVnd >= 0 ? 'Lãi' : 'Lỗ (âm dòng tiền)', short: s.profitVnd >= 0 ? 'Lãi' : 'Lỗ', value: s.profitVnd, color: s.profitVnd >= 0 ? '#16a34a' : '#ef4444', bg: s.profitVnd >= 0 ? '#f0fdf4' : '#fef2f2', count: `${s.treatmentSessionCount ?? 0} ngày điều trị` },
     ];
   }, [data]);
 
@@ -173,12 +198,29 @@ export default function FinanceStatisticsPage() {
     <Typography.Title level={2}>Thống kê tài chính</Typography.Title>
     <Typography.Paragraph type="secondary">Khoảng ngày lọc lãi theo ngày thực hiện điều trị, các chỉ số phiếu theo ngày mở phiếu và vật liệu theo ngày nhập. Lãi của từng buổi dùng số tiền khách đã thanh toán hoặc tiền cọc đã phân bổ cho việc làm trong buổi, trừ phí labo; tiền nhập vật liệu của toàn phòng khám được trừ một lần.</Typography.Paragraph>
     <Space wrap style={{ marginBottom: 20 }}>
+      <Segmented
+        aria-label="Kỳ báo cáo"
+        value={period}
+        onChange={value => selectPeriod(value as PeriodPreset)}
+        options={[
+          { label: 'Tất cả', value: 'all' },
+          { label: 'Tháng này', value: 'month' },
+          { label: 'Quý này', value: 'quarter' },
+          { label: 'Năm nay', value: 'year' },
+          { label: 'Tùy chọn', value: 'custom' },
+        ]}
+      />
       <DatePicker aria-label="Từ ngày" placeholder="Từ ngày" format="DD/MM/YYYY" value={from ? dayjs(from) : null} onChange={value => {
         const next = value?.format('YYYY-MM-DD');
+        setPeriod(next || to ? 'custom' : 'all');
         setFrom(next);
         if (next && to && next > to) setTo(undefined);
       }} />
-      <DatePicker aria-label="Đến ngày" placeholder="Đến ngày" format="DD/MM/YYYY" value={to ? dayjs(to) : null} minDate={from ? dayjs(from) : undefined} onChange={value => setTo(value?.format('YYYY-MM-DD'))} />
+      <DatePicker aria-label="Đến ngày" placeholder="Đến ngày" format="DD/MM/YYYY" value={to ? dayjs(to) : null} minDate={from ? dayjs(from) : undefined} onChange={value => {
+        const next = value?.format('YYYY-MM-DD');
+        setPeriod(from || next ? 'custom' : 'all');
+        setTo(next);
+      }} />
       {canPickBranch && branches.length > 1 && <Select allowClear aria-label="Chi nhánh" placeholder="Tất cả chi nhánh" style={{ minWidth: 200 }} value={branchId} onChange={setBranchId} options={branches.map(branch => ({ value: branch.id, label: branch.name }))} />}
       <Button onClick={() => setRevision(value => value + 1)}>Tải lại</Button>
     </Space>
@@ -201,6 +243,11 @@ export default function FinanceStatisticsPage() {
             <Typography.Title level={3} style={{ margin: '8px 0 6px', color: item.key === 'profit' && item.value < 0 ? '#ef4444' : undefined }}>
               {money(item.value)}
             </Typography.Title>
+            {item.key === 'profit' && item.value < 0 && (
+              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 6 }}>
+                Chi phí nhập vật liệu trong kỳ lớn hơn thực thu — nên xem theo Tháng/Quý/Năm.
+              </Typography.Text>
+            )}
             <div style={{ height: 6, background: '#f2f4f7', borderRadius: 999, overflow: 'hidden' }}>
               <div style={{
                 width: `${Math.max(4, Math.round((Math.abs(item.value) / maxAbsValue) * 100))}%`,
@@ -406,8 +453,14 @@ export default function FinanceStatisticsPage() {
         ]} />
     </Modal>
 
-    <Modal title="Lãi theo từng ngày điều trị" open={activeModal === 'profit'} onCancel={() => setActiveModal(undefined)} footer={null} width={920}>
-      <Typography.Paragraph type="secondary">Mỗi dòng gom việc điều trị của một phiếu trong một ngày vì dữ liệu hiện chưa lưu mã buổi trên từng việc đã làm. Lãi = tiền khách đã thanh toán cho việc điều trị và labo trừ phí labo. Tiền cọc chỉ được tính khi đã phân bổ; chi phí mua vật liệu được trừ một lần cho toàn phòng khám.</Typography.Paragraph>
+    <Modal title="Lãi / Lỗ theo từng ngày điều trị" open={activeModal === 'profit'} onCancel={() => setActiveModal(undefined)} footer={null} width={920}>
+      <Alert
+        type={(data?.profitVnd ?? 0) >= 0 ? 'info' : 'warning'}
+        showIcon
+        style={{ marginBottom: 14 }}
+        message={`Lãi buổi điều trị: ${money((data?.profitEntries ?? []).reduce((acc, row) => acc + row.profitVnd, 0))}  −  Nhập vật liệu: ${money(data?.materialPurchaseVnd ?? 0)}  =  ${(data?.profitVnd ?? 0) >= 0 ? 'Lãi' : 'Lỗ'}: ${money(data?.profitVnd ?? 0)}`}
+      />
+      <Typography.Paragraph type="secondary">Mỗi dòng gom việc điều trị của một phiếu trong một ngày. Lãi = tiền khách đã thanh toán cho việc điều trị và labo trừ phí labo. Tiền cọc chỉ được tính khi đã phân bổ; chi phí mua vật liệu được trừ một lần cho toàn phòng khám.</Typography.Paragraph>
       <Table rowKey="id" dataSource={data?.profitEntries ?? []} pagination={{ pageSize: 20 }} scroll={{ x: 760 }}
         columns={[
           { title: 'Ngày điều trị', dataIndex: 'date', render: (value: string) => dayjs(value).format('DD/MM/YYYY') },

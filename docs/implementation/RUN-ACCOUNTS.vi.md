@@ -23,6 +23,8 @@ Các account demo: `admin.demo`, `dentist.demo`, `owner.demo`, `assistant.demo`,
 
 `-SeedDemo` tạo thêm chi nhánh **"S09 - Chi nhánh B"** (1 ghế, 1 dịch vụ "Khám") chỉ có hai thành viên là `dentist.b.demo` (nha sĩ) và `assistant.b.demo` (không phải nha sĩ). Các account demo cũ (`dentist.demo`, `assistant.demo`, `dual.demo`, `owner.demo`) chỉ là thành viên chi nhánh "S09 - Chi nhánh thử nghiệm" (chi nhánh A), `owner.demo` thấy mọi chi nhánh. Hai account mới cùng mật khẩu demo như các account khác và chỉ được thêm nếu chưa tồn tại. Mục đích: kiểm tra nhân viên chi nhánh này không đọc, sửa hay đếm được dữ liệu chi nhánh kia (lịch hẹn, hồ sơ điều trị, phiếu labo, thanh toán, doanh thu).
 
+`-SeedDemo` cũng seed **phân quyền động** theo ma trận SRS: tạo nhóm quyền `MATRIX-ADMIN`, `MATRIX-DENTIST`, `MATRIX-ASSISTANT` và gán cho `admin.demo`, `dentist.demo`, `dentist.b.demo`, `assistant.demo`, `assistant.b.demo` (chỉ tài khoản một vai trò, chưa có nhóm). Khi đã gán nhóm, quyền của nhóm thay quyền mặc định của vai trò. Chi tiết: [PERMISSION-MATRIX-SEED.md](../specs/PERMISSION-MATRIX-SEED.md).
+
 ## Mở ứng dụng
 
 Terminal A tại thư mục gốc:

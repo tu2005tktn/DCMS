@@ -80,13 +80,26 @@ push/merge vào main
 - Workflow: `.github/workflows/deploy-server.yml`, chạy khi push vào `main` hoặc chạy tay (`workflow_dispatch`). Không chạy cho pull request.
 - Image gắn tag bằng SHA commit đầy đủ (`DCMS_TAG`), nên bản đang chạy luôn khớp đúng commit. Quay lại bản cũ: chạy tay workflow trên commit cũ, hoặc trên server đặt `DCMS_TAG=<sha cũ>` rồi `docker compose ... pull api web && docker compose ... up -d`.
 - `compose.prod.yaml`: `api`, `web`, `migrate`, `seed` dùng `${DCMS_REGISTRY:-ghcr.io/tu2005tktn}/dcms-api|dcms-web:${DCMS_TAG:-latest}`. Khối `build:` vẫn giữ để có thể build tay khi cần (`docker compose ... build`), nhưng pipeline không dùng.
-- Đăng nhập registry: job build dùng `GITHUB_TOKEN` với quyền `packages: write`; job deploy dùng `GITHUB_TOKEN` với quyền `packages: read` rồi `docker logout` cuối job. Không cần lưu thêm secret hay mật khẩu nào trên server hoặc GitHub. Image chỉ chứa mã ứng dụng (đã công khai trong repo); mật khẩu, dữ liệu bệnh nhân và model AI nằm ở `/opt/dcms/.env` và volume trên server, không nằm trong image.
+- Đăng nhập registry: job build dùng `GITHUB_TOKEN` với quyền `packages: write`; job deploy dùng `GITHUB_TOKEN` với quyền `packages: read` rồi `docker logout` cuối job. Ngoài secret tùy chọn `FIREBASE_SERVICE_ACCOUNT_JSON` (mục Push notification bên dưới), không cần lưu thêm secret hay mật khẩu nào trên server hoặc GitHub. Image chỉ chứa mã ứng dụng (đã công khai trong repo); mật khẩu, dữ liệu bệnh nhân và model AI nằm ở `/opt/dcms/.env` và volume trên server, không nằm trong image.
 - Build dùng cache của GitHub Actions (`type=gha`), lần sau nhanh hơn.
 - Self-hosted runner chạy dưới user `github-runner` (thuộc nhóm `docker`) dưới dạng systemd service, tự kết nối ra GitHub nên server không mở cổng. Compose chạy trong thư mục checkout của runner với project name `dcms` và `--env-file /opt/dcms/.env`. `.env` thuộc nhóm `github-runner`, quyền 640.
 - Chỉ một lần deploy chạy tại một thời điểm (`concurrency: deploy-server`).
 - Build lỗi thì job deploy không chạy và container cũ vẫn chạy. Pull hoặc migration lỗi cũng dừng trước khi khởi động lại API.
 - Nếu runner offline quá lâu, GitHub có thể xóa đăng ký runner (log: "The runner registration has been deleted from the server"). Khi đó tạo token mới ở *Settings → Actions → Runners → New self-hosted runner* và chạy lại `config.sh --replace` trên server.
 - Repo đang **public**: chỉ workflow này nhắm nhãn `dcms-prod`; không thêm workflow `pull_request` dùng runner này. Nên bật *Settings → Actions → General → Require approval for all external contributors*.
+
+## Push notification (Firebase / FCM) trên server (29/11/2026)
+
+- Lưu nội dung file service account vào GitHub secret của repo **một lần** (chạy trên máy có file, không commit file):
+  `gh secret set FIREBASE_SERVICE_ACCOUNT_JSON --repo tu2005tktn/DCMS < .secrets/firebase-service-account.json`
+- Mỗi lần deploy, bước *Write Firebase service account* của `deploy-server.yml` ghi secret ra
+  `~github-runner/dcms-secrets/firebase-service-account.json` (thư mục 711, file 644, thuộc user `github-runner`), rồi đặt
+  `FIREBASE_SERVICE_ACCOUNT_PATH=/run/dcms-secrets/firebase-service-account.json`. `compose.prod.yaml` mount thư mục đó
+  chỉ đọc vào container `api` tại `/run/dcms-secrets` và truyền `Firebase__ServiceAccountPath`.
+- Không có secret và chưa có file thì push tắt (API báo "Firebase service account is not configured"), deploy vẫn chạy.
+  Muốn tắt hẳn: xóa secret và xóa file trên server.
+- Đổi khóa: tạo khóa mới trong Firebase Console, chạy lại lệnh `gh secret set`, rồi chạy lại workflow deploy.
+- App Android cũng cần `mobile/google-services.json` lúc build APK thì mới nhận push.
 
 ## Bộ nhớ trên server
 
@@ -107,6 +120,18 @@ ClamAV đã bị gỡ khỏi hệ thống (service, cấu hình, biến môi tr�
 
 - Trong VPN chỉ có HTTP; HTTPS công khai do Cloudflare đảm nhận.
 - Server đang chứa dữ liệu demo (`seed`). Trước khi dùng dữ liệu bệnh nhân thật cần đổi mật khẩu các tài khoản demo hoặc dựng database mới không seed.
+
+## Làm sạch dữ liệu bệnh nhân và đổi tên hiển thị (30/11/2026)
+
+Thực hiện trên server bằng SSH khóa (`root@192.168.10.251`), image `e82dc62`:
+
+1. Sao lưu trước: `pg_dump -Fc` toàn bộ database và nén hai volume `dcms_dcms_clinical_documents`, `dcms_dcms_branch_assets` vào `/opt/dcms/backups/before-wipe-20261130-085134/` (thư mục quyền 700). Khôi phục: `docker exec -i dcms-postgres-1 pg_restore --clean --if-exists -U <user> -d <db> < dcms.dump`.
+2. Chạy job `seed` (`--profile tools run --rm --no-deps seed`, `DCMS_TAG` = image đang chạy): tạo 3 nhóm quyền ma trận (`MATRIX-ADMIN`, `MATRIX-DENTIST`, `MATRIX-ASSISTANT`) và gán cho nhân viên một vai trò; danh mục dịch vụ, kế hoạch mẫu, vật tư, Labo và thuốc đã đủ từ trước.
+3. Xóa trong một transaction mọi dữ liệu gắn bệnh nhân: hồ sơ, lịch hẹn, lượt khám, phiếu điều trị, việc đã làm, đơn thuốc, Labo, ảnh, CSKH, người thân, liên kết tài khoản khách, thông báo, cùng nhật ký/biên nhận lâm sàng, lịch hẹn và tài chính (`FinanceLedger`, `FinancePayOsOrder`). Giữ tài khoản, chi nhánh, lịch làm việc, giá, danh mục, kho, nhóm quyền, nhật ký tài khoản và cài đặt. Script dừng nếu gặp loại `AuditType`/`ReceiptType` chưa phân loại.
+4. Đổi tên hiển thị, **giữ nguyên username, email và mật khẩu**: nhân viên (`admin.demo` → Phạm Minh Đức NV001, `owner.demo` → Nguyễn Ngọc Khang NV002, `dentist.demo` → Trần Minh Quân NV003, `dual.demo` → Phan Thanh Tùng NV004, `assistant.demo` → Võ Thị Mai NV005, `dentist.b.demo` → Lê Hoàng Phúc NV006, `assistant.b.demo` → Đặng Thu Hà NV007), `guest.demo` → Đỗ Minh Thư; chi nhánh "Nha khoa Ngọc Khang - Cơ sở 1/2", ghế "Ghế 1–3"; dịch vụ "Điều trị tổng quát"; Labo "Labo Minh Phát", "Labo An Khang"; bỏ hậu tố "(ma trận)" ở tên nhóm quyền.
+5. Hồ sơ bệnh nhân mới tạo qua API bằng `node .tools/seed-clinic-patients.mjs https://nhakhoangockhang.id.vn assistant.demo` (script hỏi mật khẩu, không lưu): 12 hồ sơ, trong đó 7 ca của `DEMO-COMPLEX-CASES.vi.md`. Họ tên, địa chỉ, SĐT là tự đặt; hệ thống chưa gửi SMS.
+
+**Không chạy lại job `seed` trên server** sau bước này: seeder tìm chi nhánh theo tên cũ "S09 - Chi nhánh thử nghiệm", nên sẽ tạo thêm một chi nhánh và lịch làm việc mới, đặt lại tên nhóm quyền và tạo lại bệnh nhân mẫu `BN-DEMO-*`. Lịch làm việc các tuần sau công bố trên màn Lịch làm việc.
 - Khi chưa cấu hình SMTP, Production không có adapter gửi email: xác nhận email/khôi phục mật khẩu sẽ báo lỗi gửi.
 
 

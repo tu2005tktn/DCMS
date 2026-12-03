@@ -5,6 +5,7 @@ import { api, ApiError } from '../../services/api';
 import { codeExample, type PatientFormPolicy } from '../system-settings/generalSettings';
 import { formatDate } from '../patient-links/types';
 import { genderLabels, type DuplicateCandidate, type Gender, type PatientChange, type PatientDetail } from './types';
+import { errorMessage } from '../../services/errors';
 
 type Values = {
   patientCode?: string; fullName: string; birthDate?: string; gender?: Gender; phone?: string; address?: string;
@@ -25,8 +26,8 @@ const blank = (value?: string | null) => value?.trim() ? value.trim() : null;
 const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
 // Shared S05 create / S06 edit form (UC-38, UC-09). Possible duplicates must be reviewed; nothing is merged.
-export default function PatientFormDrawer({ open, patient, onClose, onSaved }: {
-  open: boolean; patient: PatientDetail | null; onClose: () => void; onSaved: (change: PatientChange) => void;
+export default function PatientFormDrawer({ open, patient, prefill, onClose, onSaved }: {
+  open: boolean; patient: PatientDetail | null; prefill?: Partial<Values>; onClose: () => void; onSaved: (change: PatientChange) => void;
 }) {
   const [form] = Form.useForm<Values>();
   const [modal, modalContext] = Modal.useModal();
@@ -50,16 +51,19 @@ export default function PatientFormDrawer({ open, patient, onClose, onSaved }: {
       const kinds: CatalogKind[] = ['patient-sources', 'customer-groups', 'occupations', 'intake-history'];
       const loaded = await Promise.all(kinds.map(kind => api<Option[]>(`/api/system-settings/reference-options?kind=${kind}`)));
       setCatalogs(Object.fromEntries(kinds.map((kind, i) => [kind, loaded[i]])));
-    } catch (failure) { setCatalogError((failure as Error).message); }
+    } catch (failure) { setCatalogError(errorMessage(failure)); }
   }
 
   // S58: required fields and code mode come from the clinic policy; the server rechecks the same version at save.
   async function loadPolicy() {
     setPolicyError(null);
     try { setPolicy(await api<PatientFormPolicy>('/api/patients/form-policy')); }
-    catch (failure) { setPolicy(null); setPolicyError((failure as Error).message); }
+    catch (failure) { setPolicy(null); setPolicyError(errorMessage(failure)); }
   }
 
+  // Parents may build `prefill` inline and re-render every second (session countdown). Reset the form only when the
+  // drawer opens or the content changes, never because a new object arrived, or typed values would be lost.
+  const prefillKey = JSON.stringify(prefill ?? null);
   useEffect(() => {
     if (!open) return;
     form.resetFields();
@@ -70,10 +74,10 @@ export default function PatientFormDrawer({ open, patient, onClose, onSaved }: {
       note: patient.note ?? undefined, profileDate: patient.profileDate ?? undefined, sourceId: patient.source?.id,
       customerGroupId: patient.customerGroup?.id, occupationId: patient.occupation?.id, intakeHistoryIds: patient.intakeHistory.map(x => x.id),
       intakeHistoryOther: patient.intakeHistoryOther ?? undefined,
-    } : { profileDate: today() });
+    } : { profileDate: today(), ...prefill });
     setError(null); setDuplicates(null); setReviewed(false);
     void loadPolicy(); void loadCatalogs();
-  }, [open, patient]);
+  }, [open, patient?.id, patient?.version, prefillKey]);
 
   function close() {
     if (!form.isFieldsTouched()) { onClose(); return; }
