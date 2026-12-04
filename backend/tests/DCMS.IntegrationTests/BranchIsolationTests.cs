@@ -138,7 +138,7 @@ public sealed class BranchIsolationTests(ApiFixture fixture) : IClassFixture<Api
         // Hủy phiếu: nha sĩ chi nhánh B không hủy được phiếu của chi nhánh A.
         var dossierA = (await dentistA.GetFromJsonAsync<TreatmentDossierDto>($"/api/dossiers/{w.DossierA}"))!;
         var cancelB = await dentistB.PostAsJsonAsync($"/api/dossiers/{w.DossierA}/payments/cancel-dossier",
-            new DCMS.Api.Features.Finance.CancelTreatmentDossier(Guid.NewGuid(), dossierA.Version, "SYNTHETIC lén hủy"));
+            new DCMS.Application.Features.Finance.CancelTreatmentDossier(Guid.NewGuid(), dossierA.Version, "SYNTHETIC lén hủy"));
         Assert.Equal(HttpStatusCode.Forbidden, cancelB.StatusCode);
         Assert.Equal("Open", (await dentistA.GetFromJsonAsync<TreatmentDossierDto>($"/api/dossiers/{w.DossierA}"))!.State);
 

@@ -31,8 +31,6 @@ builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
-builder.Services.AddSingleton<DCMS.Api.Features.Finance.TreatmentPayOsGateway>();
-builder.Services.AddHostedService<DCMS.Api.Features.Finance.TreatmentPayOsWorker>();
 builder.Services.AddOpenApi();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>

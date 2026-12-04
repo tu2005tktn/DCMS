@@ -3,15 +3,12 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DCMS.Application.Features.Finance;
+using Microsoft.Extensions.Configuration;
 
-namespace DCMS.Api.Features.Finance;
+namespace DCMS.Infrastructure.Features.Finance;
 
-public sealed record TreatmentPayOsLink(long OrderCode, string PaymentLinkId, string QrCode,
-    string BankBin, string AccountNumber, string AccountName);
-public sealed record TreatmentPayOsStatus(long OrderCode, string PaymentLinkId, long Amount,
-    long AmountPaid, string Status);
-
-public sealed class TreatmentPayOsGateway(IHttpClientFactory clients, IConfiguration configuration)
+public sealed class TreatmentPayOsGateway(IHttpClientFactory clients, IConfiguration configuration) : ITreatmentPayOsGateway
 {
     private string ClientId => configuration["PayOs:ClientId"] ?? "";
     private string ApiKey => configuration["PayOs:ApiKey"] ?? "";
@@ -26,10 +23,15 @@ public sealed class TreatmentPayOsGateway(IHttpClientFactory clients, IConfigura
         try { supplied = Convert.FromHexString(signature); }
         catch (FormatException) { return false; }
         var source = string.Join("&", data.EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal)
-            .Select(x => $"{x.Name}={x.Value.ValueKind switch {
-                JsonValueKind.Null => "", JsonValueKind.String => x.Value.GetString(),
-                JsonValueKind.Number => x.Value.GetRawText(), JsonValueKind.True => "true",
-                JsonValueKind.False => "false", _ => x.Value.GetRawText() }}"));
+            .Select(x => $"{x.Name}={x.Value.ValueKind switch
+            {
+                JsonValueKind.Null => "",
+                JsonValueKind.String => x.Value.GetString(),
+                JsonValueKind.Number => x.Value.GetRawText(),
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                _ => x.Value.GetRawText()
+            }}"));
         var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(ChecksumKey), Encoding.UTF8.GetBytes(source));
         return CryptographicOperations.FixedTimeEquals(expected, supplied);
     }
@@ -53,9 +55,15 @@ public sealed class TreatmentPayOsGateway(IHttpClientFactory clients, IConfigura
         var source = $"amount={amount}&cancelUrl={callback}&description={description}&orderCode={orderCode}&returnUrl={callback}";
         var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(ChecksumKey), Encoding.UTF8.GetBytes(source)));
         using var client = Client();
-        using var response = await client.PostAsJsonAsync("v2/payment-requests", new {
-            orderCode, amount, description, cancelUrl = callback, returnUrl = callback,
-            expiredAt = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds(), signature
+        using var response = await client.PostAsJsonAsync("v2/payment-requests", new
+        {
+            orderCode,
+            amount,
+            description,
+            cancelUrl = callback,
+            returnUrl = callback,
+            expiredAt = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds(),
+            signature
         }, ct);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException("payOS không tạo được mã QR.");
         using var json = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct)
