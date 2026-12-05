@@ -98,6 +98,11 @@ export default function AppointmentCalendarPage() {
     return [Math.floor(start / 60) * 60, Math.min(1440, Math.ceil(end / 60) * 60)];
   }, [view]);
   const rows = Array.from({ length: (endMinute - startMinute) / SLOT }, (_, i) => startMinute + i * SLOT);
+  const canCreate = has('appointments.create');
+  const today = clinicToday();
+  const nowMinute = localMinute(new Date().toISOString());
+  // Ô có giờ bắt đầu đã qua không đặt được (availability không trả khung giờ quá khứ).
+  const isPast = (day: string, minute: number) => day < today || (day === today && minute < nowMinute);
 
   function shift(direction: -1 | 1) { setDate(addDays(date, direction * (mode === 'DAY' ? 1 : 7))); }
 
@@ -144,9 +149,14 @@ export default function AppointmentCalendarPage() {
                 return <div key={c.key} className="calendar-column" style={{ height: rows.length * ROW }}>
                   {rows.map(m => {
                     const kind = cellKind(periods, m);
-                    return <div key={m} className={`calendar-cell ${kind}${m % 60 === 0 ? ' hour' : ''}`} style={{ height: ROW }}
-                      title={kind === 'work' ? `Đặt lịch ${clock(m)}` : kind === 'blocked' ? periods.find(p => p.kind !== 'Work' && p.startMinute <= m && m < p.endMinute)?.reason ?? 'Nghỉ' : 'Ngoài lịch làm việc'}
-                      onClick={() => { if (kind === 'work' && has('appointments.create')) setBooking({ branchId: branchId!, dentistId: c.dentistId, date: c.date, minute: m }); }} />;
+                    const past = kind === 'work' && isPast(c.date, m);
+                    const bookable = kind === 'work' && !past && canCreate;
+                    return <div key={m} className={`calendar-cell ${kind}${past ? ' past' : ''}${bookable ? ' bookable' : ''}${m % 60 === 0 ? ' hour' : ''}`}
+                      style={{ height: ROW }} data-time={clock(m)}
+                      title={bookable ? `Bấm để đặt lịch lúc ${clock(m)}` : past ? `${clock(m)} — đã qua`
+                        : kind === 'work' ? clock(m)
+                        : kind === 'blocked' ? periods.find(p => p.kind !== 'Work' && p.startMinute <= m && m < p.endMinute)?.reason ?? 'Nghỉ' : 'Ngoài lịch làm việc'}
+                      onClick={() => { if (bookable) setBooking({ branchId: branchId!, dentistId: c.dentistId, date: c.date, minute: m }); }} />;
                   })}
                   {items.map(a => {
                     const top = (localMinute(a.startAt) - startMinute) / SLOT * ROW;

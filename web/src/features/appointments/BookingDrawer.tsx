@@ -14,7 +14,7 @@ import { errorMessage } from '../../services/errors';
 export type BookingPrefill = { branchId: number; dentistId?: number; date: string; minute?: number;
   kind?: 'Standard' | 'WalkIn' | 'FollowUp'; source?: string; serviceId?: number; durationMinutes?: number };
 type Values = {
-  kind: 'Standard' | 'WalkIn' | 'FollowUp'; source: string; bookerName: string; bookerContact: string; patientId?: number;
+  kind: 'Standard' | 'WalkIn' | 'FollowUp'; source: string; bookerContact: string; patientId?: number;
   attendeeName?: string; attendeeBirthDate?: string; relation: 'Self' | 'Relative'; serviceId?: number; reason?: string;
   branchId: number; dentistId?: number; date: string; duration: number; exceptionReason?: string;
 };
@@ -54,6 +54,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [patients, setPatients] = useState<PatientOption[]>([]);
+  const [chosenPatient, setChosenPatient] = useState<PatientOption | null>(null);
   const [candidates, setCandidates] = useState<NextVisitCandidate[] | null>(null);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [candidatesError, setCandidatesError] = useState<string | null>(null);
@@ -63,7 +64,10 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
   const requestPayload = useRef<string | null>(null);
   const slotRevision = useRef(0);
   const candidateRevision = useRef(0);
+  // Giờ bấm trên lưới lịch: giữ đến khi người dùng tự chọn khung khác hoặc đổi ngày, để chọn dịch vụ xong vẫn tự chọn đúng giờ.
   const wantedMinute = useRef<number | undefined>(undefined);
+  const [pinnedMinute, setPinnedMinute] = useState<number | undefined>(undefined);
+  const pinMinute = (minute: number | undefined) => { wantedMinute.current = minute; setPinnedMinute(minute); };
 
   useEffect(() => {
     if (!open || !prefill) return;
@@ -71,9 +75,10 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
     form.setFieldsValue({ kind: prefill.kind ?? 'Standard', source: prefill.source ?? 'Phone', relation: 'Self',
       branchId: prefill.branchId, dentistId: prefill.dentistId, date: prefill.date, serviceId: prefill.serviceId, duration: prefill.durationMinutes ?? 30,
       exceptionReason: replacement ? `Đặt thay khung giờ của lịch khách không tới ${replacement.code}.` : undefined });
-    wantedMinute.current = prefill.minute;
+    pinMinute(prefill.minute);
     setSlots(null); setSlot(null); setReviewing(false); setError(null); setSlotsError(null);
     setCandidates(null); setLoadingCandidates(false); setCandidatesError(null); setSelectedCandidateId(null); setPatientConsent(false);
+    setChosenPatient(null);
     requestKey.current = null; requestPayload.current = null;
   }, [open, prefill, replacement]);
 
@@ -100,7 +105,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
   const needsException = !!slot && Date.parse(slot.start) < Date.now() + 60 * 60_000;
 
   function applyCandidate(candidate: NextVisitCandidate | null) {
-    wantedMinute.current = undefined;
+    pinMinute(undefined);
     setSelectedCandidateId(candidate ? candidateKey(candidate) : null);
     setPatientConsent(false);
     setSlot(null); setSlots(null); setSlotsError(null); setReviewing(false);
@@ -143,13 +148,6 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
       setCandidates(null); setLoadingCandidates(false); setCandidatesError(null); setSelectedCandidateId(null); setPatientConsent(false);
       return;
     }
-    const chosenPatient = patients.find(p => p.id === values.patientId);
-    if (chosenPatient) {
-      const patch: Partial<Values> = {};
-      if (!form.getFieldValue('bookerName')?.trim()) patch.bookerName = chosenPatient.fullName;
-      if (!form.getFieldValue('bookerContact')?.trim() && chosenPatient.phone) patch.bookerContact = chosenPatient.phone;
-      if (Object.keys(patch).length > 0) form.setFieldsValue(patch);
-    }
     void loadCandidates(values.patientId);
     return () => { candidateRevision.current++; };
   }, [open, isFollowUp, values?.patientId]);
@@ -167,10 +165,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
       const available = replacement ? result.slots.filter(value => Date.parse(value.start) > Date.now() && Date.parse(value.end) <= Date.parse(replacement.endAt)) : result.slots;
       setSlots(available);
       const wanted = wantedMinute.current;
-      if (wanted !== undefined) {
-        setSlot(available.find(s => localMinute(s.start) === wanted) ?? null);
-        wantedMinute.current = undefined;
-      }
+      if (wanted !== undefined) setSlot(available.find(s => localMinute(s.start) === wanted) ?? null);
     } catch (failure) { if (revision === slotRevision.current) { setSlots(null); setSlotsError(errorMessage(failure)); } }
     finally { if (revision === slotRevision.current) setLoadingSlots(false); }
   }
@@ -203,12 +198,14 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
     if (isFollowUp && (!selectedCandidate || !patientConsent)) return;
     setBusy(true); setError(null);
     const contact = values.bookerContact.trim();
-    const patient = patients.find(p => p.id === values.patientId);
+    const patient = values.patientId ? chosenPatient : null;
+    // Không còn nhập tên người đặt riêng: tên người khám được dùng làm tên người đặt (API vẫn bắt buộc booker.name).
+    const attendeeName = patient?.fullName ?? values.attendeeName?.trim() ?? '';
     try {
       const payload = {
         branchId,
-        booker: { name: values.bookerName.trim(), phone: contact.includes('@') ? null : contact, email: contact.includes('@') ? contact : null },
-        attendee: { patientId: values.patientId ?? null, name: patient?.fullName ?? values.attendeeName?.trim() ?? null,
+        booker: { name: attendeeName, phone: contact.includes('@') ? null : contact, email: contact.includes('@') ? contact : null },
+        attendee: { patientId: values.patientId ?? null, name: attendeeName || null,
           birthDate: values.patientId ? null : values.attendeeBirthDate || null },
         attendeeRelation: values.relation, kind: effectiveKind,
         source: values.source, serviceId: effectiveServiceId ?? null,
@@ -257,11 +254,12 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
       description={slotChangedCodes.includes(error.code) ? 'Khung giờ đã thay đổi. Danh sách khung giờ đã được tải lại; thông tin đã nhập được giữ nguyên.'
         : error.code === 'MSG05' ? 'Phiên không còn quyền với bệnh nhân này — dữ liệu được giữ nguyên.'
         : undefined} />}
-    <Form<Values> className="booking-form" form={form} layout="vertical" disabled={reviewing || busy} style={{ display: reviewing ? 'none' : undefined }}>
+    <Form<Values> className="booking-form" form={form} layout="vertical" disabled={reviewing || busy} style={{ display: reviewing ? 'none' : undefined }}
+      onValuesChange={changed => { if ('date' in changed) pinMinute(undefined); }}>
       <div className="patient-form-grid">
         <Form.Item name="kind" label="Loại lịch"><Radio.Group disabled={!!replacement} optionType="button"
           onChange={e => {
-            wantedMinute.current = undefined;
+            pinMinute(e.target.value === 'FollowUp' ? undefined : prefill?.minute);
             setSlot(null); setSlots(null); setSlotsError(null); setError(null); setPatientConsent(false);
             requestKey.current = null; requestPayload.current = null;
             if (e.target.value !== 'FollowUp' && prefill) {
@@ -281,14 +279,6 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
           <Select disabled={!!replacement} options={Object.entries(sourceLabels).map(([value, label]) => ({ value, label }))} />
         </Form.Item>
       </div>
-      <Typography.Title level={5}>Người đặt</Typography.Title>
-      <div className="patient-form-grid">
-        <Form.Item name="bookerName" label="Họ tên người đặt" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập Họ tên người đặt.' },
-          { max: 100, message: 'Họ tên người đặt không được vượt quá 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
-        <Form.Item name="bookerContact" label="SĐT (10 số) hoặc email" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập Liên hệ người đặt.' },
-          { validator: (_, v?: string) => !v || /^0\d{9}$/.test(v.trim()) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim())
-            ? Promise.resolve() : Promise.reject(new Error('Liên hệ người đặt không đúng định dạng.')) }]}><Input maxLength={254} /></Form.Item>
-      </div>
       <Typography.Title level={5}>Người khám</Typography.Title>
       <>
         <div className="patient-form-grid">
@@ -298,6 +288,11 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
             <Select showSearch allowClear filterOption={false} placeholder="Gõ mã, tên hoặc SĐT"
               disabled={!canSearchPatients}
               onSearch={value => void searchPatients(value)}
+              onChange={(id?: number) => {
+                const picked = patients.find(p => p.id === id) ?? null;
+                setChosenPatient(picked);
+                if (picked?.phone && !form.getFieldValue('bookerContact')?.trim()) form.setFieldsValue({ bookerContact: picked.phone });
+              }}
               notFoundContent={null} options={patients.map(p => ({ value: p.id, label: `${p.patientCode} · ${p.fullName}${p.birthDate ? ` · ${formatDate(p.birthDate)}` : ''}` }))} /></Form.Item>}
         </div>
         {isFollowUp && !canSearchPatients && <Alert className="form-alert" type="warning" showIcon message="Tài khoản chưa có quyền tra cứu hồ sơ bệnh nhân (patients.read) để chọn hồ sơ tái khám." />}
@@ -307,6 +302,11 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
             { max: 100, message: 'Họ tên người khám không được vượt quá 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
           <Form.Item name="attendeeBirthDate" label="Ngày sinh (nếu biết)"><Input type="date" max={clinicToday()} /></Form.Item>
         </div>}
+        <div className="patient-form-grid">
+          <Form.Item name="bookerContact" label="SĐT (10 số) hoặc email liên hệ" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập SĐT hoặc email liên hệ.' },
+            { validator: (_, v?: string) => !v || /^0\d{9}$/.test(v.trim()) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim())
+              ? Promise.resolve() : Promise.reject(new Error('SĐT hoặc email liên hệ không đúng định dạng.')) }]}><Input maxLength={254} /></Form.Item>
+        </div>
       </>
       {isFollowUp && values?.patientId && <>
         <Typography.Title level={5}>Phiếu điều trị / hạng mục kế tiếp</Typography.Title>
@@ -368,6 +368,13 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
             disabled={isFollowUp && !selectedCandidate} />
         </Form.Item>}
       </div>
+      {pinnedMinute !== undefined && !reviewing && (!canQuery
+        ? <Alert className="form-alert" type="info" showIcon
+            message={`Khung giờ chọn trên lịch: ${clock(pinnedMinute)}${values?.date ? ` ngày ${formatDate(values.date)}` : ''}.`}
+            description={isFollowUp ? 'Chọn bệnh nhân và hạng mục kế tiếp để xem khung giờ.' : 'Chọn dịch vụ để giữ khung giờ này.'} />
+        : !loadingSlots && slots && !slot && <Alert className="form-alert" type="warning" showIcon
+            message={`Khung giờ ${clock(pinnedMinute)} không đủ chỗ cho dịch vụ và thời lượng này.`}
+            description="Chọn khung giờ khác bên dưới, hoặc đổi nha sĩ (có thể chọn Bất kỳ nha sĩ)." />)}
       <BookingSlotPicker
         className={!isFollowUp && anyDentist ? 'staff-schedule-times staff-schedule-times-wide' : 'staff-schedule-times'}
         slotsClassName="booking-slots"
@@ -375,7 +382,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
         titleId="staff-booking-schedule-times-title"
         slots={slots}
         selectedSlot={slot}
-        onSelect={setSlot}
+        onSelect={value => { pinMinute(undefined); setSlot(value); }}
         loading={loadingSlots}
         error={slotsError}
         onRetry={() => void loadSlots()}
@@ -399,8 +406,8 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
       <Typography.Title level={5}>Xem lại trước khi xác nhận</Typography.Title>
       <Descriptions column={1} bordered size="small" items={[
         { label: 'Loại / nguồn', children: `${kindLabels[effectiveKind ?? 'Standard']} · ${sourceLabels[values.source]}` },
-        { label: 'Người đặt', children: `${values.bookerName} · ${values.bookerContact}` },
-        { label: 'Người khám', children: <>{patients.find(p => p.id === values.patientId)?.fullName ?? values.attendeeName} <Tag>{values.relation === 'Self' ? 'Bản thân' : 'Người thân'}</Tag></> },
+        { label: 'Người khám', children: <>{(values.patientId ? chosenPatient?.fullName : null) ?? values.attendeeName} <Tag>{values.relation === 'Self' ? 'Bản thân' : 'Người thân'}</Tag></> },
+        { label: 'Liên hệ', children: values.bookerContact },
         ...(isFollowUp && selectedCandidate ? [{ label: 'Phiếu điều trị', children: selectedCandidate.dossierCode }] : []),
         { label: 'Dịch vụ', children: serviceName },
         { label: 'Nha sĩ', children: dentistName },

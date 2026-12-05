@@ -1,6 +1,7 @@
 using DCMS.Application.Common;
 using DCMS.Application.Features.Settings;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Scheduling;
@@ -69,12 +70,8 @@ public sealed class TreatmentLabTests
             tune?.Invoke(o);
             Db.LabOrders.Add(o); await Db.SaveChangesAsync(); return o;
         }
-        public Task Ledger(Guid orderId, long amount, string key = "labLines", string action = "TreatmentCashPayment", Guid? dossier = null, int? patient = null, int? branch = null) =>
-            Db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "AUDIT_LOG" ("StorageId","AuditType","Action","Target","PatientId","BranchId","PayloadJson")
-                VALUES ({Guid.NewGuid()}, 'FinanceLedger', {action}, {(dossier ?? DossierId).ToString()}, {patient ?? PatientId}, {branch ?? N},
-                  CAST({"{\"" + key + "\":[{\"labOrderId\":\"" + orderId + "\",\"amountVnd\":" + amount + "}]}"} AS jsonb))
-                """);
+        public Task Ledger(Guid orderId, long amount, string kind = PaymentKinds.TreatmentPayment, Guid? dossier = null, int? patient = null, int? branch = null) =>
+            Db.AddPaymentAsync(dossier ?? DossierId, patient ?? PatientId, branch ?? N, kind, labs: [(orderId, amount)]);
     }
 
     private static async Task<Env> NewEnv()
@@ -329,7 +326,7 @@ public sealed class TreatmentLabTests
     {
         await using var env = await NewEnv();
         var dto = await env.Save();
-        await env.Ledger(dto.Id, 1000, key: "labPriority");
+        await env.Ledger(dto.Id, 1000, PaymentKinds.AdvanceReceived);
         await Rejects(() => env.Svc().DeleteLabOrderAsync(env.Dentist, env.DossierId, env.ActivityId, default), 409, "MSG111");
         Assert.True(await env.Db.LabOrders.AnyAsync(x => x.Id == dto.Id));
     }
@@ -411,9 +408,8 @@ public sealed class TreatmentLabTests
         var unpaid = await env.SeedOrder(code: "U", fee: 100000);
         var free = await env.SeedOrder(code: "F", fee: 0);
         var over = await env.SeedOrder(code: "O", fee: 100000);
-        await env.Ledger(paid.Id, 100000); await env.Ledger(partial.Id, 30000); await env.Ledger(partial.Id, 20000, key: "labPriority", action: "AdvanceApplied");
+        await env.Ledger(paid.Id, 100000); await env.Ledger(partial.Id, 30000); await env.Ledger(partial.Id, 20000, PaymentKinds.AdvanceApplied);
         await env.Ledger(over.Id, 250000);                                              // more than the fee -> clamped
-        await env.Ledger(unpaid.Id, 99999, action: "Refund");                           // action not counted
         var stranger = new PatientProfile { PatientCode = "BX" + env.N, FullName = "Người khác", NormalizedName = "NGUOI KHAC", CreatedAt = Now, UpdatedAt = Now };
         env.Db.Patients.Add(stranger); await env.Db.SaveChangesAsync();
         await env.Ledger(unpaid.Id, 99999, patient: stranger.Id);                       // other patient

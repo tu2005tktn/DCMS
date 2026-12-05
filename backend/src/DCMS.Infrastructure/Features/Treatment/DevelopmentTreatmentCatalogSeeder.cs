@@ -119,7 +119,7 @@ public sealed class DevelopmentTreatmentCatalogSeeder(DcmsDbContext db, TimeProv
             foreach (var step in plan.Steps)
             {
                 if (!byName.TryGetValue(step.Service, out var service)) continue;
-                await db.AddTreatmentDataAsync(new TreatmentTemplateItem { TemplateId = template.Id, Position = ++position, TeethJson = JsonSerializer.Serialize(Array.Empty<string>()), ServiceId = service.Id,
+                await db.AddTreatmentDataAsync(new TreatmentTemplateItem { TemplateId = template.Id, Position = ++position, ServiceId = service.Id,
                     ServiceName = service.Name, EstimatedMinutes = step.Minutes ?? service.PublicDurationMinutes, Note = step.Note.Length > 1000 ? step.Note[..1000] : step.Note,
                     CostVnd = (service.ReferenceUnitPriceVnd ?? 0) * step.Quantity });
             }

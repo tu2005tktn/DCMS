@@ -20,8 +20,8 @@ public sealed class ItemPlanTests(ApiHost host)
     private async Task<int> ServiceIdAsync(ApiClient client) =>
         (await client.GetAsync($"{Root}/options?branchId={host.BranchA}")).Json<ItemPlanOptions>().Services.First().Id;
 
-    private static ItemPlanRowInput Row(int version, int serviceId, string[]? teeth = null, int? minutes = 30, decimal cost = 300000, string? note = null) =>
-        new(null, teeth ?? ["25"], serviceId, minutes, note, null, null, cost, version, Guid.NewGuid());
+    private static ItemPlanRowInput Row(int version, int serviceId, int? minutes = 30, decimal cost = 300000, string? note = null) =>
+        new(serviceId, minutes, note, cost, version, Guid.NewGuid());
 
     // ---- the plan ----
 
@@ -120,7 +120,7 @@ public sealed class ItemPlanTests(ApiHost host)
     [Fact, Case("ROW-01", "A dentist adds an item to a plan", Dentist + " The plan exists.",
         "Step 1: Create a plan.",
         "Step 2: Read the services of the branch (GET .../options).",
-        "Step 3: Call POST .../{id}/items with teeth, service, estimated minutes and cost.")]
+        "Step 3: Call POST .../{id}/items with service, estimated minutes and cost.")]
     public async Task Dentist_adds_an_item()
     {
         var client = await host.ClientAsync("dentist.demo");
@@ -149,19 +149,6 @@ public sealed class ItemPlanTests(ApiHost host)
 
         Assert.Equal(200, second.Status);
         Assert.Equal(1, await host.QueryAsync(db => db.TreatmentTemplateItems.CountAsync(x => x.TemplateId == plan.Id)));
-    }
-
-    [Fact, Case("ROW-03", "A tooth code that does not exist is rejected", Dentist + " The plan exists.",
-        "Step 1: Call POST .../{id}/items with Teeth = [\"99\"].")]
-    public async Task Invalid_tooth_is_rejected()
-    {
-        var client = await host.ClientAsync("dentist.demo");
-        var plan = await NewPlanAsync(client);
-
-        var response = await client.PostAsync($"{Root}/{plan.Id}/items", Row(plan.Version, await ServiceIdAsync(client), teeth: ["99"]));
-
-        Assert.Equal(400, response.Status);
-        Assert.Equal("MSG75", response.Code);
     }
 
     [Fact, Case("ROW-04", "An estimated time of 481 minutes is rejected", Dentist + " The plan exists.",

@@ -172,7 +172,7 @@ export default function PatientFormDrawer({ open, patient, prefill, onClose, onS
           <Input type="date" max={today()} /></Form.Item>
         <Form.Item name="gender" label="Giới tính" rules={[{ required: required?.gender, message: 'Vui lòng nhập Giới tính.' }]}><Select allowClear placeholder="Chưa rõ"
           options={(Object.keys(genderLabels) as Gender[]).map(value => ({ value, label: genderLabels[value] }))} /></Form.Item>
-        <Form.Item name="phone" label="Số điện thoại" extra="Có thể dùng chung với người khác; không dùng để gộp hồ sơ."
+        <Form.Item name="phone" label="Số điện thoại"
           rules={[{ required: required?.phone, whitespace: true, message: 'Vui lòng nhập Số điện thoại.' },
             { max: 20, message: 'Số điện thoại không được vượt quá 20 ký tự.' },
             { pattern: /^\+?[0-9 ().-]+$/, message: 'Số điện thoại không đúng định dạng.' }]}><Input maxLength={20} /></Form.Item>

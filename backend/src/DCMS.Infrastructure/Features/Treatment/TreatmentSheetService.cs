@@ -137,7 +137,7 @@ public sealed partial class TreatmentDossierService
             foreach (var row in rows)
             {
                 try {
-                    var input = new SheetRow(row.Date, row.ServiceId, dossier.DentistId, JsonSerializer.Deserialize<string[]>(row.TeethJson), 1, row.CostVnd, row.Note, row.AssistantId,
+                    var input = new SheetRow(null, row.ServiceId, dossier.DentistId, [], 1, row.CostVnd, row.Note, null,
                         null, "VND", 0, null, row.CostVnd, null, row.EstimatedMinutes);
                     // Reuse all sheet limits, not just the catalog's more permissive tooth limits.
                     input = ReadRow(JsonSerializer.SerializeToElement(input, Json));

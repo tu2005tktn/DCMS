@@ -84,10 +84,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .calendar-times { font-size: 11px; color: #667085; text-align: right; padding-right: 6px; }
 .calendar-times .hour { border-top: 1px solid #eaecf0; }
 .calendar-column { position: relative; border-left: 1px solid #eaecf0; }
-.calendar-cell { border-top: 1px dotted #f2f4f7; box-sizing: border-box; }
+.calendar-cell { position: relative; border-top: 1px dotted #f2f4f7; box-sizing: border-box; }
 .calendar-cell.hour { border-top: 1px solid #eaecf0; }
-.calendar-cell.work { cursor: pointer; }
-.calendar-cell.work:hover { background: #eff8ff; }
+.calendar-cell.work.past { background: #f9fafb; }
+.calendar-cell.bookable { cursor: pointer; }
+.calendar-cell.bookable:hover { background: #eff8ff; box-shadow: inset 0 0 0 1px #84caff; }
+.calendar-cell.bookable:hover::after { content: '+ ' attr(data-time); position: absolute; left: 6px; top: 0; bottom: 0; display: flex; align-items: center;
+  font-size: 11px; font-weight: 600; color: #1570ef; pointer-events: none; }
 .calendar-event { position: absolute; left: 3px; right: 3px; z-index: 2; overflow: hidden; text-align: left; font-size: 12px; line-height: 1.3;
   background: #e6f4ff; border: 1px solid #91caff; border-left: 4px solid #1677ff; border-radius: 6px; padding: 2px 6px; cursor: pointer;
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; }

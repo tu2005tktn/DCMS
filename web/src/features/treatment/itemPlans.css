@@ -8,7 +8,7 @@
 .item-plan-table { width:100%; border-collapse:collapse; table-layout:auto; }
 .item-plan-table th,.item-plan-table td { border:1px solid #e5e7eb; padding:10px; text-align:left; vertical-align:top; overflow-wrap:anywhere; }
 .item-plan-table th { background:#f4f7fb; font-size:13px; }
-.item-plan-table td:nth-child(7) { white-space:nowrap; }
+.item-plan-table td:nth-child(4) { white-space:nowrap; }
 .item-plan-table td .ant-select,.item-plan-table td .ant-input-number { width:100%; }
 .item-plan-table td .ant-select + .ant-select { margin-top:8px; }.item-plan-edit-row { background:#f5fbf7; }
 .item-plan-edit-row ul { padding-left:16px; color:#b42318; font-size:13px; }.item-plan-note { white-space:pre-wrap; }
@@ -19,19 +19,16 @@
 @media screen and (max-width:900px) {
   .item-plan-table, .item-plan-table tbody, .item-plan-table tr { display:block; width:100%; }
   .item-plan-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
-  .item-plan-table tr { margin:0 0 8px; padding:2px 8px; border:1px solid #e4e7ec; background:#fff; }
+  .item-plan-table tr { box-sizing:border-box; margin:0 0 8px; padding:2px 8px; border:1px solid #e4e7ec; background:#fff; }
   .item-plan-table td { display:grid; grid-template-columns:minmax(96px,36%) minmax(0,1fr); gap:8px; align-items:start; width:auto!important; padding:6px 0; border:0; border-bottom:1px dashed #eceff3; }
   .item-plan-table td:last-child { border-bottom:0; display:flex; justify-content:flex-end; }
   .item-plan-table td[colspan] { display:block; }
   .item-plan-table td::before { color:#475467; font-weight:700; }
   .item-plan-table td[colspan]::before, .item-plan-table td:last-child::before { content:none; }
-  .item-plan-table td:nth-child(1)::before { content:"Ngày"; }
-  .item-plan-table td:nth-child(2)::before { content:"Răng"; }
-  .item-plan-table td:nth-child(3)::before { content:"Điều trị/dịch vụ"; }
-  .item-plan-table td:nth-child(4)::before { content:"Thời gian dự kiến (phút)"; }
-  .item-plan-table td:nth-child(5)::before { content:"Ghi chú"; }
-  .item-plan-table td:nth-child(6)::before { content:"Bác sĩ & phụ tá"; }
-  .item-plan-table td:nth-child(7)::before { content:"Chi phí"; }
+  .item-plan-table td:nth-child(1)::before { content:"Điều trị/dịch vụ"; }
+  .item-plan-table td:nth-child(2)::before { content:"Thời gian dự kiến (phút)"; }
+  .item-plan-table td:nth-child(3)::before { content:"Ghi chú"; }
+  .item-plan-table td:nth-child(4)::before { content:"Chi phí"; }
 }
 
 .item-plan-list .ant-table-cell { overflow-wrap:anywhere; }

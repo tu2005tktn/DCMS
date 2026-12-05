@@ -4,6 +4,7 @@ using DCMS.Application.Features.Settings;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
@@ -67,12 +68,8 @@ public sealed class WorkStatisticsServiceTests
             return a;
         }
 
-        public Task Ledger(TreatmentDossier d, string action, object lines, int? patient = null, object? labPriority = null, string? target = null) =>
-            Db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "AUDIT_LOG" ("StorageId","AuditType","Action","Target","PatientId","BranchId","PayloadJson")
-                VALUES ({Guid.NewGuid()}, 'FinanceLedger', {action}, {target ?? d.Id.ToString()}, {patient ?? d.PatientId}, {d.BranchId},
-                        CAST({(labPriority == null ? JsonSerializer.Serialize(new { lines }, Web) : JsonSerializer.Serialize(new { lines, labPriority }, Web))} AS jsonb))
-                """);
+        public Task Ledger(TreatmentDossier d, string kind, (Guid, long)[] lines, int? patient = null, (Guid, long)[]? labs = null, Guid? dossier = null, string? method = null) =>
+            Db.AddPaymentAsync(dossier ?? d.Id, patient ?? d.PatientId, d.BranchId, kind, activities: lines, labs: labs, method: method);
 
         public async Task SheetEvent(TreatmentDossier d, string kind, ClinicalActivity a, int version, Func<ActivityDto, ActivityDto> change)
         {
@@ -172,7 +169,7 @@ public sealed class WorkStatisticsServiceTests
         var a2 = await env.Activity(d, env.S2, 0.5m, 1001, performed: "2030-01-05T04:00:00Z");
         var a3 = await env.Activity(d, env.S2, 1, 999, performed: "2030-01-05T05:00:00Z");
         await env.SheetEvent(d, "SheetActivityDeleted", a3, 2, x => x with { SheetDeleted = true });
-        await env.Ledger(d, "TreatmentCashPayment", new[] { new { activityId = a1.Id, amountVnd = 60000 }, new { activityId = a2.Id, amountVnd = 1000 } });
+        await env.Ledger(d, PaymentKinds.TreatmentPayment, [(a1.Id, 60000), (a2.Id, 1000)]);
 
         var page = await env.List();
         var item = Assert.Single(page.Items);
@@ -220,7 +217,7 @@ public sealed class WorkStatisticsServiceTests
         await using var env = await NewEnv();
         var d = await env.Dossier(state: "Cancelled");
         var a = await env.Activity(d, env.S1, 1, 100000, discount: 10000);
-        await env.Ledger(d, "TreatmentTransferPayment", new[] { new { activityId = a.Id, amountVnd = 30000 } });
+        await env.Ledger(d, PaymentKinds.TreatmentPayment, [(a.Id, 30000)], method: PaymentMethods.Transfer);
         var item = Assert.Single((await env.List()).Items);
         Assert.Equal((30000L, 30000L, 0L), (item.CostVnd, item.PaidVnd, item.DueVnd));
         Assert.Equal(10000L, item.Lines[0].DiscountVnd); // the discount is still shown
@@ -233,13 +230,13 @@ public sealed class WorkStatisticsServiceTests
         var d = await env.Dossier();
         var other = await env.Dossier(patient: env.P2);
         var a = await env.Activity(d, env.S1, 1, 1000000);
-        var lines = new[] { new { activityId = a.Id, amountVnd = 1000 } };
-        await env.Ledger(d, "TreatmentCashPayment", lines);
-        await env.Ledger(d, "TreatmentTransferPayment", lines);
-        await env.Ledger(d, "AdvanceApplied", lines);
-        await env.Ledger(d, "TreatmentRefund", lines);                    // another action: ignored
-        await env.Ledger(d, "TreatmentCashPayment", lines, patient: env.P2); // ledger of another patient: ignored
-        await env.Ledger(d, "TreatmentCashPayment", lines, target: other.Id.ToString()); // another dossier: ignored
+        (Guid, long)[] lines = [(a.Id, 1000)];
+        await env.Ledger(d, PaymentKinds.TreatmentPayment, lines);
+        await env.Ledger(d, PaymentKinds.TreatmentPayment, lines, method: PaymentMethods.Transfer);
+        await env.Ledger(d, PaymentKinds.AdvanceApplied, lines);
+        await env.Db.AddPaymentAsync(d.Id, d.PatientId, d.BranchId, PaymentKinds.AdvanceReceived, amountVnd: 5000); // an unused deposit: not paid
+        await env.Ledger(d, PaymentKinds.TreatmentPayment, lines, patient: env.P2); // payment of another patient: ignored
+        await env.Ledger(d, PaymentKinds.TreatmentPayment, lines, dossier: other.Id); // another dossier: ignored
         var item = Assert.Single((await env.List(dossier: d.Id)).Items);
         Assert.Equal(3000L, item.PaidVnd);
     }
@@ -253,9 +250,11 @@ public sealed class WorkStatisticsServiceTests
         var lab = new LabOrder { ActivityId = a.Id, DentistId = env.Dentist, WorkName = "Mão sứ", OrderedOn = new DateOnly(2030, 1, 5), TotalFeeVnd = 400000 };
         env.Db.Set<LabOrder>().Add(lab);
         await env.Db.SaveChangesAsync();
-        await env.Ledger(d, "TreatmentCashPayment", new[] { new { activityId = a.Id, amountVnd = 500000 } }, labPriority: new[] { new { labOrderId = lab.Id, amountVnd = 120000 } });
+        // 500,000 paid; 120,000 of it went to the lab fee first (30% rule), so the activity got 380,000.
+        await env.Ledger(d, PaymentKinds.TreatmentPayment, [(a.Id, 380000)], labs: [(lab.Id, 120000)]);
         var item = Assert.Single((await env.List()).Items);
-        Assert.Equal(380000L, item.PaidVnd);
+        Assert.Equal(380000L, item.Lines.Single(x => !x.IsLabo).PaidVnd);  // the activity line
+        Assert.Equal(500000L, item.PaidVnd);                                                               // + the lab line 120,000
     }
 
     [Fact]
@@ -264,13 +263,8 @@ public sealed class WorkStatisticsServiceTests
         await using var env = await NewEnv();
         var d = await env.Dossier();
         var a = await env.Activity(d, env.S1, 1, 100000);
-        var paymentId = "pay-" + env.N;
-        string Rows(object row) => JsonSerializer.Serialize(new { rows = new[] { row } }, Web);
-        async Task Archive(string target, string json) => await env.Db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId","AuditType","Target","PayloadJson") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', {target}, CAST({json} AS jsonb))
-            """);
-        await Archive("TREATMENT_DOSSIER_PAYMENT", Rows(new Dictionary<string, object> { ["Id"] = paymentId, ["DossierId"] = d.Id.ToString(), ["PatientId"] = d.PatientId, ["BranchId"] = d.BranchId }));
-        await Archive("TREATMENT_DOSSIER_PAYMENT_LINE", Rows(new Dictionary<string, object> { ["PaymentId"] = paymentId, ["ActivityId"] = a.Id.ToString(), ["AmountVnd"] = 25000 }));
+        // A payment slip of the old TREATMENT_DOSSIER_PAYMENT table, moved into PAYMENT by the migration.
+        await env.Db.AddPaymentAsync(d.Id, d.PatientId, d.BranchId, activities: [(a.Id, 25000)], legacyTable: "TREATMENT_DOSSIER_PAYMENT");
         var item = Assert.Single((await env.List()).Items);
         Assert.Equal((25000L, 75000L), (item.PaidVnd, item.DueVnd));
     }

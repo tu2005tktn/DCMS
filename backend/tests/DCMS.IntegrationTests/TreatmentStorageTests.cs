@@ -95,9 +95,9 @@ public sealed class TreatmentStorageTests(ApiFixture fixture) : IClassFixture<Ap
         };
         template.Items.Add(new TreatmentTemplateItem
         {
-            TemplateId = template.Id, Position = 1, Date = new DateOnly(2026, 12, 1), TeethJson = "[\"16\",\"17\"]",
+            TemplateId = template.Id, Position = 1,
             ServiceId = setup.ServiceId, ServiceName = "SYNTHETIC storage service", EstimatedMinutes = 30, Note = "SYNTHETIC item",
-            DentistId = setup.DentistId, DentistName = "SYNTHETIC dentist", CostVnd = 250000
+            CostVnd = 250000
         });
         var activity = new ClinicalActivity
         { DossierId = dossier.Id, ItemId = item.Id, PlanVersion = 1, ServiceId = setup.ServiceId, ServiceNameSnapshot = "SYNTHETIC storage service",
@@ -175,13 +175,13 @@ public sealed class TreatmentStorageTests(ApiFixture fixture) : IClassFixture<Ap
         var staleTemplate = await second.TreatmentTemplates.SingleAsync(x => x.Id == template.Id);
         var staleDossier = await third.TreatmentDossiers.SingleAsync(x => x.Id == dossier.Id);
         await first.AddTreatmentDataAsync(
-            new TreatmentTemplateItem { TemplateId = template.Id, Position = 1, TeethJson = "[\"16\"]", ServiceId = setup.ServiceId, ServiceName = "SYNTHETIC current", CostVnd = 100000 });
+            new TreatmentTemplateItem { TemplateId = template.Id, Position = 1, ServiceId = setup.ServiceId, ServiceName = "SYNTHETIC current", CostVnd = 100000 });
         var firstDossier = await first.TreatmentDossiers.SingleAsync(x => x.Id == dossier.Id);
         firstDossier.Note = "SYNTHETIC current note";
         firstDossier.Version++;
         await first.SaveChangesAsync();
 
-        staleTemplate.Items.Add(new TreatmentTemplateItem { TemplateId = template.Id, Position = 2, TeethJson = "[\"17\"]", ServiceId = setup.ServiceId, ServiceName = "SYNTHETIC stale", CostVnd = 100000 });
+        staleTemplate.Items.Add(new TreatmentTemplateItem { TemplateId = template.Id, Position = 2, ServiceId = setup.ServiceId, ServiceName = "SYNTHETIC stale", CostVnd = 100000 });
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
         second.ChangeTracker.Clear();
         staleDossier.Note = "SYNTHETIC stale note";

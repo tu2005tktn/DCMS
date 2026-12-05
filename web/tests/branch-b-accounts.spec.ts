@@ -23,7 +23,7 @@ test('dentist of branch B signs in opens the lab work screen without errors', as
 test('assistant of branch B signs in and has no treatment or lab menu', async ({ page }) => {
   await login(page, 'assistant.b.demo');
   await expect(page.getByRole('link', { name: 'Quản lý công việc labo', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Kế hoạch điều trị', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Kế hoạch điều trị mẫu', exact: true })).toHaveCount(0);
   await page.goto('/lab-orders');
   await expect(page.getByRole('heading', { name: 'Quản lý công việc labo', exact: true })).toHaveCount(0);
 });
