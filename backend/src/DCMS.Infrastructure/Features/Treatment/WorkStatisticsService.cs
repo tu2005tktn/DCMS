@@ -118,77 +118,10 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
         return new(ordered.Skip((page - 1) * pageSize).Take(pageSize).ToArray(), ordered.Length, page, pageSize, totals, ordered.Sum(x => x.Lines.Count));
     }
 
-    // Same sources and guards as the dossier payment screen (TreatmentPaymentEndpoints.ContextAsync), read for many dossiers at once.
-    // Keep the two in step: archived payments of the removed finance tables plus the FinanceLedger cash, transfer and applied-deposit entries, less the lab priority share.
-    private async Task<Dictionary<Guid, long>> PaidByActivityAsync(Guid[] dossierIds, CancellationToken ct)
-    {
-        if (dossierIds.Length == 0) return [];
-        var rows = await db.Database.SqlQuery<PaidRow>($"""
-            WITH d AS (
-                SELECT "Id"::text AS id, "PatientId" AS patient_id, "BranchId" AS branch_id
-                FROM "TREATMENT_DOSSIER" WHERE "Id" = ANY({dossierIds})
-            ), archive AS (
-                SELECT a."Target" AS source, item.row
-                FROM "AUDIT_LOG" a CROSS JOIN LATERAL jsonb_array_elements(a."PayloadJson"->'rows') item(row)
-                WHERE a."AuditType" = 'FinanceLegacyArchive'
-                  AND a."Target" IN ('TREATMENT_DOSSIER_PAYMENT', 'TREATMENT_DOSSIER_PAYMENT_LINE',
-                      'PAYMENT_RECEIPT', 'PAYMENT_ALLOCATION', 'FINANCE_CHARGE',
-                      'FINANCE_ADVANCE_ALLOCATION', 'FINANCE_INVOICE_LINE')
-            ), sources AS (
-                SELECT (l.row->>'ActivityId')::uuid AS activity_id, (l.row->>'AmountVnd')::bigint AS amount
-                FROM archive l JOIN archive p ON p.source = 'TREATMENT_DOSSIER_PAYMENT'
-                    AND p.row->>'Id' = l.row->>'PaymentId'
-                JOIN d ON d.id = p.row->>'DossierId' AND (p.row->>'PatientId')::integer = d.patient_id
-                    AND (p.row->>'BranchId')::integer = d.branch_id
-                WHERE l.source = 'TREATMENT_DOSSIER_PAYMENT_LINE'
-                UNION ALL
-                SELECT (c.row->>'ActivityId')::uuid, (a.row->>'AmountVnd')::bigint
-                FROM archive a JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = a.row->>'ChargeId'
-                JOIN archive r ON r.source = 'PAYMENT_RECEIPT' AND r.row->>'Id' = a.row->>'PaymentId'
-                JOIN d ON d.id = c.row->>'DossierId' AND (r.row->>'PatientId')::integer = d.patient_id
-                WHERE a.source = 'PAYMENT_ALLOCATION' AND r.row->>'State' = 'Posted'
-                UNION ALL
-                SELECT (c.row->>'ActivityId')::uuid, (a.row->>'AmountVnd')::bigint
-                FROM archive a JOIN archive i ON i.source = 'FINANCE_INVOICE_LINE' AND i.row->>'Id' = a.row->>'InvoiceLineId'
-                JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = i.row->>'ChargeId'
-                JOIN d ON d.id = c.row->>'DossierId'
-                WHERE a.source = 'FINANCE_ADVANCE_ALLOCATION'
-                UNION ALL
-                SELECT (line.row->>'activityId')::uuid, (line.row->>'amountVnd')::bigint
-                  - COALESCE((SELECT sum((priority.row->>'amountVnd')::bigint)
-                      FROM jsonb_array_elements(COALESCE(entry."PayloadJson"->'labPriority', '[]'::jsonb)) priority(row)
-                      JOIN "LAB_ORDER" lab ON lab."Id" = (priority.row->>'labOrderId')::uuid
-                      WHERE lab."ActivityId" = (line.row->>'activityId')::uuid), 0)
-                FROM "AUDIT_LOG" entry
-                JOIN d ON d.id = entry."Target" AND entry."PatientId" = d.patient_id AND entry."BranchId" = d.branch_id
-                CROSS JOIN LATERAL jsonb_array_elements(entry."PayloadJson"->'lines') line(row)
-                WHERE entry."AuditType" = 'FinanceLedger'
-                  AND entry."Action" IN ('TreatmentCashPayment', 'TreatmentTransferPayment', 'AdvanceApplied')
-            )
-            SELECT activity_id AS "ActivityId", sum(amount)::bigint AS "PaidVnd"
-            FROM sources WHERE activity_id IS NOT NULL GROUP BY activity_id
-            """).ToListAsync(ct);
-        return rows.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
-    }
+    // Same figures as the dossier payment screen (TreatmentPaymentEndpoints.ContextAsync), read for many dossiers at once.
+    private Task<Dictionary<Guid, long>> PaidByActivityAsync(Guid[] dossierIds, CancellationToken ct) =>
+        DCMS.Infrastructure.Features.Finance.PaymentLedger.PaidByActivityAsync(db, dossierIds, ct);
 
-    private async Task<Dictionary<Guid, long>> PaidByLabOrderAsync(Guid[] dossierIds, CancellationToken ct)
-    {
-        if (dossierIds.Length == 0) return [];
-        var targetIds = dossierIds.Select(id => id.ToString()).ToArray();
-        var rows = await db.Database.SqlQuery<PaidRow>($"""
-            SELECT (item.row->>'labOrderId')::uuid AS "ActivityId", sum((item.row->>'amountVnd')::bigint)::bigint AS "PaidVnd"
-            FROM "AUDIT_LOG" ledger
-            CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ledger."PayloadJson"->'labPriority', '[]'::jsonb)
-                || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) item(row)
-            WHERE ledger."AuditType" = 'FinanceLedger' AND ledger."Target" = ANY({targetIds})
-            GROUP BY (item.row->>'labOrderId')::uuid
-            """).ToListAsync(ct);
-        return rows.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
-    }
-
-    private sealed class PaidRow
-    {
-        public Guid ActivityId { get; set; }
-        public long PaidVnd { get; set; }
-    }
+    private Task<Dictionary<Guid, long>> PaidByLabOrderAsync(Guid[] dossierIds, CancellationToken ct) =>
+        DCMS.Infrastructure.Features.Finance.PaymentLedger.PaidByLabOrderAsync(db, dossierIds, ct);
 }

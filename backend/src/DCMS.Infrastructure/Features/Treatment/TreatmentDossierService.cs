@@ -340,11 +340,7 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         // A paid deposit is an accounting record even when the clinical sheet is otherwise empty.
         // Keep the sheet so its receipt remains visible in finance and can be reconciled.
-        if (await db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM "AUDIT_LOG"
-            WHERE "AuditType" = 'FinanceLedger' AND "Target" = {dossierId.ToString()}
-            LIMIT 1
-            """).AnyAsync(ct)) throw Error("MSG55", 409);
+        if (await db.Payments.AnyAsync(x => x.DossierId == dossierId, ct)) throw Error("MSG55", 409);
         if (dossier.State != "Open" || dossier.Items.Count != 0
             || await db.TreatmentEvents.AnyAsync(x => x.DossierId == dossierId && x.Kind != "DossierCreated", ct)
             || await db.Appointments.AnyAsync(x => x.DossierId == dossierId, ct)

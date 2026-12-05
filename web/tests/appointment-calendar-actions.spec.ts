@@ -116,8 +116,7 @@ test('đánh dấu không tới rồi đặt thay tại lưới kể cả khi b�
   await expect(drawer.getByText('Khách không tới', { exact: true })).toBeVisible();
   await drawer.getByRole('button', { name: 'Đặt lịch thay thế', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Đặt lịch thay thế', exact: true });
-  await form.getByLabel('Họ tên người đặt', { exact: true }).fill('Người đặt mới');
-  await form.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0987654321');
+  await form.getByLabel('SĐT (10 số) hoặc email liên hệ', { exact: true }).fill('0987654321');
   await form.getByLabel('Họ tên người khám', { exact: true }).fill('Khách mới');
   await form.getByRole('button', { name: 'Xem lại', exact: true }).click();
   await form.getByRole('button', { name: 'Xác nhận đặt lịch', exact: true }).click(); await expect(form).not.toBeVisible();

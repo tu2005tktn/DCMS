@@ -7,7 +7,7 @@ Ngày 12/11/2026. Rút 14 bảng điều trị hiện tại về bốn bảng ng
 | `TREATMENT_DOSSIER` | Phiếu điều trị của bệnh nhân, thông tin và phiên bản kế hoạch, bản nháp phiếu và bản nháp chỉnh sửa trong JSONB |
 | `TREATMENT_PLAN_ITEM` | Hạng mục kế hoạch đã áp dụng cho bệnh nhân, dịch vụ và giá đã thỏa thuận, các bước thực hiện trong JSONB |
 | `CLINICAL_ACTIVITY` | Các bản ghi quá trình điều trị, phân loại lần thực hiện, đánh giá, ghi chú và hướng dẫn tái khám |
-| `TREATMENT_TEMPLATE` | Kế hoạch cấu hình dùng lại, danh sách hạng mục và phiên bản mẫu cũ trong JSONB |
+| `TREATMENT_TEMPLATE` | Kế hoạch điều trị mẫu dùng lại; danh sách hạng mục (dịch vụ, phút, ghi chú, chi phí; không ngày/răng/nhân sự từ 05/12/2026) trong JSONB |
 
 ## Kế hoạch mẫu và kế hoạch trong phiếu
 

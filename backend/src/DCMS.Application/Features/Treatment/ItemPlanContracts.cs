@@ -1,8 +1,7 @@
 namespace DCMS.Application.Features.Treatment;
 
-public sealed record ItemPlanRowDto(Guid Id, int Position, DateOnly? Date, string[] Teeth,
-    int ServiceId, string ServiceName, int? EstimatedMinutes, string? Note,
-    int? DentistId, string? DentistName, int? AssistantId, string? AssistantName, long CostVnd);
+// A sample plan row is generic: no date, teeth, dentist or assistant; those are set on the patient's sheet after applying it.
+public sealed record ItemPlanRowDto(Guid Id, int Position, int ServiceId, string ServiceName, int? EstimatedMinutes, string? Note, long CostVnd);
 public sealed record ItemPlanDto(Guid Id, int BranchId, string Name, int Version, int ItemCount,
     long TotalCostVnd, IReadOnlyList<ItemPlanRowDto> Items);
 public sealed record ItemPlanListDto(Guid Id, int BranchId, string Name, int Version, int ItemCount, long TotalCostVnd);
@@ -11,11 +10,9 @@ public sealed record ItemPlanCreate(int BranchId, string Name, Guid RequestKey);
 public sealed record ItemPlanRename(string Name, int ExpectedVersion, Guid RequestKey);
 public sealed record ItemPlanDelete(int ExpectedVersion, Guid RequestKey);
 public sealed record ItemPlanDeleted(Guid Id, int Version, bool Deleted);
-public sealed record ItemPlanRowInput(DateOnly? Date, string[] Teeth, int ServiceId, int? EstimatedMinutes,
-    string? Note, int? DentistId, int? AssistantId, decimal CostVnd, int ExpectedVersion, Guid RequestKey);
+public sealed record ItemPlanRowInput(int ServiceId, int? EstimatedMinutes, string? Note, decimal CostVnd, int ExpectedVersion, Guid RequestKey);
 public sealed record ItemPlanServiceOption(int Id, string Name, long? ReferenceUnitPriceVnd);
-public sealed record ItemPlanMemberOption(int Id, string Name, bool CanDentist, bool CanAssistant);
-public sealed record ItemPlanOptions(IReadOnlyList<ItemPlanServiceOption> Services, IReadOnlyList<ItemPlanMemberOption> Members);
+public sealed record ItemPlanOptions(IReadOnlyList<ItemPlanServiceOption> Services);
 public interface IItemPlanService
 {
     Task<ItemPlanPage> ListAsync(int actor, int branchId, string? keyword, int page, int pageSize, CancellationToken ct);

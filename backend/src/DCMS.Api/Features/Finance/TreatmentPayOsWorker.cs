@@ -1,14 +1,7 @@
-using System.Text.Json;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Api.Features.Finance;
-
-public sealed class PendingTreatmentPayOsRow
-{
-    public string Target { get; set; } = "";
-    public string Payload { get; set; } = "";
-}
 
 public sealed class TreatmentPayOsWorker(IServiceScopeFactory scopes, ILogger<TreatmentPayOsWorker> logger)
     : BackgroundService
@@ -25,26 +18,18 @@ public sealed class TreatmentPayOsWorker(IServiceScopeFactory scopes, ILogger<Tr
                 if (gateway.Configured)
                 {
                     var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-                    var cutoff = DateTimeOffset.UtcNow.AddHours(-2);
-                    var pending = await db.Database.SqlQuery<PendingTreatmentPayOsRow>($"""
-                        SELECT orders."Target" AS "Target", orders."PayloadJson"::text AS "Payload"
-                        FROM "AUDIT_LOG" orders
-                        WHERE orders."AuditType" = 'FinancePayOsOrder' AND orders."At" >= {cutoff}
-                          AND (orders."PayloadJson"->>'expiresAt')::timestamptz > now() - interval '30 minutes'
-                          AND NOT EXISTS (SELECT 1 FROM "AUDIT_LOG" ledger
-                              WHERE ledger."AuditType" = 'FinanceLedger'
-                                AND ledger."Action" IN ('TreatmentTransferPayment', 'AdvanceTransfer')
-                                AND ledger."PayloadJson"->>'orderId' = orders."StorageId"::text)
-                        ORDER BY orders."At" DESC LIMIT 20
-                        """).ToArrayAsync(stoppingToken);
-                    foreach (var row in pending)
+                    var now = DateTimeOffset.UtcNow;
+                    var cutoff = now.AddHours(-2);
+                    var expiredBefore = now.AddMinutes(-30);
+                    var pending = await db.PayOsOrders.AsNoTracking().Include(x => x.Lines)
+                        .Where(x => x.CreatedAt >= cutoff && x.ExpiresAt > expiredBefore
+                            && !db.Payments.Any(p => p.PayOsOrderId == x.Id))
+                        .OrderByDescending(x => x.CreatedAt).Take(20).ToArrayAsync(stoppingToken);
+                    foreach (var order in pending)
                     {
-                        if (!Guid.TryParse(row.Target, out var dossierId)) continue;
-                        var order = JsonSerializer.Deserialize<TreatmentPayOsOrder>(row.Payload,
-                            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                        if (order is null) continue;
-                        // A query to payOS is authoritative. PENDING never changes the ledger.
-                        await TreatmentPayOsEndpoints.Settle(order, dossierId, db, gateway, stoppingToken);
+                        // A query to payOS is authoritative. PENDING never records a payment.
+                        await TreatmentPayOsEndpoints.Settle(TreatmentPayOsEndpoints.ToRecord(order), order.DossierId,
+                            db, gateway, stoppingToken);
                     }
                 }
             }
