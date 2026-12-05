@@ -62,9 +62,9 @@ This screen (`/reception/appointments/:appointmentId`, title "Tiếp nhận bệ
 | Alert "Bạn chỉ có quyền xem lượt được phân công." | Shown to users who may see only their own visits. |
 | Alert "Lịch chưa đủ điều kiện tiếp nhận" | Shown when the appointment cannot be checked in. |
 | **Patient record** | |
-| Hồ sơ bệnh nhân | Search by name, code or phone ("Tìm tên, mã hoặc số điện thoại"). Message "Vui lòng chọn và đối chiếu hồ sơ bệnh nhân." until one is chosen. |
+| Hồ sơ bệnh nhân | Search by name, code or phone ("Tìm tên, mã hoặc số điện thoại"). Each result row shows code · full name, then Ngày sinh, SĐT (both "chưa có" when empty), giới tính and "Khám gần nhất" when known, so an old record can be compared before it is chosen. A row whose birth date equals the appointment's shows the tag "Khớp ngày sinh trên lịch"; an archived record shows "Ngừng sử dụng". Once chosen, the field shows only code · name. Message "Vui lòng chọn và đối chiếu hồ sơ bệnh nhân." until one is chosen. |
 | Button "Tạo hồ sơ qua chức năng hồ sơ bệnh nhân" | Opens patient creation (4.2). |
-| Thông tin cần đối chiếu | Read-only: Mã / họ tên, Ngày sinh ("Chưa biết"), Điện thoại ("Chưa có"). |
+| Thông tin cần đối chiếu | Read-only: Mã / họ tên, Ngày sinh ("Chưa biết"), Giới tính, Điện thoại ("Chưa có"), Địa chỉ ("Chưa có"), and Người giám hộ (name · relationship · phone) when the record has one. |
 | Checkbox "Đã đối chiếu đúng người đến khám với lịch và hồ sơ đã chọn" | Required before check-in. |
 | **Visit information** | |
 | Lý do đến | Required: Khám mới, Điều trị tiếp, Kiểm tra sau điều trị / bảo hành, Tái khám định kỳ / vấn đề khác. |

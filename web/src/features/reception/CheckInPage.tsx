@@ -1,15 +1,17 @@
 import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Spin, Typography } from 'antd';
+import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Spin, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../services/api';
 import { useAuth } from '../authentication/AuthContext';
 import PatientFormDrawer from '../patients/PatientFormDrawer';
-import type { PatientDetail, PatientListItem } from '../patients/types';
+import { genderLabels, type PatientDetail, type PatientListItem } from '../patients/types';
 import { formatDate, newRequestKey } from '../appointments/types';
 import { arrivalClock, openVisitLabel, purposeLabels, visitStatusLabel, type ReceptionDetail, type VisitResult } from './types';
 import { errorMessage } from '../../services/errors';
 
+// The dropdown shows the short label once chosen; the list rows carry the details the receptionist compares.
+const patientOption = (p: PatientListItem | PatientDetail) => ({ value: p.id, label: `${p.patientCode} · ${p.fullName}`, patient: p });
 type Values = { patientId?: number; purpose: string; note?: string; identityConfirmed?: boolean; backdate?: boolean; arrivalAt?: string; arrivalReason?: string };
 export default function CheckInPage() {
   const { appointmentId } = useParams(); const auth = useAuth(); const [form] = Form.useForm<Values>();
@@ -112,8 +114,22 @@ export default function CheckInPage() {
           <Typography.Paragraph>Đối chiếu người thực sự đến khám. Người đặt có thể khác người khám; không tự ghép hồ sơ bằng số điện thoại.</Typography.Paragraph>
           <Form.Item name="patientId" label="Hồ sơ bệnh nhân" rules={[{ required: true, message: 'Vui lòng chọn và đối chiếu hồ sơ bệnh nhân.' }]}>
             <Select showSearch filterOption={false} placeholder="Tìm tên, mã hoặc số điện thoại" onSearch={value => void search(value)}
-              options={[...(patient && !patients.some(x => x.id === patient.id) ? [{ value: patient.id, label: `${patient.patientCode} · ${patient.fullName}` }] : []),
-                ...patients.map(p => ({ value: p.id, label: `${p.patientCode} · ${p.fullName}${p.birthDate ? ` · ${formatDate(p.birthDate)}` : ''}` }))]} />
+              optionLabelProp="label" listHeight={360}
+              notFoundContent="Nhập tên, mã hoặc số điện thoại để tìm hồ sơ"
+              options={[...(patient && !patients.some(x => x.id === patient.id) ? [patientOption(patient)] : []), ...patients.map(patientOption)]}
+              optionRender={option => {
+                const p = option.data.patient as PatientListItem | PatientDetail;
+                const lastVisit = 'lastVisitAt' in p && p.lastVisitAt ? new Date(p.lastVisitAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : null;
+                const sameBirth = !!p.birthDate && p.birthDate === a?.attendeeBirthDate;
+                return <div style={{ padding: '2px 0', lineHeight: 1.5 }}>
+                  <div><strong>{p.patientCode} · {p.fullName}</strong>
+                    {sameBirth && <Tag color="green" style={{ marginLeft: 8 }}>Khớp ngày sinh trên lịch</Tag>}
+                    {p.isArchived && <Tag style={{ marginLeft: 8 }}>Ngừng sử dụng</Tag>}</div>
+                  <div style={{ fontSize: 12, opacity: 0.75, whiteSpace: 'normal' }}>
+                    Ngày sinh: {p.birthDate ? formatDate(p.birthDate) : 'chưa có'} · SĐT: {p.phone ?? 'chưa có'}
+                    {p.gender ? ` · ${genderLabels[p.gender]}` : ''}{lastVisit ? ` · Khám gần nhất: ${lastVisit}` : ''}</div>
+                </div>;
+              }} />
           </Form.Item>
           {searchError && <Alert type="error" message={searchError} />}
           {patientError && <Alert type="error" message={patientError} />}
@@ -122,7 +138,10 @@ export default function CheckInPage() {
             <Descriptions title="Thông tin cần đối chiếu" size="small" column={1} items={[
               { key: 'code', label: 'Mã / họ tên', children: <>{patient.patientCode} · {patient.fullName} · <Link to={`/patients/${patient.id}`}>Xem hồ sơ bệnh nhân</Link></> },
               { key: 'birth', label: 'Ngày sinh', children: patient.birthDate ? formatDate(patient.birthDate) : 'Chưa biết' },
+              { key: 'gender', label: 'Giới tính', children: patient.gender ? genderLabels[patient.gender] : 'Chưa có' },
               { key: 'phone', label: 'Điện thoại', children: patient.phone ?? 'Chưa có' },
+              { key: 'address', label: 'Địa chỉ', children: patient.address || 'Chưa có' },
+              ...(patient.guardianName ? [{ key: 'guardian', label: 'Người giám hộ', children: [patient.guardianName, patient.guardianRelationship, patient.guardianPhone].filter(Boolean).join(' · ') }] : []),
             ]} />
             {!a?.patientId && <Alert style={{ marginBottom: 12 }} type="info" showIcon message="Hồ sơ sẽ được tự động gắn vào lịch hẹn và liên kết tài khoản khách hàng (nếu đặt qua ứng dụng) ngay sau khi bạn bấm Xác nhận Check-in." />}
           </>}
