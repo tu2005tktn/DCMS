@@ -731,6 +731,281 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.ToTable("FAMILY_RECORD_ACCESS", (string)null);
                 });
 
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("ActorId")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("BankBin")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CancelledBy")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DossierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("OrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PatientId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PaymentLinkId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("QrCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("CancelledBy");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("OrderCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYOS_ORDER_OrderCode");
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("DossierId", "Purpose", "CreatedAt");
+
+                    b.ToTable("PAYOS_ORDER", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_CANCEL", "(\"CancelledAt\" IS NULL) = (\"CancelledBy\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_PURPOSE", "\"Purpose\" IN ('Treatment','Advance')");
+                        });
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrderLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActivityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("LabOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivityId");
+
+                    b.HasIndex("OrderId", "ActivityId")
+                        .IsUnique()
+                        .HasFilter("\"ActivityId\" IS NOT NULL");
+
+                    b.HasIndex("OrderId", "LabOrderId")
+                        .IsUnique()
+                        .HasFilter("\"LabOrderId\" IS NOT NULL");
+
+                    b.ToTable("PAYOS_ORDER_LINE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_LINE_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_LINE_TARGET", "(\"ActivityId\" IS NULL) <> (\"LabOrderId\" IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("DossierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ExpectedVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("LegacyTable")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Method")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PatientId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("PayOsOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("ReceiptNo")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("App");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("PayOsOrderId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYMENT_PayOsOrderId")
+                        .HasFilter("\"PayOsOrderId\" IS NOT NULL");
+
+                    b.HasIndex("RequestKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYMENT_RequestKey")
+                        .HasFilter("\"RequestKey\" IS NOT NULL");
+
+                    b.HasIndex("BranchId", "ReceiptNo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYMENT_Branch_ReceiptNo")
+                        .HasFilter("\"ReceiptNo\" IS NOT NULL");
+
+                    b.HasIndex("BranchId", "RecordedAt");
+
+                    b.HasIndex("DossierId", "RecordedAt");
+
+                    b.ToTable("PAYMENT", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYMENT_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYMENT_FORFEIT", "\"Kind\" <> 'AdvanceForfeited' OR (\"Note\" IS NOT NULL AND \"ExpectedVersion\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PAYMENT_KIND", "\"Kind\" IN ('TreatmentPayment','AdvanceReceived','AdvanceApplied','AdvanceForfeited')");
+
+                            t.HasCheckConstraint("CK_PAYMENT_METHOD", "(\"Kind\" IN ('TreatmentPayment','AdvanceReceived') AND \"Method\" IN ('Cash','Transfer')) OR (\"Kind\" IN ('AdvanceApplied','AdvanceForfeited') AND \"Method\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_PAYMENT_PAYOS", "\"PayOsOrderId\" IS NULL OR \"Method\" = 'Transfer'");
+
+                            t.HasCheckConstraint("CK_PAYMENT_RECEIPT_NO", "\"ReceiptNo\" IS NULL OR (\"ReceiptNo\" > 0 AND \"Kind\" IN ('TreatmentPayment','AdvanceReceived'))");
+
+                            t.HasCheckConstraint("CK_PAYMENT_SOURCE", "(\"Source\" = 'App' AND \"LegacyTable\" IS NULL) OR (\"Source\" = 'Legacy' AND \"LegacyTable\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PaymentAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActivityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("LabOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivityId");
+
+                    b.HasIndex("LabOrderId");
+
+                    b.HasIndex("PaymentId", "ActivityId")
+                        .IsUnique()
+                        .HasFilter("\"ActivityId\" IS NOT NULL");
+
+                    b.HasIndex("PaymentId", "LabOrderId")
+                        .IsUnique()
+                        .HasFilter("\"LabOrderId\" IS NOT NULL");
+
+                    b.ToTable("PAYMENT_ALLOCATION", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYMENT_ALLOCATION_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYMENT_ALLOCATION_TARGET", "(\"ActivityId\" IS NULL) <> (\"LabOrderId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("DCMS.Domain.Features.PatientLinks.PatientAccountLink", b =>
                 {
                     b.Property<int>("Id")
@@ -1023,6 +1298,11 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)");
 
+                    b.Property<long>("LastPaymentReceiptNo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -1091,6 +1371,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("SCHEDULING_BRANCH", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BRANCH_RECEIPT_COUNTER", "\"LastPaymentReceiptNo\" >= 0");
+
                             t.HasCheckConstraint("CK_BRANCH_SLOT_INTERVAL", "\"SlotIntervalMinutes\" BETWEEN 1 AND 120 AND \"Version\" > 0");
                         });
                 });
@@ -2157,19 +2439,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         {
                             b1.IsRequired();
 
-                            b1.Property<int?>("AssistantId");
-
-                            b1.Property<string>("AssistantName");
-
                             b1.Property<long>("CostVnd");
 
-                            b1.Property<DateOnly?>("Date");
-
                             b1.Property<DateTimeOffset?>("DeletedAt");
-
-                            b1.Property<int?>("DentistId");
-
-                            b1.Property<string>("DentistName");
 
                             b1.Property<int?>("EstimatedMinutes");
 
@@ -2182,9 +2454,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                             b1.Property<int>("ServiceId");
 
                             b1.Property<string>("ServiceName")
-                                .IsRequired();
-
-                            b1.Property<string>("TeethJson")
                                 .IsRequired();
 
                             b1.Property<Guid>("TemplateId");
@@ -4066,6 +4335,102 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
+                {
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Scheduling.SchedulingBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Treatment.TreatmentDossier", null)
+                        .WithMany()
+                        .HasForeignKey("DossierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Patients.PatientProfile", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrderLine", b =>
+                {
+                    b.HasOne("DCMS.Domain.Features.Treatment.ClinicalActivity", null)
+                        .WithMany()
+                        .HasForeignKey("ActivityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Finance.PayOsOrder", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.Payment", b =>
+                {
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Scheduling.SchedulingBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Treatment.TreatmentDossier", null)
+                        .WithMany()
+                        .HasForeignKey("DossierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Patients.PatientProfile", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Finance.PayOsOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PayOsOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PaymentAllocation", b =>
+                {
+                    b.HasOne("DCMS.Domain.Features.Treatment.ClinicalActivity", null)
+                        .WithMany()
+                        .HasForeignKey("ActivityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Treatment.LabOrder", null)
+                        .WithMany()
+                        .HasForeignKey("LabOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Finance.Payment", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DCMS.Domain.Features.PatientLinks.PatientAccountLink", b =>
                 {
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
@@ -4669,6 +5034,16 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BranchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.Payment", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("DCMS.Domain.Features.Treatment.TreatmentDossier", b =>

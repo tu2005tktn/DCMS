@@ -131,13 +131,6 @@ public sealed partial class TreatmentDossierService
     }
 
     private async Task<long> PatientPaidLabAsync(Guid labOrderId, CancellationToken ct) =>
-        await db.Database.SqlQuery<long>($"""
-            SELECT COALESCE(sum((item.row->>'amountVnd')::bigint), 0)::bigint AS "Value"
-            FROM "AUDIT_LOG" ledger
-            CROSS JOIN LATERAL jsonb_array_elements(
-                COALESCE(ledger."PayloadJson"->'labPriority', '[]'::jsonb)
-                || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) item(row)
-            WHERE ledger."AuditType" = 'FinanceLedger'
-              AND item.row->>'labOrderId' = {labOrderId.ToString()}
-            """).SingleAsync(ct);
+        (await DCMS.Infrastructure.Features.Finance.PaymentLedger.PaidForLabOrdersAsync(db, [labOrderId], ct))
+            .GetValueOrDefault(labOrderId);
 }

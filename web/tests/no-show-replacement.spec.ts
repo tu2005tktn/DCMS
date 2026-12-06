@@ -51,24 +51,23 @@ test('xác nhận khách không tới rồi đặt khách khác vào thời gian
   await modal.getByRole('button', { name: 'Xác nhận khách không tới', exact: true }).click();
   await expect(modal).not.toBeVisible(); await page.getByRole('button', { name: 'Đặt lịch thay thế', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Đặt lịch thay thế', exact: true });
-  await expect(form.getByLabel('Họ tên người đặt', { exact: true })).toHaveValue('');
   await expect(form.getByLabel('Họ tên người khám', { exact: true })).toHaveValue('');
   await expect(form.getByLabel('Nha sĩ', { exact: true })).toBeDisabled(); await expect(form.getByLabel('Ngày', { exact: true })).toBeDisabled();
   await expect(form.getByLabel('Thời lượng (phút)', { exact: true })).toHaveValue('30');
-  await expect(form.getByRole('button', { name: '09:00', exact: true })).toHaveCount(0);
-  await expect(form.getByRole('button', { name: '10:15', exact: true })).toHaveCount(0);
-  await form.getByLabel('Họ tên người đặt', { exact: true }).fill('Người đặt mới');
-  await form.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0987654321');
+  await expect(form.getByRole('button', { name: '09:15–09:45', exact: true })).toBeVisible();
+  await expect(form.getByRole('button', { name: /^09:00–/ })).toHaveCount(0);
+  await expect(form.getByRole('button', { name: /^10:15–/ })).toHaveCount(0);
+  await form.getByLabel('SĐT (10 số) hoặc email liên hệ', { exact: true }).fill('0987654321');
   await form.getByLabel('Họ tên người khám', { exact: true }).fill('Khách mới');
   await form.getByLabel('Thời lượng (phút)', { exact: true }).fill('20');
-  await form.getByRole('button', { name: '09:15', exact: true }).click();
+  await form.getByRole('button', { name: '09:15–09:35', exact: true }).click();
   await expect(form.getByText('Đã chọn 09:15–09:35', { exact: false })).toBeVisible();
   await form.getByRole('button', { name: 'Xem lại', exact: true }).click();
   expect(state.commands).toHaveLength(1);
   await form.getByRole('button', { name: 'Xác nhận đặt lịch', exact: true }).click();
   await expect(form).not.toBeVisible();
   expect(state.commands[1]).toMatchObject({ action: 'book', replacesAppointmentId: id, attendee: { patientId: null, name: 'Khách mới' },
-    booker: { name: 'Người đặt mới', phone: '0987654321' }, kind: 'WalkIn', source: 'InPerson', branchId: 1, dentistId: 2,
+    booker: { name: 'Khách mới', phone: '0987654321' }, kind: 'WalkIn', source: 'InPerson', branchId: 1, dentistId: 2,
     durationMinutes: 20, startAt: '2099-01-10T02:15:00Z' });
   expect(state.commands[1].exceptionReason).toContain('AP-NOSHOW');
   await expect(page.getByText('Khách cũ (Bản thân)', { exact: true })).toBeVisible();
@@ -87,8 +86,7 @@ test('thử lại đặt thay sau mất mạng giữ request key và thông tin 
   const state = await setup(page, { status: 'NoShow', network: true }); await page.goto(`/appointments/${id}`);
   await page.getByRole('button', { name: 'Đặt lịch thay thế', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Đặt lịch thay thế', exact: true });
-  await form.getByLabel('Họ tên người đặt', { exact: true }).fill('Người mới');
-  await form.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0987654321');
+  await form.getByLabel('SĐT (10 số) hoặc email liên hệ', { exact: true }).fill('0987654321');
   await form.getByLabel('Họ tên người khám', { exact: true }).fill('Khách mới');
   await form.getByRole('button', { name: 'Xem lại', exact: true }).click();
   await form.getByRole('button', { name: 'Xác nhận đặt lịch', exact: true }).click();

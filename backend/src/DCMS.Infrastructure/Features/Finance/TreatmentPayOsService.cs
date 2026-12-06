@@ -11,19 +11,11 @@ using Microsoft.Extensions.Logging;
 
 namespace DCMS.Infrastructure.Features.Finance;
 
-internal sealed class PendingTreatmentPayOsRow
-{
-    public string Target { get; set; } = "";
-    public string Payload { get; set; } = "";
-}
-
 public sealed class TreatmentPayOsService(
     DcmsDbContext db,
     ITreatmentPayOsGateway gateway,
     ILogger<TreatmentPayOsService> logger) : ITreatmentPayOsService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     private static BusinessException Forbidden() => new(403, SystemMessages.Get("MSG05"));
     private static BusinessException Bad(string code, string? message = null) =>
         new(400, message is null ? SystemMessages.Get(code) : new SystemMessage(code, message));
@@ -37,33 +29,36 @@ public sealed class TreatmentPayOsService(
             throw Bad("MSG96");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        await LockDossierAsync(dossierId, ct);
+        await TreatmentPaymentService.LockDossierAsync(db, dossierId, ct);
         var context = await TreatmentPaymentService.ContextAsync(db, dossierId, ct);
         if (context is null) return null;
 
         if (context.EstimatedTotalVnd > 0 && request.AmountVnd.Value > context.MaxAdvanceVnd)
             throw Bad("MSG96", $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ).");
 
-        var old = await LedgerPayloadAsync(request.RequestKey, ct);
-        var labLines = TreatmentPaymentService.AllocateAdvanceToLab(context, request.AmountVnd.Value);
-        var payload = JsonSerializer.Serialize(new
-        {
-            kind = FinanceLedgerActions.AdvanceCash,
-            method = "Cash",
-            amountVnd = request.AmountVnd,
-            labLines
-        }, JsonOptions);
+        var old = await TreatmentPaymentService.FindByRequestKeyAsync(db, request.RequestKey, ct);
         if (old is not null)
         {
-            using var previous = JsonDocument.Parse(old);
-            if (previous.RootElement.GetProperty("kind").GetString() != FinanceLedgerActions.AdvanceCash
-                || previous.RootElement.GetProperty("amountVnd").GetInt64() != request.AmountVnd)
+            if (old.DossierId != dossierId || old.Kind != PaymentKinds.AdvanceReceived
+                || old.Method != PaymentMethods.Cash || old.AmountVnd != request.AmountVnd)
                 throw Conflict("MSG113");
             await transaction.CommitAsync(ct);
             return context;
         }
 
-        await InsertLedgerAsync(request.RequestKey, FinanceLedgerActions.AdvanceCash, user!.Id, context, payload, ct);
+        var labLines = TreatmentPaymentService.AllocateAdvanceToLab(context, request.AmountVnd.Value);
+        db.Payments.Add(new Payment
+        {
+            Id = request.RequestKey, RequestKey = request.RequestKey, DossierId = dossierId,
+            PatientId = context.PatientId, BranchId = context.BranchId,
+            Kind = PaymentKinds.AdvanceReceived, Method = PaymentMethods.Cash, AmountVnd = request.AmountVnd.Value,
+            PaidOn = TreatmentPaymentService.VietnamToday(), RecordedAt = DateTimeOffset.UtcNow,
+            ActorId = user!.Id,
+            ReceiptNo = await PaymentLedger.NextReceiptNoAsync(db, context.BranchId, ct),
+            // The deposit's share taken at once for lab fees still unpaid under the 30% rule.
+            Allocations = TreatmentPaymentService.Allocations([], labLines)
+        });
+        if (!await TreatmentPaymentService.TrySaveAsync(db, ct)) throw Conflict("MSG113");
         var updated = await TreatmentPaymentService.ContextAsync(db, dossierId, ct);
         await transaction.CommitAsync(ct);
         return updated;
@@ -78,7 +73,7 @@ public sealed class TreatmentPayOsService(
         if (request.RequestKey == Guid.Empty) throw Bad("MSG100");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        await LockDossierAsync(dossierId, ct);
+        await TreatmentPaymentService.LockDossierAsync(db, dossierId, ct);
         var context = await TreatmentPaymentService.ContextAsync(db, dossierId, ct);
         if (context is null) return null;
 
@@ -95,6 +90,8 @@ public sealed class TreatmentPayOsService(
             await transaction.CommitAsync(ct);
             return new TreatmentPayOsOrderState(old, "PENDING", context);
         }
+        // The key already names an order of another dossier: refuse before asking payOS for a new QR link.
+        if (await db.PayOsOrders.AnyAsync(x => x.Id == request.RequestKey, ct)) throw Conflict("MSG113");
 
         var active = await LatestOrderAsync(dossierId, purpose, ct);
         if (active is not null && active.ExpiresAt > DateTimeOffset.UtcNow
@@ -105,7 +102,7 @@ public sealed class TreatmentPayOsService(
         var labLines = purpose == "Treatment"
             ? request.LabLines?.ToArray() ?? []
             : TreatmentPaymentService.AllocateAdvanceToLab(context, request.AmountVnd ?? 0);
-        if (purpose == "Treatment" && (lines.Length == 0 && labLines.Length == 0 || lines.Any(x => x.AmountVnd <= 0)
+        if (purpose == "Treatment" && ((lines.Length == 0 && labLines.Length == 0) || lines.Any(x => x.AmountVnd <= 0)
             || lines.Select(x => x.ActivityId).Distinct().Count() != lines.Length
             || lines.Any(x => context.Lines.All(y => y.ActivityId != x.ActivityId || y.DueVnd < x.AmountVnd))))
             throw Conflict("MSG103");
@@ -119,7 +116,6 @@ public sealed class TreatmentPayOsService(
         if (purpose == "Advance" && context.EstimatedTotalVnd > 0 && amount > context.MaxAdvanceVnd)
             throw Bad("MSG96", $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ).");
 
-        // Keep orderCode below JavaScript's safe integer limit used by payOS clients.
         var orderCode = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000L + RandomNumberGenerator.GetInt32(1_000);
         TreatmentPayOsLink link;
         try { link = await gateway.CreateAsync(orderCode, amount, ct); }
@@ -129,44 +125,43 @@ public sealed class TreatmentPayOsService(
                 "Không tạo được mã QR chuyển khoản. Kiểm tra kết nối PayOS của máy chủ rồi thử lại."));
         }
 
-        var order = new TreatmentPayOsOrder(request.RequestKey, purpose, user!.Id,
-            orderCode, amount, link.PaymentLinkId,
-            link.QrCode, link.BankBin, link.AccountNumber, link.AccountName,
-            DateTimeOffset.UtcNow.AddMinutes(30), lines, labLines);
-        var payload = JsonSerializer.Serialize(order, JsonOptions);
-        var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At", "PatientId", "BranchId", "Target", "PayloadJson")
-            VALUES ({order.Id}, 'FinancePayOsOrder', {purpose}, {user.Id},
-                {DateTimeOffset.UtcNow}, {context.PatientId}, {context.BranchId}, {dossierId.ToString()}, {payload}::jsonb)
-            ON CONFLICT ("StorageId") DO NOTHING
-            """, ct);
-        if (count != 1) throw Conflict("MSG113");
+        var entity = new PayOsOrder
+        {
+            Id = request.RequestKey, DossierId = dossierId, PatientId = context.PatientId, BranchId = context.BranchId,
+            Purpose = purpose, ActorId = user!.Id, OrderCode = orderCode, AmountVnd = amount,
+            PaymentLinkId = link.PaymentLinkId, QrCode = link.QrCode, BankBin = link.BankBin,
+            AccountNumber = link.AccountNumber, AccountName = link.AccountName, CreatedAt = DateTimeOffset.UtcNow,
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(30),
+            Lines = lines.Select(x => new PayOsOrderLine { ActivityId = x.ActivityId, AmountVnd = x.AmountVnd })
+                .Concat(labLines.Select(x => new PayOsOrderLine { LabOrderId = x.LabOrderId, AmountVnd = x.AmountVnd }))
+                .ToList()
+        };
+        db.PayOsOrders.Add(entity);
+        if (!await TreatmentPaymentService.TrySaveAsync(db, ct)) throw Conflict("MSG113");
+        var order = ToRecord(entity);
         await transaction.CommitAsync(ct);
         return new TreatmentPayOsOrderState(order, "PENDING", context);
     }
 
-    public async Task<TreatmentPayOsOrderState?> GetActiveOrderAsync(CurrentUser? user, Guid dossierId,
-        string purpose, CancellationToken ct)
+    public async Task<TreatmentPayOsOrderState?> GetActiveOrderAsync(CurrentUser? user, Guid dossierId, string purpose, CancellationToken ct)
     {
         if (!TreatmentPaymentService.HasPermission(user, "finance.read")) throw Forbidden();
         var order = await LatestOrderAsync(dossierId, purpose, ct);
         if (order is null || order.ExpiresAt <= DateTimeOffset.UtcNow
             || await SettledAsync(order.Id, ct) || await CancelledAsync(order.Id, ct))
             return null;
-        return await RefreshOrderAsync(user, dossierId, order.Id, purpose, ct);
+        return await SettleInternalAsync(order, dossierId, ct);
     }
 
-    public async Task<TreatmentPayOsOrderState?> RefreshOrderAsync(CurrentUser? user, Guid dossierId, Guid orderId,
-        string purpose, CancellationToken ct)
+    public async Task<TreatmentPayOsOrderState?> RefreshOrderAsync(CurrentUser? user, Guid dossierId, Guid orderId, string purpose, CancellationToken ct)
     {
         if (!TreatmentPaymentService.HasPermission(user, "finance.read")) throw Forbidden();
         var order = await ReadOrderAsync(orderId, dossierId, ct);
         if (order is null || order.Purpose != purpose) return null;
-        return await SettleAsync(order, dossierId, ct);
+        return await SettleInternalAsync(order, dossierId, ct);
     }
 
-    public async Task<TreatmentPayOsOrderState?> CancelOrderAsync(CurrentUser? user, Guid dossierId, Guid orderId,
-        string purpose, CancellationToken ct)
+    public async Task<TreatmentPayOsOrderState?> CancelOrderAsync(CurrentUser? user, Guid dossierId, Guid orderId, string purpose, CancellationToken ct)
     {
         if (!TreatmentPaymentService.HasPermission(user)) throw Forbidden();
         var order = await ReadOrderAsync(orderId, dossierId, ct);
@@ -175,22 +170,17 @@ public sealed class TreatmentPayOsService(
         if (context is null) return null;
         if (await SettledAsync(orderId, ct)) return new TreatmentPayOsOrderState(order, "PAID", context);
         if (await CancelledAsync(orderId, ct)) return new TreatmentPayOsOrderState(order, "CANCELLED", context);
-
         try
         {
             var remote = await gateway.GetAsync(order.OrderCode, ct);
-            if (string.Equals(remote.Status, "PAID", StringComparison.OrdinalIgnoreCase))
-                return await SettleAsync(order, dossierId, ct);
+            if (remote.Status == "PAID") return await SettleInternalAsync(order, dossierId, ct);
         }
         catch { /* Proceed to cancel if status check fails. */ }
-
         await gateway.CancelAsync(order.OrderCode, ct);
-        var payload = JsonSerializer.Serialize(new { orderId, purpose }, JsonOptions);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At", "PatientId", "BranchId", "Target", "PayloadJson")
-            VALUES ({Guid.NewGuid()}, 'FinancePayOsCancelled', {purpose}, {user!.Id},
-                {DateTimeOffset.UtcNow}, {context.PatientId}, {context.BranchId}, {dossierId.ToString()}, {payload}::jsonb)
-            """, ct);
+        var now = DateTimeOffset.UtcNow;
+        var actor = user!.Id;
+        await db.PayOsOrders.Where(x => x.Id == orderId && x.CancelledAt == null)
+            .ExecuteUpdateAsync(x => x.SetProperty(o => o.CancelledAt, now).SetProperty(o => o.CancelledBy, actor), ct);
         return new TreatmentPayOsOrderState(order, "CANCELLED", context);
     }
 
@@ -202,47 +192,38 @@ public sealed class TreatmentPayOsService(
             return new PayOsWebhookOutcome(false, null);
         if (!data.TryGetProperty("orderCode", out var code) || !code.TryGetInt64(out var orderCode))
             return new PayOsWebhookOutcome(false, null);
-
-        var order = await FindByCodeAsync(orderCode, ct);
-        if (order is null) return new PayOsWebhookOutcome(true, null); // payOS sends a signed sample while configuring the webhook.
-        var state = await SettleAsync(order, await OrderDossierAsync(order.Id, ct), ct);
+        var order = await db.PayOsOrders.AsNoTracking().Include(x => x.Lines)
+            .SingleOrDefaultAsync(x => x.OrderCode == orderCode, ct);
+        if (order is null) return new PayOsWebhookOutcome(true, null);
+        var state = await SettleInternalAsync(ToRecord(order), order.DossierId, ct);
         return new PayOsWebhookOutcome(true, state);
     }
 
     public async Task ReconcilePendingOrdersAsync(CancellationToken ct)
     {
         if (!gateway.Configured) return;
-        var cutoff = DateTimeOffset.UtcNow.AddHours(-2);
-        var pending = await db.Database.SqlQuery<PendingTreatmentPayOsRow>($"""
-            SELECT orders."Target" AS "Target", orders."PayloadJson"::text AS "Payload"
-            FROM "AUDIT_LOG" orders
-            WHERE orders."AuditType" = 'FinancePayOsOrder' AND orders."At" >= {cutoff}
-              AND (orders."PayloadJson"->>'expiresAt')::timestamptz > now() - interval '30 minutes'
-              AND NOT EXISTS (SELECT 1 FROM "AUDIT_LOG" ledger
-                  WHERE ledger."AuditType" = 'FinanceLedger'
-                    AND ledger."Action" IN ('TreatmentTransferPayment', 'AdvanceTransfer')
-                    AND ledger."PayloadJson"->>'orderId' = orders."StorageId"::text)
-            ORDER BY orders."At" DESC LIMIT 20
-            """).ToArrayAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        var cutoff = now.AddHours(-2);
+        var expiredBefore = now.AddMinutes(-30);
+        var pending = await db.PayOsOrders.AsNoTracking().Include(x => x.Lines)
+            .Where(x => x.CreatedAt >= cutoff && x.ExpiresAt > expiredBefore
+                && !db.Payments.Any(p => p.PayOsOrderId == x.Id))
+            .OrderByDescending(x => x.CreatedAt).Take(20).ToArrayAsync(ct);
 
-        foreach (var row in pending)
+        foreach (var order in pending)
         {
-            if (!Guid.TryParse(row.Target, out var dossierId)) continue;
-            var order = JsonSerializer.Deserialize<TreatmentPayOsOrder>(row.Payload, JsonOptions);
-            if (order is null) continue;
-            // A query to payOS is authoritative. PENDING never changes the ledger.
             try
             {
-                await SettleAsync(order, dossierId, ct);
+                await SettleInternalAsync(ToRecord(order), order.DossierId, ct);
             }
             catch (BusinessException ex) when (ex.Status == 503)
             {
-                logger.LogWarning(ex, "PayOS lookup failed during reconciliation for order {OrderId}.", order.Id);
+                logger.LogWarning(ex, "Could not reconcile PayOS order {OrderId}.", order.Id);
             }
         }
     }
 
-    private async Task<TreatmentPayOsOrderState?> SettleAsync(TreatmentPayOsOrder order, Guid dossierId, CancellationToken ct)
+    private async Task<TreatmentPayOsOrderState?> SettleInternalAsync(TreatmentPayOsOrder order, Guid dossierId, CancellationToken ct)
     {
         var orderId = order.Id;
         var purpose = order.Purpose;
@@ -254,18 +235,18 @@ public sealed class TreatmentPayOsService(
         try { remote = await gateway.GetAsync(order.OrderCode, ct); }
         catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException or InvalidOperationException)
         {
-            throw new BusinessException(503, new SystemMessage("MSG92",
-                "Không tra cứu được chuyển khoản. Vui lòng thử lại."));
+            throw new BusinessException(503, new SystemMessage("MSG92", "Không tra cứu được chuyển khoản. Vui lòng thử lại."));
         }
 
-        if (remote.OrderCode != order.OrderCode || remote.PaymentLinkId != order.PaymentLinkId
-            || remote.Amount != order.AmountVnd) return new TreatmentPayOsOrderState(order, "REVIEW", context);
+        if (remote.OrderCode != order.OrderCode || remote.PaymentLinkId != order.PaymentLinkId || remote.Amount != order.AmountVnd)
+            return new TreatmentPayOsOrderState(order, "REVIEW", context);
         if (!string.Equals(remote.Status, "PAID", StringComparison.OrdinalIgnoreCase))
             return new TreatmentPayOsOrderState(order, remote.Status.ToUpperInvariant(), context);
-        if (remote.AmountPaid < order.AmountVnd) return new TreatmentPayOsOrderState(order, "REVIEW", context);
+        if (remote.AmountPaid < order.AmountVnd)
+            return new TreatmentPayOsOrderState(order, "REVIEW", context);
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        await LockDossierAsync(dossierId, ct);
+        await TreatmentPaymentService.LockDossierAsync(db, dossierId, ct);
         context = await TreatmentPaymentService.ContextAsync(db, dossierId, ct);
         if (context is null) return null;
         if (!await SettledAsync(orderId, ct))
@@ -279,13 +260,22 @@ public sealed class TreatmentPayOsService(
                 lab.LabOrderId != x.LabOrderId || x.AmountVnd > lab.DueVnd)))
                 return new TreatmentPayOsOrderState(order, "REVIEW", context);
 
-            var action = purpose == "Treatment"
-                ? FinanceLedgerActions.TreatmentTransferPayment
-                : FinanceLedgerActions.AdvanceTransfer;
-            var payload = purpose == "Treatment"
-                ? JsonSerializer.Serialize(new { kind = action, method = "Transfer", orderId, lines = order.Lines, labLines }, JsonOptions)
-                : JsonSerializer.Serialize(new { kind = action, method = "Transfer", orderId, amountVnd = order.AmountVnd, labLines }, JsonOptions);
-            await InsertLedgerAsync(Guid.NewGuid(), action, order.ActorId, context, payload, ct);
+            db.Payments.Add(new Payment
+            {
+                DossierId = dossierId, PatientId = context.PatientId, BranchId = context.BranchId,
+                Kind = purpose == "Treatment" ? PaymentKinds.TreatmentPayment : PaymentKinds.AdvanceReceived,
+                Method = PaymentMethods.Transfer, AmountVnd = order.AmountVnd,
+                PaidOn = TreatmentPaymentService.VietnamToday(), RecordedAt = DateTimeOffset.UtcNow,
+                ActorId = order.ActorId, PayOsOrderId = orderId,
+                ReceiptNo = await PaymentLedger.NextReceiptNoAsync(db, context.BranchId, ct),
+                Allocations = TreatmentPaymentService.Allocations(purpose == "Treatment" ? order.Lines : [], labLines)
+            });
+            if (!await TreatmentPaymentService.TrySaveAsync(db, ct))
+            {
+                await transaction.RollbackAsync(ct);
+                return new TreatmentPayOsOrderState(order, "PAID",
+                    await TreatmentPaymentService.ContextAsync(db, dossierId, ct));
+            }
             context = await TreatmentPaymentService.ContextAsync(db, dossierId, ct);
         }
         await transaction.CommitAsync(ct);
@@ -298,68 +288,32 @@ public sealed class TreatmentPayOsService(
     private static bool SameLines(IReadOnlyList<TreatmentPaymentInput> a, IReadOnlyList<TreatmentPaymentInput> b) =>
         a.OrderBy(x => x.ActivityId).SequenceEqual(b.OrderBy(x => x.ActivityId));
 
-    private Task LockDossierAsync(Guid dossierId, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
-
-    private Task<string?> LedgerPayloadAsync(Guid key, CancellationToken ct) =>
-        db.Database.SqlQuery<string>($"SELECT \"PayloadJson\"::text AS \"Value\" FROM \"AUDIT_LOG\" WHERE \"StorageId\" = {key} AND \"AuditType\" = 'FinanceLedger'")
-            .SingleOrDefaultAsync(ct);
-
     private Task<bool> SettledAsync(Guid orderId, CancellationToken ct) =>
-        db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM "AUDIT_LOG" WHERE "AuditType" = 'FinanceLedger'
-              AND "Action" IN ('TreatmentTransferPayment', 'AdvanceTransfer')
-              AND "PayloadJson"->>'orderId' = {orderId.ToString()} LIMIT 1
-            """).AnyAsync(ct);
+        db.Payments.AnyAsync(x => x.PayOsOrderId == orderId, ct);
 
     private Task<bool> CancelledAsync(Guid orderId, CancellationToken ct) =>
-        db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM "AUDIT_LOG" WHERE "AuditType" = 'FinancePayOsCancelled'
-              AND "PayloadJson"->>'orderId' = {orderId.ToString()} LIMIT 1
-            """).AnyAsync(ct);
+        db.PayOsOrders.AnyAsync(x => x.Id == orderId && x.CancelledAt != null, ct);
 
     private async Task<TreatmentPayOsOrder?> ReadOrderAsync(Guid orderId, Guid dossierId, CancellationToken ct)
     {
-        var json = await db.Database.SqlQuery<string>($"""
-            SELECT "PayloadJson"::text AS "Value" FROM "AUDIT_LOG" WHERE "StorageId" = {orderId}
-              AND "AuditType" = 'FinancePayOsOrder' AND "Target" = {dossierId.ToString()}
-            """).SingleOrDefaultAsync(ct);
-        return json is null ? null : JsonSerializer.Deserialize<TreatmentPayOsOrder>(json, JsonOptions);
+        var order = await db.PayOsOrders.AsNoTracking().Include(x => x.Lines)
+            .SingleOrDefaultAsync(x => x.Id == orderId && x.DossierId == dossierId, ct);
+        return order is null ? null : ToRecord(order);
     }
 
     private async Task<TreatmentPayOsOrder?> LatestOrderAsync(Guid dossierId, string purpose, CancellationToken ct)
     {
-        var json = await db.Database.SqlQuery<string>($"""
-            SELECT "PayloadJson"::text AS "Value" FROM "AUDIT_LOG"
-            WHERE "AuditType" = 'FinancePayOsOrder' AND "Action" = {purpose}
-              AND "Target" = {dossierId.ToString()} ORDER BY "At" DESC LIMIT 1
-            """).SingleOrDefaultAsync(ct);
-        return json is null ? null : JsonSerializer.Deserialize<TreatmentPayOsOrder>(json, JsonOptions);
+        var order = await db.PayOsOrders.AsNoTracking().Include(x => x.Lines)
+            .Where(x => x.DossierId == dossierId && x.Purpose == purpose)
+            .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
+        return order is null ? null : ToRecord(order);
     }
 
-    private async Task<TreatmentPayOsOrder?> FindByCodeAsync(long code, CancellationToken ct)
-    {
-        var json = await db.Database.SqlQuery<string>($"""
-            SELECT "PayloadJson"::text AS "Value" FROM "AUDIT_LOG"
-            WHERE "AuditType" = 'FinancePayOsOrder' AND "PayloadJson"->>'orderCode' = {code.ToString()}
-            LIMIT 1
-            """).SingleOrDefaultAsync(ct);
-        return json is null ? null : JsonSerializer.Deserialize<TreatmentPayOsOrder>(json, JsonOptions);
-    }
-
-    private async Task<Guid> OrderDossierAsync(Guid orderId, CancellationToken ct)
-    {
-        var target = await db.Database.SqlQuery<string>($"""
-            SELECT "Target" AS "Value" FROM "AUDIT_LOG" WHERE "StorageId" = {orderId}
-            """).SingleAsync(ct);
-        return Guid.Parse(target);
-    }
-
-    private Task<int> InsertLedgerAsync(Guid key, string action, int actor,
-        TreatmentPaymentContext context, string payload, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At", "PatientId", "BranchId", "Target", "PayloadJson")
-            VALUES ({key}, 'FinanceLedger', {action}, {actor}, {DateTimeOffset.UtcNow},
-                {context.PatientId}, {context.BranchId}, {context.DossierId.ToString()}, {payload}::jsonb)
-            """, ct);
+    private static TreatmentPayOsOrder ToRecord(PayOsOrder order) => new(order.Id, order.Purpose, order.ActorId,
+        order.OrderCode, order.AmountVnd, order.PaymentLinkId, order.QrCode, order.BankBin, order.AccountNumber,
+        order.AccountName, order.ExpiresAt,
+        order.Lines.Where(x => x.ActivityId != null).OrderBy(x => x.ActivityId)
+            .Select(x => new TreatmentPaymentInput(x.ActivityId!.Value, x.AmountVnd)).ToArray(),
+        order.Lines.Where(x => x.LabOrderId != null).OrderBy(x => x.LabOrderId)
+            .Select(x => new TreatmentLabAllocation(x.LabOrderId!.Value, x.AmountVnd)).ToArray());
 }

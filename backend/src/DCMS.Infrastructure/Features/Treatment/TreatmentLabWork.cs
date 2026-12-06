@@ -9,37 +9,9 @@ namespace DCMS.Infrastructure.Features.Treatment;
 // Lab work management (list, history, status). See docs/specs/LAB-ORDER-MANAGEMENT.md.
 public sealed partial class TreatmentDossierService
 {
-    private sealed class LabPatientPaymentRow
-    {
-        public Guid LabOrderId { get; set; }
-        public long PaidVnd { get; set; }
-    }
-
-    private async Task<Dictionary<Guid, long>> LabPatientPaymentsAsync(Guid[] labOrderIds, CancellationToken ct)
-    {
-        if (labOrderIds.Length == 0) return [];
-        // FinanceLedger contains only confirmed cash payments and settled PayOS transfers.
-        // Deposits allocated to a particular lab order are included; pending QR orders are not.
-        var rows = await db.Database.SqlQuery<LabPatientPaymentRow>($"""
-            SELECT lab."Id" AS "LabOrderId", sum((line.row->>'amountVnd')::bigint)::bigint AS "PaidVnd"
-            FROM "AUDIT_LOG" ledger
-            CROSS JOIN LATERAL jsonb_array_elements(
-                COALESCE(ledger."PayloadJson"->'labPriority', '[]'::jsonb)
-                || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) line(row)
-            JOIN "LAB_ORDER" lab ON lab."Id" = (line.row->>'labOrderId')::uuid
-            JOIN "CLINICAL_ACTIVITY" act ON act."Id" = lab."ActivityId"
-            JOIN "TREATMENT_DOSSIER" dos ON dos."Id" = act."DossierId"
-            WHERE ledger."AuditType" = 'FinanceLedger'
-              AND ledger."Action" IN ('TreatmentCashPayment', 'TreatmentTransferPayment',
-                  'AdvanceCash', 'AdvanceTransfer', 'AdvanceApplied')
-              AND lab."Id" = ANY({labOrderIds})
-              AND ledger."Target" = dos."Id"::text
-              AND ledger."PatientId" = dos."PatientId"
-              AND ledger."BranchId" = dos."BranchId"
-            GROUP BY lab."Id"
-            """).ToArrayAsync(ct);
-        return rows.ToDictionary(x => x.LabOrderId, x => x.PaidVnd);
-    }
+    // Money the patient paid for each lab order: payments, settled transfers and the deposit share taken for it.
+    private Task<Dictionary<Guid, long>> LabPatientPaymentsAsync(Guid[] labOrderIds, CancellationToken ct) =>
+        DCMS.Infrastructure.Features.Finance.PaymentLedger.PaidForLabOrdersAsync(db, labOrderIds, ct);
 
     private static LabWorkItem WithPatientPayment(LabWorkItem item, IReadOnlyDictionary<Guid, long> amounts)
     {

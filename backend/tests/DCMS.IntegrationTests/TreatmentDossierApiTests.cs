@@ -5,6 +5,7 @@ using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Patients;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
@@ -133,14 +134,13 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
         using (var scope = fixture.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-            var payload = System.Text.Json.JsonSerializer.Serialize(new { kind = "AdvanceCash", amountVnd = 100000L,
-                labPriority = Array.Empty<object>() });
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At",
-                    "PatientId", "BranchId", "Target", "PayloadJson")
-                VALUES ({Guid.NewGuid()}, 'FinanceLedger', 'AdvanceCash', {ownerId}, {DateTimeOffset.UtcNow},
-                    {setup.PatientId}, {setup.BranchId}, {created.Id.ToString()}, {payload}::jsonb)
-                """);
+            db.Payments.Add(new Payment
+            {
+                DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId, Kind = PaymentKinds.AdvanceReceived,
+                Method = PaymentMethods.Cash, AmountVnd = 100000, PaidOn = DateOnly.FromDateTime(DateTime.UtcNow),
+                RecordedAt = DateTimeOffset.UtcNow, ActorId = ownerId
+            });
+            await db.SaveChangesAsync();
         }
         var before = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
@@ -491,33 +491,23 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
                 PerformedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow};
             db.ClinicalActivities.Add(activity);
             await db.SaveChangesAsync();
-            var paymentId = Guid.NewGuid();
-            var archivedPayment = System.Text.Json.JsonSerializer.Serialize(new
+            // Payments of the finance tables removed in 11/2026, as the AddPaymentTables migration moved them into PAYMENT.
+            // (A receipt that was never posted is not moved, so only these two exist.)
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            db.Payments.Add(new Payment
             {
-                table = "TREATMENT_DOSSIER_PAYMENT", rowCount = 1,
-                rows = new[] { new { Id = paymentId, DossierId = created.Id, PatientId = setup.PatientId,
-                    PaidOn = DateOnly.FromDateTime(DateTime.UtcNow), Method = "Cash", TotalVnd = 50000L } }
+                DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId, Kind = PaymentKinds.TreatmentPayment,
+                Method = PaymentMethods.Cash, AmountVnd = 50000, PaidOn = today, RecordedAt = DateTimeOffset.UtcNow,
+                Source = PaymentSources.Legacy, LegacyTable = "TREATMENT_DOSSIER_PAYMENT",
+                Allocations = [new PaymentAllocation { ActivityId = activity.Id, AmountVnd = 50000 }]
             });
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"AUDIT_LOG\" (\"StorageId\", \"AuditType\", \"Target\", \"PayloadJson\", \"At\") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', 'TREATMENT_DOSSIER_PAYMENT', {archivedPayment}::jsonb, {DateTimeOffset.UtcNow})");
-            var paymentLines = System.Text.Json.JsonSerializer.Serialize(new
+            db.Payments.Add(new Payment
             {
-                table = "TREATMENT_DOSSIER_PAYMENT_LINE", rowCount = 1,
-                rows = new[] { new { PaymentId = paymentId, ActivityId = activity.Id, AmountVnd = 50000L } }
+                DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId, Kind = PaymentKinds.AdvanceReceived,
+                Method = PaymentMethods.Cash, AmountVnd = 100000, PaidOn = today, RecordedAt = DateTimeOffset.UtcNow,
+                Source = PaymentSources.Legacy, LegacyTable = "PAYMENT_RECEIPT"
             });
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"AUDIT_LOG\" (\"StorageId\", \"AuditType\", \"Target\", \"PayloadJson\", \"At\") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', 'TREATMENT_DOSSIER_PAYMENT_LINE', {paymentLines}::jsonb, {DateTimeOffset.UtcNow})");
-            var advanceReceipts = System.Text.Json.JsonSerializer.Serialize(new
-            {
-                table = "PAYMENT_RECEIPT", rowCount = 2,
-                rows = new[] {
-                    new { Id = Guid.NewGuid(), DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId,
-                        State = "Posted", Purpose = "Advance", Method = "Cash", AmountVnd = 100000L,
-                        CreatedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow },
-                    new { Id = Guid.NewGuid(), DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId,
-                        State = "Pending", Purpose = "Advance", Method = "BankTransfer", AmountVnd = 900000L,
-                        CreatedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow }
-                }
-            });
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"AUDIT_LOG\" (\"StorageId\", \"AuditType\", \"Target\", \"PayloadJson\", \"At\") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', 'PAYMENT_RECEIPT', {advanceReceipts}::jsonb, {DateTimeOffset.UtcNow})");
+            await db.SaveChangesAsync();
         }
         var afterPost = await publicClient.GetFromJsonAsync<OwnTreatmentSummaryItem[]>("/api/patients/me/treatment-summary");
         Assert.Equal("SYNTHETIC service performed", Assert.Single(Assert.Single(afterPost!, x => x.DossierId == created.Id).PerformedItems).ServiceName);

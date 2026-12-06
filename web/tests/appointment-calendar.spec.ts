@@ -41,6 +41,8 @@ async function signIn(page: Page) {
 }
 
 test('S10 lưới 15 phút: card có mã/nguồn/trạng thái, không lộ lý do; ô trống mở S11 và lịch mở S12', async ({ page }) => {
+  // Ô có giờ bắt đầu đã qua không bấm được: cố định giờ hệ thống về 07:00 (giờ VN) của hôm nay.
+  await page.clock.setSystemTime(new Date(`${clinicToday()}T00:00:00Z`));
   await page.route('**/api/**', route => route.fulfill({ status: 404, json: { code: 'MSG49', message: 'not mocked' } }));
   await page.route('**/api/auth/me', route => route.fulfill({ json: user }));
   await page.route('**/api/auth/sign-in', route => route.fulfill({ json: { accessToken: 'synthetic-token', user } }));
@@ -69,9 +71,12 @@ test('S10 lưới 15 phút: card có mã/nguồn/trạng thái, không lộ lý 
   await expect(page.getByText('SYNTHETIC-REASON-KHONG-LO')).toHaveCount(0);
 
   // Bấm ô trống trong giờ làm → mở S11 đã điền sẵn (dòng 7).
-  await page.getByTitle('Đặt lịch 09:15').click();
-  await expect(page.getByRole('dialog', { name: 'Đặt lịch tại quầy' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.getByTitle('Bấm để đặt lịch lúc 09:15').click();
+  const booking = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
+  await expect(booking).toBeVisible();
+  await expect(booking.getByText('Khung giờ chọn trên lịch: 09:15', { exact: false })).toBeVisible();
+  await booking.getByRole('button', { name: 'Hủy', exact: true }).click();
+  await expect(booking).toBeHidden();
 
   // Bấm lịch hẹn → mở drawer tại lưới, vẫn có đường tới trang chi tiết đầy đủ.
   await card.click();
@@ -120,8 +125,7 @@ test('S11 đặt lịch Bất kỳ nha sĩ: slot gộp theo ghế trống, gửi
   await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
   await expect(drawer).toBeVisible();
-  await drawer.getByLabel('Họ tên người đặt').fill('Người đặt thử');
-  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0901234567');
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0901234567');
   await drawer.getByLabel('Họ tên người khám').fill('Người khám thử');
   await drawer.getByLabel('Dịch vụ', { exact: true }).click();
   await page.locator('.ant-select-dropdown:visible').getByText('Trám răng · 30 phút').click();
@@ -189,22 +193,21 @@ test('S11 đặt lịch tái khám theo phiếu điều trị tại quầy cho t
   const drawer = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
   await expect(drawer).toBeVisible();
 
-  await drawer.getByRole('radio', { name: 'Tái khám', exact: true }).click();
+  await drawer.locator('label').filter({ hasText: /^Tái khám$/ }).click();
   const patientSelect = drawer.locator('.ant-form-item').filter({ hasText: 'Hồ sơ bệnh nhân có sẵn' }).locator('.ant-select-selector');
   await patientSelect.click();
   await drawer.getByRole('combobox', { name: 'Hồ sơ bệnh nhân có sẵn' }).fill('BN-007');
   await page.locator('.ant-select-dropdown:visible').getByText('BN-007 · Nguyễn Thị Tái Khám').click();
 
   await expect(drawer.getByText('DT-007 · Điều trị tủy răng · 36')).toBeVisible();
-  await expect(drawer.getByLabel('Họ tên người đặt')).toHaveValue('Nguyễn Thị Tái Khám');
-  await expect(drawer.getByLabel('SĐT (10 số) hoặc email')).toHaveValue('0912345678');
+  await expect(drawer.getByLabel('SĐT (10 số) hoặc email liên hệ')).toHaveValue('0912345678');
 
   await expect.poll(() => queries.at(-1)?.get('serviceId')).toBe('9');
   expect(queries.at(-1)?.get('dentistId')).toBe('5');
   expect(queries.at(-1)?.get('durationMinutes')).toBe('45');
 
   const followUpSlot = drawer.locator('.booking-slots button').first();
-  await expect(followUpSlot).toHaveText('17:00–17:45');
+  await expect(followUpSlot).toHaveText('10:00–10:45');
   await expect(followUpSlot).not.toContainText('Ghế 1');
   await followUpSlot.click();
   const reviewButton = drawer.getByRole('button', { name: 'Xem lại' });

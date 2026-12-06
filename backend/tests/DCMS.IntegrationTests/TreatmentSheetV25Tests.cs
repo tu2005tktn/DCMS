@@ -104,7 +104,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         var response = await c.PostAsJsonAsync(root, new ItemPlanCreate(s.Branch, "SYNTHETIC reusable", Guid.NewGuid())); response.EnsureSuccessStatusCode();
         var plan = (await response.Content.ReadFromJsonAsync<ItemPlanDto>())!;
         for (var i = 0; i < 2; i++) {
-            response = await c.PostAsJsonAsync($"{root}/{plan.Id}/items", new ItemPlanRowInput(null, ["25", "26"], s.Service, 25, null, null, null, 600000, plan.Version, Guid.NewGuid()));
+            response = await c.PostAsJsonAsync($"{root}/{plan.Id}/items", new ItemPlanRowInput(s.Service, 25, null, 600000, plan.Version, Guid.NewGuid()));
             response.EnsureSuccessStatusCode(); plan = (await response.Content.ReadFromJsonAsync<ItemPlanDto>())!;
         }
         var command = new ImportItemPlanRequest(plan.Id, plan.Version, dossier.Version, Guid.NewGuid());
@@ -119,7 +119,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsJsonAsync(url, command with { ExpectedItemPlanVersion = plan.Version - 1, ExpectedVersion = imported.Dossier.Version, RequestKey = Guid.NewGuid() })).StatusCode);
         using (var scope = fixture.Services.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-            var row = await db.LoadTemplateItemAsync(plan.Items[1].Id); row!.TeethJson = "[\"99\"]"; await db.SaveChangesAsync();
+            var row = await db.LoadTemplateItemAsync(plan.Items[1].Id); row!.EstimatedMinutes = 999; await db.SaveChangesAsync();
         }
         // Rows are stored inside the template, so the edit above bumps its version; send the current one so only the row is invalid.
         var edited = (await c.GetFromJsonAsync<ItemPlanDto>($"{root}/{plan.Id}"))!;

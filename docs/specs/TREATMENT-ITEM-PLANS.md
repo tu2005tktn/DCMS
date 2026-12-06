@@ -1,5 +1,14 @@
 # Kế hoạch điều trị dùng lại trong chi nhánh
 
+## Cập nhật 05/12/2026: kế hoạch mẫu không còn ngày, răng, bác sĩ và phụ tá
+
+Màn `/treatment-templates` và menu đổi tên thành **Kế hoạch điều trị mẫu** (thẻ "Danh sách kế hoạch mẫu", nút "Tạo kế hoạch mẫu"; nút trên phiếu điều trị và hộp chọn cũng thêm chữ "mẫu"). Một mẫu dùng cho nhiều bệnh nhân nên hạng mục chỉ còn: **Điều trị/dịch vụ, Thời gian dự kiến (phút), Ghi chú, Chi phí**. Bỏ các cột/trường Ngày, Răng, Bác sĩ & phụ tá ở bảng mẫu, ô nhập, so sánh phiên bản và bảng xem trước khi áp dụng.
+
+- API: `GET /options` trả `{services:[...]}` (bỏ `members`). `POST/PUT .../items` nhận `{serviceId, estimatedMinutes?, note?, costVnd, expectedVersion, requestKey}`; hạng mục trả `{id, position, serviceId, serviceName, estimatedMinutes, note, costVnd}`. Trường cũ client gửi thừa bị bỏ qua.
+- Áp dụng vào phiếu: mỗi hàng tạo hạng mục với bác sĩ của phiếu, không ngày, không răng, không phụ tá; nha sĩ nhập các giá trị này trên phiếu sau khi áp dụng. Dịch vụ, phút, ghi chú, chi phí vẫn lấy từ mẫu.
+- DB: migration `20261205074729_SampleItemPlanGenericRows` xóa các khóa `Date`, `TeethJson`, `DentistId`, `DentistName`, `AssistantId`, `AssistantName` khỏi từng phần tử JSONB `TREATMENT_TEMPLATE.Items` (Down chỉ thêm lại `TeethJson = "[]"`, không khôi phục giá trị đã xóa). Đã áp dụng lên `dcms_dev` ngày 05/12/2026 (189 hạng mục).
+- Các mục cũ bên dưới nói về ngày/răng/bác sĩ/phụ tá của kế hoạch mẫu đã bị thay bởi mục này.
+
 Cập nhật lưu trữ ngày 12/11/2026 theo [thiết kế bốn bảng điều trị](TREATMENT-FOUR-TABLES.vi.md). Kế hoạch mẫu chứa danh sách hạng mục và phiên bản trong JSONB. Áp dụng vào phiếu tạo các hạng mục riêng cho bệnh nhân trong `TREATMENT_PLAN_ITEM`, cho phép nha sĩ chỉnh sửa theo quy trình hiện tại.
 
 ## Áp dụng vào phiếu — 02/11/2026

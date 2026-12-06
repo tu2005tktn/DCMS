@@ -1,4 +1,6 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
@@ -14,21 +16,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Finance;
 
-internal sealed class TreatmentPaidRow
-{
-    public Guid ActivityId { get; set; }
-    public long PaidVnd { get; set; }
-}
-
 public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess access) : ITreatmentPaymentService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    internal const string CancelDossierCommand = "PaymentCancelDossier";
+    internal static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
     // The owner, or staff in an access group holding the grant (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026);
     // unassigned staff keep the owner-only behavior.
     internal static bool HasPermission(CurrentUser? user, string permission = "finance.payments.create") =>
         user is not null
-        && (user.EffectiveRoles.Contains(AccountRoles.ClinicOwner) || user.AccessAssigned && user.Permissions.Contains(permission));
+        && (user.EffectiveRoles.Contains(AccountRoles.ClinicOwner)
+            || (user.AccessAssigned && user.Permissions.Contains(permission)));
 
     private static BusinessException Forbidden() => new(403, SystemMessages.Get("MSG05"));
     private static BusinessException Bad(string code) => new(400, SystemMessages.Get(code));
@@ -44,8 +42,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         RecordTreatmentCashPayment request, CancellationToken ct)
     {
         if (!HasPermission(user)) throw Forbidden();
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(
-            DateTimeOffset.UtcNow, "Asia/Ho_Chi_Minh").DateTime);
+        var today = VietnamToday();
         if (request.RequestKey == Guid.Empty || request.PaidOn > today
             || (request.Lines.Count == 0 && (request.LabLines?.Count ?? 0) == 0)
             || request.Lines.Any(x => x.AmountVnd <= 0)
@@ -60,33 +57,18 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         if (total > 1_000_000_000_000L) throw Bad("MSG95");
 
         var actor = user!.Id;
-        var normalized = request.Lines.OrderBy(x => x.ActivityId).Select(x => new
-        {
-            activityId = x.ActivityId, amountVnd = x.AmountVnd
-        }).ToArray();
-        var labLines = request.LabLines?.OrderBy(x => x.LabOrderId).ToArray() ?? [];
-
+        var labLines = request.LabLines?.ToArray() ?? [];
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        _ = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
+        await LockDossierAsync(db, dossierId, ct);
         var current = await ContextAsync(db, dossierId, ct);
         if (current is null) return null;
 
-        var existing = await db.Database.SqlQuery<string>($"""
-            SELECT "PayloadJson"::text AS "Value" FROM "AUDIT_LOG"
-            WHERE "StorageId" = {request.RequestKey} AND "AuditType" = 'FinanceLedger'
-              AND "Target" = {dossierId.ToString()}
-            """).SingleOrDefaultAsync(ct);
+        var existing = await FindByRequestKeyAsync(db, request.RequestKey, ct);
         if (existing is not null)
         {
-            using var previous = JsonDocument.Parse(existing);
-            using var proposed = JsonDocument.Parse(JsonSerializer.Serialize(normalized));
-            using var proposedLabs = JsonDocument.Parse(JsonSerializer.Serialize(labLines, JsonOptions));
-            if (previous.RootElement.GetProperty("paidOn").GetString() != request.PaidOn.ToString("yyyy-MM-dd")
-                || !JsonElement.DeepEquals(previous.RootElement.GetProperty("lines"), proposed.RootElement)
-                || (previous.RootElement.TryGetProperty("labLines", out var oldLabLines)
-                    ? !JsonElement.DeepEquals(oldLabLines, proposedLabs.RootElement)
-                    : labLines.Length > 0))
+            if (existing.DossierId != dossierId) throw Conflict("MSG113");
+            if (existing.Kind != PaymentKinds.TreatmentPayment || existing.Method != PaymentMethods.Cash
+                || existing.PaidOn != request.PaidOn || !SameAllocations(existing, request.Lines, labLines))
                 throw Conflict("MSG114");
             await transaction.CommitAsync(ct);
             return current;
@@ -98,25 +80,18 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             if (service is null || line.AmountVnd > service.DueVnd)
                 throw Conflict("MSG102");
         }
-        if (!ValidateLabPayment(current, request.Lines, labLines))
-            throw Conflict("MSG104");
+        if (!ValidateLabPayment(current, request.Lines, labLines)) throw Conflict("MSG104");
 
-        var payload = JsonSerializer.Serialize(new
+        db.Payments.Add(new Payment
         {
-            kind = FinanceLedgerActions.TreatmentCashPayment,
-            paidOn = request.PaidOn,
-            method = "Cash",
-            lines = normalized,
-            labLines
-        }, JsonOptions);
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At",
-                "PatientId", "BranchId", "Target", "PayloadJson")
-            VALUES ({request.RequestKey}, 'FinanceLedger', 'TreatmentCashPayment', {actor}, {DateTimeOffset.UtcNow},
-                {current.PatientId}, {current.BranchId}, {dossierId.ToString()}, {payload}::jsonb)
-            ON CONFLICT ("StorageId") DO NOTHING
-            """, ct);
-        if (inserted != 1) throw Conflict("MSG113");
+            Id = request.RequestKey, RequestKey = request.RequestKey, DossierId = dossierId,
+            PatientId = current.PatientId, BranchId = current.BranchId,
+            Kind = PaymentKinds.TreatmentPayment, Method = PaymentMethods.Cash, AmountVnd = total,
+            PaidOn = request.PaidOn, RecordedAt = DateTimeOffset.UtcNow, ActorId = actor,
+            ReceiptNo = await PaymentLedger.NextReceiptNoAsync(db, current.BranchId, ct),
+            Allocations = Allocations(request.Lines, labLines)
+        });
+        if (!await TrySaveAsync(db, ct)) throw Conflict("MSG113");
         var updated = await ContextAsync(db, dossierId, ct);
         await transaction.CommitAsync(ct);
         return updated;
@@ -140,48 +115,33 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         if (total > 1_000_000_000_000L) throw Bad("MSG95");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        _ = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
+        await LockDossierAsync(db, dossierId, ct);
         var current = await ContextAsync(db, dossierId, ct);
         if (current is null) return null;
 
-        var old = await db.Database.SqlQuery<string>($"""
-            SELECT "PayloadJson"::text AS "Value" FROM "AUDIT_LOG"
-            WHERE "StorageId" = {request.RequestKey} AND "AuditType" = 'FinanceLedger'
-              AND "Target" = {dossierId.ToString()}
-            """).SingleOrDefaultAsync(ct);
-        if (old is not null)
+        var existing = await FindByRequestKeyAsync(db, request.RequestKey, ct);
+        if (existing is not null)
         {
-            using var previous = JsonDocument.Parse(old);
-            using var proposed = JsonDocument.Parse(JsonSerializer.Serialize(new
-            {
-                kind = FinanceLedgerActions.AdvanceApplied, lines, labLines
-            }, JsonOptions));
-            if (!JsonElement.DeepEquals(previous.RootElement, proposed.RootElement))
+            if (existing.DossierId != dossierId) throw Conflict("MSG113");
+            if (existing.Kind != PaymentKinds.AdvanceApplied || !SameAllocations(existing, lines, labLines))
                 throw Conflict("MSG115");
             await transaction.CommitAsync(ct);
             return current;
         }
-
         if (total > current.AdvanceReceivedVnd) throw Conflict("MSG106");
         if (lines.Any(line => current.Lines.All(x => x.ActivityId != line.ActivityId || line.AmountVnd > x.DueVnd)))
             throw Conflict("MSG102");
-        if (!ValidateLabPayment(current, lines, labLines))
-            throw Conflict("MSG105");
+        if (!ValidateLabPayment(current, lines, labLines)) throw Conflict("MSG105");
 
-        var payload = JsonSerializer.Serialize(new
+        db.Payments.Add(new Payment
         {
-            kind = FinanceLedgerActions.AdvanceApplied, lines, labLines
-        }, JsonOptions);
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At",
-                "PatientId", "BranchId", "Target", "PayloadJson")
-            VALUES ({request.RequestKey}, 'FinanceLedger', 'AdvanceApplied',
-                {user!.Id}, {DateTimeOffset.UtcNow},
-                {current.PatientId}, {current.BranchId}, {dossierId.ToString()}, {payload}::jsonb)
-            ON CONFLICT ("StorageId") DO NOTHING
-            """, ct);
-        if (inserted != 1) throw Conflict("MSG113");
+            Id = request.RequestKey, RequestKey = request.RequestKey, DossierId = dossierId,
+            PatientId = current.PatientId, BranchId = current.BranchId,
+            Kind = PaymentKinds.AdvanceApplied, AmountVnd = total, PaidOn = VietnamToday(),
+            RecordedAt = DateTimeOffset.UtcNow, ActorId = user!.Id,
+            Allocations = Allocations(lines, labLines)
+        });
+        if (!await TrySaveAsync(db, ct)) throw Conflict("MSG113");
         var updated = await ContextAsync(db, dossierId, ct);
         await transaction.CommitAsync(ct);
         return updated;
@@ -197,83 +157,57 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             throw Bad("MSG98");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        _ = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
-        var previous = await db.Database.SqlQuery<string>($"""
-            SELECT "PayloadJson"::text AS "Value" FROM "AUDIT_LOG"
-            WHERE "StorageId" = {request.RequestKey} AND "AuditType" = 'FinanceLedger'
-                AND "Target" = {dossierId.ToString()} AND "Action" = 'AdvanceForfeited'
-            """).SingleOrDefaultAsync(ct);
+        await LockDossierAsync(db, dossierId, ct);
+        var previous = await FindByRequestKeyAsync(db, request.RequestKey, ct);
         if (previous is not null)
         {
-            using var document = JsonDocument.Parse(previous);
-            if (document.RootElement.GetProperty("reason").GetString() != reason
-                || document.RootElement.GetProperty("expectedVersion").GetInt32() != request.ExpectedVersion)
+            if (previous.DossierId != dossierId || previous.Kind != PaymentKinds.AdvanceForfeited)
+                throw Conflict("MSG113");
+            if (previous.Note != reason || previous.ExpectedVersion != request.ExpectedVersion)
                 throw Conflict("MSG116");
             await transaction.CommitAsync(ct);
-            return new ForfeitDepositResult(document.RootElement.GetProperty("amountVnd").GetInt64());
+            return new ForfeitDepositResult(previous.AmountVnd);
         }
 
         var dossier = await db.TreatmentDossiers.SingleOrDefaultAsync(x => x.Id == dossierId, ct);
         if (dossier is null) return null;
-        if (dossier.State != "Open" || dossier.Version != request.ExpectedVersion)
-            throw Conflict("MSG107");
+        if (dossier.State != "Open" || dossier.Version != request.ExpectedVersion) throw Conflict("MSG107");
         if (await db.ClinicalActivities.AnyAsync(x => x.DossierId == dossierId, ct)
-            || await (from x in db.LabOrders join a in db.ClinicalActivities on x.ActivityId equals a.Id where a.DossierId == dossierId select x.Id).AnyAsync(ct))
+            || await (from x in db.LabOrders join a in db.ClinicalActivities on x.ActivityId equals a.Id
+                where a.DossierId == dossierId select x.Id).AnyAsync(ct))
             throw Conflict("MSG108");
+
         var current = await ContextAsync(db, dossierId, ct);
-        if (current is null || current.AdvanceReceivedVnd <= 0)
-            throw Conflict("MSG109");
+        if (current is null || current.AdvanceReceivedVnd <= 0) throw Conflict("MSG109");
+        if (await db.Payments.AnyAsync(x => x.DossierId == dossierId && x.Kind != PaymentKinds.AdvanceReceived, ct))
+            throw Conflict("MSG110");
+        if (await HasUnsettledPayOsOrderAsync(db, dossierId, ct)) throw Conflict("MSG111");
 
-        var hasOtherMoney = await db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM "AUDIT_LOG" WHERE "AuditType" = 'FinanceLedger'
-                AND "Target" = {dossierId.ToString()}
-                AND "Action" NOT IN ('AdvanceCash', 'AdvanceTransfer') LIMIT 1
-            """).AnyAsync(ct);
-        if (hasOtherMoney) throw Conflict("MSG110");
-
-        var hasUnsettledOrder = await db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM "AUDIT_LOG" order_log
-            WHERE order_log."AuditType" = 'FinancePayOsOrder'
-                AND order_log."Target" = {dossierId.ToString()}
-                AND NOT EXISTS (SELECT 1 FROM "AUDIT_LOG" payment
-                    WHERE payment."AuditType" = 'FinanceLedger'
-                      AND payment."Action" IN ('TreatmentTransferPayment', 'AdvanceTransfer')
-                      AND payment."PayloadJson"->>'orderId' = order_log."StorageId"::text)
-            LIMIT 1
-            """).AnyAsync(ct);
-        if (hasUnsettledOrder) throw Conflict("MSG111");
-
-        var payload = JsonSerializer.Serialize(new
+        var actor = user!.Id;
+        var now = DateTimeOffset.UtcNow;
+        db.Payments.Add(new Payment
         {
-            kind = FinanceLedgerActions.AdvanceForfeited,
-            amountVnd = current.AdvanceReceivedVnd,
-            expectedVersion = request.ExpectedVersion,
-            reason
-        }, JsonOptions);
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At",
-                "PatientId", "BranchId", "Target", "PayloadJson")
-            VALUES ({request.RequestKey}, 'FinanceLedger', 'AdvanceForfeited',
-                {user!.Id}, {DateTimeOffset.UtcNow},
-                {current.PatientId}, {current.BranchId}, {dossierId.ToString()}, {payload}::jsonb)
-            ON CONFLICT ("StorageId") DO NOTHING
-            """, ct);
-        if (inserted != 1) throw Conflict("MSG113");
-
+            Id = request.RequestKey, RequestKey = request.RequestKey, DossierId = dossierId,
+            PatientId = current.PatientId, BranchId = current.BranchId,
+            Kind = PaymentKinds.AdvanceForfeited, AmountVnd = current.AdvanceReceivedVnd, PaidOn = VietnamToday(),
+            RecordedAt = now, ActorId = actor, Note = reason, ExpectedVersion = request.ExpectedVersion
+        });
         dossier.State = "Deleted";
         dossier.Version++;
-        dossier.UpdatedAt = DateTimeOffset.UtcNow;
+        dossier.UpdatedAt = now;
         db.TreatmentEvents.Add(new TreatmentEvent
         {
-            DossierId = dossierId,
-            ActorId = user.Id,
-            Kind = "DossierNoShowDeleted",
-            DossierVersion = dossier.Version,
-            OccurredAt = DateTimeOffset.UtcNow,
-            PayloadJson = payload
+            DossierId = dossierId, ActorId = actor, Kind = "DossierNoShowDeleted", DossierVersion = dossier.Version,
+            OccurredAt = now,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                kind = "AdvanceForfeited",
+                amountVnd = current.AdvanceReceivedVnd,
+                expectedVersion = request.ExpectedVersion,
+                reason
+            }, WebJson)
         });
-        await db.SaveChangesAsync(ct);
+        if (!await TrySaveAsync(db, ct)) throw Conflict("MSG113");
         await transaction.CommitAsync(ct);
         return new ForfeitDepositResult(current.AdvanceReceivedVnd);
     }
@@ -281,86 +215,65 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
     public async Task<CancelDossierResult?> CancelDossierAsync(CurrentUser? user, Guid dossierId,
         CancelTreatmentDossier request, CancellationToken ct)
     {
-        if (user is null || (!HasPermission(user) && !user.Permissions.Contains("treatment.dossiers.update")))
+        if (!HasPermission(user) && (user is null || !user.Permissions.Contains("treatment.dossiers.update")))
             throw Forbidden();
+
         // Non-owners reach this endpoint, so the dossier must belong to a branch the caller is assigned to.
         var dossierBranchId = await db.TreatmentDossiers.AsNoTracking()
             .Where(x => x.Id == dossierId && x.State != "Deleted")
             .Select(x => (int?)x.BranchId).SingleOrDefaultAsync(ct);
         if (dossierBranchId is null) return null;
-
-        var scope = await access.ResolveAsync(user.Id, ct);
+        var scope = await access.ResolveAsync(user!.Id, ct);
         if (!scope.BranchIds.Contains(dossierBranchId.Value)) throw Forbidden();
 
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Hủy phiếu" : request.Reason.Trim();
         if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 || reason.Length > 1000)
             throw Bad("MSG99");
 
+        // Cancelling is an event, not money: its replay record is a treatment command receipt.
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(
+            Encoding.UTF8.GetBytes($"{request.ExpectedVersion}\n{reason}")));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        _ = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
-        var previous = await db.Database.SqlQuery<string>($"""
-            SELECT "PayloadJson"::text AS "Value" FROM "AUDIT_LOG"
-            WHERE "StorageId" = {request.RequestKey} AND "AuditType" = 'FinanceLedger'
-                AND "Target" = {dossierId.ToString()} AND "Action" = 'DossierCancelled'
-            """).SingleOrDefaultAsync(ct);
+        await LockDossierAsync(db, dossierId, ct);
+        var previous = await db.TreatmentReceipts.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.RequestKey == request.RequestKey, ct);
         if (previous is not null)
         {
-            using var document = JsonDocument.Parse(previous);
-            if (document.RootElement.GetProperty("reason").GetString() != reason
-                || document.RootElement.GetProperty("expectedVersion").GetInt32() != request.ExpectedVersion)
-                throw Conflict("MSG116");
+            if (previous.Command != CancelDossierCommand || previous.DossierId != dossierId) throw Conflict("MSG113");
+            if (previous.Fingerprint != fingerprint) throw Conflict("MSG116");
             await transaction.CommitAsync(ct);
             return new CancelDossierResult("Cancelled");
         }
 
         var dossier = await db.TreatmentDossiers.SingleOrDefaultAsync(x => x.Id == dossierId, ct);
         if (dossier is null || dossier.State == "Deleted") return null;
-        if (dossier.State == "Cancelled" || dossier.Version != request.ExpectedVersion)
-            throw Conflict("MSG107");
-
-        var hasUnsettledOrder = await db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM "AUDIT_LOG" order_log
-            WHERE order_log."AuditType" = 'FinancePayOsOrder'
-                AND order_log."Target" = {dossierId.ToString()}
-                AND NOT EXISTS (SELECT 1 FROM "AUDIT_LOG" payment
-                    WHERE payment."AuditType" = 'FinanceLedger'
-                      AND payment."Action" IN ('TreatmentTransferPayment', 'AdvanceTransfer')
-                      AND payment."PayloadJson"->>'orderId' = order_log."StorageId"::text)
-            LIMIT 1
-            """).AnyAsync(ct);
-        if (hasUnsettledOrder) throw Conflict("MSG111");
+        if (dossier.State == "Cancelled" || dossier.Version != request.ExpectedVersion) throw Conflict("MSG107");
+        if (await HasUnsettledPayOsOrderAsync(db, dossierId, ct)) throw Conflict("MSG111");
 
         var actor = user.Id;
         var now = DateTimeOffset.UtcNow;
         var payload = JsonSerializer.Serialize(new
         {
-            kind = FinanceLedgerActions.DossierCancelled,
-            reason,
-            expectedVersion = request.ExpectedVersion
-        }, JsonOptions);
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At",
-                "PatientId", "BranchId", "Target", "PayloadJson")
-            VALUES ({request.RequestKey}, 'FinanceLedger', 'DossierCancelled', {actor}, {now},
-                {dossier.PatientId}, {dossier.BranchId}, {dossierId.ToString()}, {payload}::jsonb)
-            ON CONFLICT ("StorageId") DO NOTHING
-            """, ct);
-        if (inserted != 1) throw Conflict("MSG113");
-
+            kind = "DossierCancelled", reason, expectedVersion = request.ExpectedVersion
+        }, WebJson);
+        db.TreatmentReceipts.Add(new TreatmentReceipt
+        {
+            RequestKey = request.RequestKey, Fingerprint = fingerprint, ActorId = actor,
+            Command = CancelDossierCommand, DossierId = dossierId,
+            ResultJson = JsonSerializer.Serialize(new
+            {
+                status = "Cancelled", reason, expectedVersion = request.ExpectedVersion, at = now
+            }, WebJson)
+        });
         dossier.State = "Cancelled";
         dossier.Version++;
         dossier.UpdatedAt = now;
         db.TreatmentEvents.Add(new TreatmentEvent
         {
-            DossierId = dossierId,
-            ActorId = actor,
-            Kind = "DossierCancelled",
-            DossierVersion = dossier.Version,
-            OccurredAt = now,
-            PayloadJson = payload
+            DossierId = dossierId, ActorId = actor, Kind = "DossierCancelled",
+            DossierVersion = dossier.Version, OccurredAt = now, PayloadJson = payload
         });
-        await db.SaveChangesAsync(ct);
+        if (!await TrySaveAsync(db, ct)) throw Conflict("MSG113");
         await transaction.CommitAsync(ct);
         return new CancelDossierResult("Cancelled");
     }
@@ -378,55 +291,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         var overrides = await TreatmentActivitySnapshotReader.ReadOverridesAsync(db, dossierId, ct);
         var currentActivities = activities.Select(x => overrides.GetValueOrDefault(x.Id) ?? ActivityDto.From(x))
             .Where(x => !x.SheetDeleted).ToArray();
-
-        var paid = await db.Database.SqlQuery<TreatmentPaidRow>($"""
-            WITH archive AS (
-                SELECT a."Target" AS source, item.row
-                FROM "AUDIT_LOG" a CROSS JOIN LATERAL jsonb_array_elements(a."PayloadJson"->'rows') item(row)
-                WHERE a."AuditType" = 'FinanceLegacyArchive'
-                  AND a."Target" IN ('TREATMENT_DOSSIER_PAYMENT', 'TREATMENT_DOSSIER_PAYMENT_LINE',
-                      'PAYMENT_RECEIPT', 'PAYMENT_ALLOCATION', 'FINANCE_CHARGE',
-                      'FINANCE_ADVANCE_ALLOCATION', 'FINANCE_INVOICE_LINE')
-            ), sources AS (
-                SELECT (l.row->>'ActivityId')::uuid AS activity_id, (l.row->>'AmountVnd')::bigint AS amount
-                FROM archive l JOIN archive p ON p.source = 'TREATMENT_DOSSIER_PAYMENT'
-                    AND p.row->>'Id' = l.row->>'PaymentId'
-                WHERE l.source = 'TREATMENT_DOSSIER_PAYMENT_LINE'
-                  AND p.row->>'DossierId' = {dossierId.ToString()}
-                  AND (p.row->>'PatientId')::integer = {dossier.PatientId}
-                  AND (p.row->>'BranchId')::integer = {dossier.BranchId}
-                UNION ALL
-                SELECT (c.row->>'ActivityId')::uuid, (a.row->>'AmountVnd')::bigint
-                FROM archive a JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = a.row->>'ChargeId'
-                JOIN archive r ON r.source = 'PAYMENT_RECEIPT' AND r.row->>'Id' = a.row->>'PaymentId'
-                WHERE a.source = 'PAYMENT_ALLOCATION' AND r.row->>'State' = 'Posted'
-                  AND c.row->>'DossierId' = {dossierId.ToString()}
-                  AND (r.row->>'PatientId')::integer = {dossier.PatientId}
-                UNION ALL
-                SELECT (c.row->>'ActivityId')::uuid, (a.row->>'AmountVnd')::bigint
-                FROM archive a JOIN archive i ON i.source = 'FINANCE_INVOICE_LINE' AND i.row->>'Id' = a.row->>'InvoiceLineId'
-                JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = i.row->>'ChargeId'
-                WHERE a.source = 'FINANCE_ADVANCE_ALLOCATION'
-                  AND c.row->>'DossierId' = {dossierId.ToString()}
-                UNION ALL
-                SELECT (line.row->>'activityId')::uuid, (line.row->>'amountVnd')::bigint
-                  - COALESCE((SELECT sum((priority.row->>'amountVnd')::bigint)
-                      FROM jsonb_array_elements(COALESCE(entry."PayloadJson"->'labPriority', '[]'::jsonb)) priority(row)
-                      JOIN "LAB_ORDER" lab ON lab."Id" = (priority.row->>'labOrderId')::uuid
-                      WHERE lab."ActivityId" = (line.row->>'activityId')::uuid), 0)
-                FROM "AUDIT_LOG" entry
-                CROSS JOIN LATERAL jsonb_array_elements(entry."PayloadJson"->'lines') line(row)
-                WHERE entry."AuditType" = 'FinanceLedger'
-                  AND entry."Action" IN ('TreatmentCashPayment', 'TreatmentTransferPayment', 'AdvanceApplied')
-                  AND entry."Target" = {dossierId.ToString()}
-                  AND entry."PatientId" = {dossier.PatientId}
-                  AND entry."BranchId" = {dossier.BranchId}
-            )
-            SELECT activity_id AS "ActivityId", sum(amount)::bigint AS "PaidVnd"
-            FROM sources WHERE activity_id IS NOT NULL GROUP BY activity_id
-            """).ToArrayAsync(ct);
-
-        var paidByActivity = paid.ToDictionary(x => x.ActivityId, x => x.PaidVnd);
+        var paidByActivity = await PaymentLedger.PaidByActivityAsync(db, [dossierId], ct);
         var lines = currentActivities.Select(activity =>
         {
             var gross = checked((long)Math.Round(activity.Quantity * activity.PriceSnapshotVnd, MidpointRounding.AwayFromZero));
@@ -447,20 +312,11 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             orderby x.OrderedOn, x.Id
             select new { x.Id, x.ActivityId, x.WorkName, x.TotalFeeVnd, x.PaidVnd }
         ).ToArrayAsync(ct);
-
-        var reserved = await db.Database.SqlQuery<TreatmentPaidRow>($"""
-            SELECT (item.row->>'labOrderId')::uuid AS "ActivityId", sum((item.row->>'amountVnd')::bigint)::bigint AS "PaidVnd"
-            FROM "AUDIT_LOG" ledger
-            CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ledger."PayloadJson"->'labPriority', '[]'::jsonb)
-                || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) item(row)
-            WHERE ledger."AuditType" = 'FinanceLedger' AND ledger."Target" = {dossierId.ToString()}
-            GROUP BY (item.row->>'labOrderId')::uuid
-            """).ToDictionaryAsync(x => x.ActivityId, x => x.PaidVnd, ct);
-
+        var reserved = await PaymentLedger.PaidByLabOrderAsync(db, [dossierId], ct);
         var activityDates = currentActivities.ToDictionary(x => x.Id, x => x.PerformedAt);
         var labFees = labs.Select(x =>
         {
-            var target = TreatmentPaymentRules.MinimumLab30Percent(x.TotalFeeVnd);
+            var target = checked((x.TotalFeeVnd * 3 + 9) / 10);
             var allocated = reserved.GetValueOrDefault(x.Id);
             var patientPaid = Math.Clamp(allocated, 0, x.TotalFeeVnd);
             return new TreatmentLabFee(x.Id, x.ActivityId, x.WorkName, x.TotalFeeVnd, patientPaid,
@@ -468,12 +324,11 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
                 activityDates[x.ActivityId]);
         }).ToArray();
 
-        var advance = await TreatmentAdvanceBalance.ReadAsync(db, dossierId, ct);
+        var advance = await PaymentLedger.AdvanceBalanceAsync(db, dossierId, ct);
         var planItems = await db.TreatmentItems.AsNoTracking()
             .Where(x => x.DossierId == dossierId)
             .Select(x => new { x.Quantity, x.AgreedUnitPriceVnd, x.DiscountType, x.DiscountValue })
             .ToArrayAsync(ct);
-
         long plannedTotalVnd = 0;
         foreach (var item in planItems)
         {
@@ -501,10 +356,8 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             context.LabFees.All(lab => lab.LabOrderId != x.LabOrderId || x.AmountVnd > lab.DueVnd))) return false;
         if (labLines.Select(x => x.LabOrderId).Distinct().Count() != labLines.Count) return false;
         return lines.Count == 0 || context.LabFees.All(lab =>
-            TreatmentPaymentRules.MeetsLabMinimum(
-                lab.PaidVnd,
-                labLines.Where(x => x.LabOrderId == lab.LabOrderId).Sum(x => x.AmountVnd),
-                lab.Minimum30PercentVnd));
+            lab.PaidVnd + labLines.Where(x => x.LabOrderId == lab.LabOrderId).Sum(x => x.AmountVnd)
+                >= lab.Minimum30PercentVnd);
     }
 
     internal static TreatmentLabAllocation[] AllocateAdvanceToLab(TreatmentPaymentContext context, long amount)
@@ -518,4 +371,39 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         }
         return result.ToArray();
     }
+
+    internal static DateOnly VietnamToday() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(
+        DateTimeOffset.UtcNow, "Asia/Ho_Chi_Minh").DateTime);
+
+    internal static Task LockDossierAsync(DcmsDbContext db, Guid dossierId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
+
+    internal static Task<Payment?> FindByRequestKeyAsync(DcmsDbContext db, Guid requestKey, CancellationToken ct) =>
+        db.Payments.AsNoTracking().Include(x => x.Allocations).SingleOrDefaultAsync(x => x.RequestKey == requestKey, ct);
+
+    internal static async Task<bool> TrySaveAsync(DcmsDbContext db, CancellationToken ct)
+    {
+        try { await db.SaveChangesAsync(ct); return true; }
+        catch (DbUpdateException exception) when (PaymentLedger.IsUniqueViolation(exception))
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+
+    internal static Task<bool> HasUnsettledPayOsOrderAsync(DcmsDbContext db, Guid dossierId, CancellationToken ct) =>
+        db.PayOsOrders.AnyAsync(o => o.DossierId == dossierId && !db.Payments.Any(p => p.PayOsOrderId == o.Id), ct);
+
+    internal static List<PaymentAllocation> Allocations(IEnumerable<TreatmentPaymentInput> lines,
+        IEnumerable<TreatmentLabAllocation> labLines) =>
+        lines.Select(x => new PaymentAllocation { ActivityId = x.ActivityId, AmountVnd = x.AmountVnd })
+            .Concat(labLines.Select(x => new PaymentAllocation { LabOrderId = x.LabOrderId, AmountVnd = x.AmountVnd }))
+            .Where(x => x.AmountVnd > 0).ToList();
+
+    private static bool SameAllocations(Payment payment, IEnumerable<TreatmentPaymentInput> lines,
+        IEnumerable<TreatmentLabAllocation> labLines) =>
+        payment.Allocations.Where(x => x.ActivityId != null).Select(x => (x.ActivityId!.Value, x.AmountVnd)).Order()
+            .SequenceEqual(lines.Select(x => (x.ActivityId, x.AmountVnd)).Order())
+        && payment.Allocations.Where(x => x.LabOrderId != null).Select(x => (x.LabOrderId!.Value, x.AmountVnd)).Order()
+            .SequenceEqual(labLines.Select(x => (x.LabOrderId, x.AmountVnd)).Order());
 }

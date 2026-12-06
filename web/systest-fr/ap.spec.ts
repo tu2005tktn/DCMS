@@ -11,8 +11,7 @@ async function pick(page: Page, scope: any, label: string, text: string | RegExp
 /** Fills the counter booking drawer up to the slot list. */
 async function drawerTo(page: Page, o: { patientCode?: string; attendee: string; dentist: string; date: string; duration?: number }) {
   const d = page.getByRole('dialog', { name: 'Đặt lịch tại quầy' });
-  await d.getByLabel('Họ tên người đặt', { exact: true }).fill('Lễ tân ghi nhận');
-  await d.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0912345678');
+  await d.getByLabel('SĐT (10 số) hoặc email liên hệ', { exact: true }).fill('0912345678');
   if (o.patientCode) { await d.getByLabel('Hồ sơ bệnh nhân có sẵn (tùy chọn)', { exact: true }).fill(o.patientCode); await page.locator('.ant-select-dropdown:visible').last().getByText(new RegExp(o.patientCode)).first().click(); }
   else await d.getByLabel('Họ tên người khám', { exact: true }).fill(o.attendee);
   await pick(page, d, 'Dịch vụ', /^Khám/);

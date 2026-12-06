@@ -26,14 +26,14 @@ Form mở trong hộp thoại dạng tờ đơn, theo thứ tự:
 4. **GHI CHÚ/LỜI DẶN**: ô nhiều dòng, tùy chọn (≤4000 ký tự).
 5. **NGÀY & BÁC SĨ KÊ ĐƠN**: Ngày kê (mặc định hôm nay, không cho chọn ngày tương lai) và Bác sĩ (mặc định bác sĩ đang đăng nhập; danh sách gồm nhân sự có vai trò bác sĩ đang hoạt động tại chi nhánh kê đơn).
 
-Nút **Lưu đơn thuốc** / **Hủy** ở chân form. Danh sách đơn trong tab hiển thị ngày kê, chẩn đoán, thuốc, bác sĩ; **Xem** mở cùng bố cục ở chế độ chỉ đọc (người không có quyền quản lý chỉ có chế độ này), **Sửa** dành cho người có `prescriptions.manage`.
+Nút **Lưu đơn thuốc** / **Hủy** ở chân form. Danh sách đơn trong tab hiển thị ngày kê, chẩn đoán, thuốc, bác sĩ; **Xem** mở cùng bố cục ở chế độ chỉ đọc (người không có quyền quản lý chỉ có chế độ này), **Sửa** dành cho người có `prescriptions.manage`. Khi xem đơn đã lưu, nút **Xem trước bản in** hiển thị nội dung sẽ in; nút **In đơn thuốc** trong bước xem trước mở hộp thoại in, không kèm giao diện trang.
 
 ## UI và quyền
 
 - Tab đơn thuốc nằm trong hồ sơ bệnh nhân. `prescriptions.read` xem danh sách/chi tiết; `prescriptions.manage` + vai trò Dentist tạo và sửa. Bác sĩ chưa bị giới hạn bởi access group nhận `catalog.medicines.read/create` theo role baseline để chọn và thêm thuốc; access group phải cấp rõ hai grant này. Bác sĩ không được sửa/ngừng dùng thuốc trong danh mục. Nút tạo thuốc chỉ hiển thị với người có `catalog.medicines.create`.
 - Trường tối thiểu khi lưu: ít nhất một thuốc, đơn vị thuốc có giá trị và số lượng nguyên dương. Đơn vị được tự điền theo danh mục khi chọn thuốc và bác sĩ có thể sửa. Chi nhánh/ngày kê/bác sĩ tự điền; chẩn đoán, chẩn đoán khác, hướng dẫn và lời dặn tùy chọn.
 - **Bác sĩ kê đơn** được chọn trên form (`prescriberEmployeeId`). Server chỉ nhận bác sĩ là thành viên đang hoạt động, có quyền khám (`CanDentist`) của chi nhánh kê đơn; bỏ trống thì dùng nhân sự của tài khoản đang thao tác. Audit luôn ghi tài khoản thực hiện thao tác, kể cả khi ghi đơn dưới tên bác sĩ khác.
-- Không hiển thị mẫu đơn, in/QR, bước finalize, hiệu chỉnh phiên bản hay cảnh báo nhiều tầng trong luồng thường dùng. Popup tạo thuốc chỉ xuất hiện khi người kê đơn có quyền `catalog.medicines.create`; thao tác này lưu vào danh mục thuốc dùng chung nhưng không tạo tồn kho hoặc khoản thu.
+- Không hiển thị mẫu đơn, QR, bước finalize, hiệu chỉnh phiên bản hay cảnh báo nhiều tầng trong luồng thường dùng. Popup tạo thuốc chỉ xuất hiện khi người kê đơn có quyền `catalog.medicines.create`; thao tác này lưu vào danh mục thuốc dùng chung nhưng không tạo tồn kho hoặc khoản thu.
 
 ## API staff
 

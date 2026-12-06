@@ -113,10 +113,10 @@ export default function GeneralSettingsPanel({ onDirtyChange }: { onDirtyChange:
       action={error.code === 'MSG41' ? <Button onClick={() => void load(true)}>Tải phiên bản mới</Button> : undefined} />}
     <Form<GeneralSettings> form={form} layout="vertical" disabled={busy || !canManage} onValuesChange={() => markDirty(true)}>
       <Card size="small" title="Tự đăng xuất">
-        <Form.Item name="staffIdleTimeoutMinutes" label="Tự đăng xuất khi không thao tác sau" extra="Chỉ áp dụng cho phiên nhân viên trên web; ứng dụng bệnh nhân có chính sách riêng.">
+        <Form.Item name="staffIdleTimeoutMinutes" label="Tự đăng xuất khi không thao tác sau" extra="Áp dụng cho nhân viên trên web và khách hàng (cổng khách hàng trên web, ứng dụng di động). Khách hàng: chỉ các thao tác như mở trang, đặt lịch mới tính là hoạt động; ứng dụng tự kiểm tra phiên hay tải thông báo thì không.">
           <Select style={{ maxWidth: 240 }} options={idleChoices.map(value => ({ value, label: `${value} phút` }))} />
         </Form.Item>
-        <Alert type="info" showIcon message="Áp dụng cho phiên nhân viên ngay sau khi lưu; hoạt động đã ghi nhận không bị đặt lại." />
+        <Alert type="info" showIcon message="Áp dụng cho mọi phiên đang mở ngay sau khi lưu; hoạt động đã ghi nhận không bị đặt lại." />
       </Card>
       <Card size="small" title="Hồ sơ bắt buộc">
         <Typography.Paragraph type="secondary">Áp dụng từ lần lưu hồ sơ bệnh nhân tiếp theo. Hồ sơ cũ vẫn xem và khám bình thường, không bị tự điền.</Typography.Paragraph>

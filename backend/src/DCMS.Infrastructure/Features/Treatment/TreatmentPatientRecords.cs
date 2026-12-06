@@ -1,6 +1,7 @@
-using System.Text.Json;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Treatment;
+using DCMS.Infrastructure.Features.Finance;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,89 +20,35 @@ public static class TreatmentPatientRecords
                 activity.Region, activity.Quantity, activity.Unit,
                 string.IsNullOrWhiteSpace(activity.Outcome) ? null : activity.Outcome)).ToArray();
 
-    // Only dossiers with money received from the patient have an entry.
+    // Only dossiers with money received from the patient have an entry. Applied deposits move money received
+    // earlier and a pending PayOS order has no payment yet, so neither is listed.
     public static async Task<IReadOnlyDictionary<Guid, PatientDossierPayments>> PaymentsAsync(DcmsDbContext db,
         IReadOnlyList<TreatmentDossier> dossiers, CancellationToken ct)
     {
         if (dossiers.Count == 0) return new Dictionary<Guid, PatientDossierPayments>();
         var dossierIds = dossiers.Select(x => x.Id).ToArray();
-        var patientIds = dossiers.Select(x => x.PatientId).Distinct().ToArray();
-        // Legacy finance rows are archived before the compact-schema migration drops their tables.
-        var archived = await db.Database.SqlQuery<string>($"""
-            SELECT jsonb_build_object('source', a."Target", 'row', item.row)::text AS "Value"
-            FROM "AUDIT_LOG" a CROSS JOIN LATERAL jsonb_array_elements(a."PayloadJson"->'rows') AS item(row)
-            WHERE a."AuditType" = 'FinanceLegacyArchive'
-              AND a."Target" IN ('TREATMENT_DOSSIER_PAYMENT', 'PAYMENT_RECEIPT')
-              AND (item.row->>'PatientId')::integer = ANY({patientIds})
-              AND (item.row->>'DossierId')::uuid = ANY({dossierIds})
-            """).ToArrayAsync(ct);
-        var payments = new List<(Guid DossierId, OwnTreatmentPaymentItem Item)>();
-        foreach (var snapshot in archived)
-        {
-            using var document = JsonDocument.Parse(snapshot);
-            var root = document.RootElement;
-            var source = root.GetProperty("source").GetString();
-            var row = root.GetProperty("row");
-            var dossierValue = row.GetProperty("DossierId");
-            if (dossierValue.ValueKind == JsonValueKind.Null) continue;
-            var dossierId = dossierValue.GetGuid();
-            var patientId = row.GetProperty("PatientId").GetInt32();
-            if (!dossierIds.Contains(dossierId) || !patientIds.Contains(patientId)) continue;
-            if (source == "PAYMENT_RECEIPT" && row.GetProperty("State").GetString() != "Posted") continue;
-            var date = source == "PAYMENT_RECEIPT"
-                ? DateOnly.FromDateTime((row.TryGetProperty("ConfirmedAt", out var confirmed) && confirmed.ValueKind != JsonValueKind.Null
-                    ? confirmed : row.GetProperty("CreatedAt")).GetDateTimeOffset().UtcDateTime)
-                : DateOnly.Parse(row.GetProperty("PaidOn").GetString()!);
-            payments.Add((dossierId, new OwnTreatmentPaymentItem(row.GetProperty("Id").GetGuid(), date,
-                row.GetProperty("Method").GetString() ?? "", row.GetProperty(source == "PAYMENT_RECEIPT" ? "AmountVnd" : "TotalVnd").GetInt64(),
-                source == "PAYMENT_RECEIPT" ? "PaymentReceipt" : "DossierPayment")));
-        }
-        // Current payments are FinanceLedger rows. Only money received from the patient is listed:
-        // AdvanceApplied moves an earlier deposit and a pending PayOS order has no ledger row yet.
-        var dossierTargets = dossierIds.Select(x => x.ToString()).ToArray();
-        var ledger = await db.Database.SqlQuery<string>($"""
-            SELECT jsonb_build_object('id', a."StorageId", 'action', a."Action", 'at', a."At", 'dossierId', a."Target",
-                'patientId', a."PatientId", 'branchId', a."BranchId", 'payload', a."PayloadJson")::text AS "Value"
-            FROM "AUDIT_LOG" a
-            WHERE a."AuditType" = 'FinanceLedger'
-              AND a."Action" IN ('TreatmentCashPayment', 'TreatmentTransferPayment', 'AdvanceCash', 'AdvanceTransfer')
-              AND a."Target" = ANY({dossierTargets})
-              AND a."PatientId" = ANY({patientIds})
-            ORDER BY a."At" DESC
-            """).ToArrayAsync(ct);
+        var rows = await db.Payments.AsNoTracking()
+            .Where(x => dossierIds.Contains(x.DossierId)
+                && (x.Kind == PaymentKinds.TreatmentPayment || x.Kind == PaymentKinds.AdvanceReceived))
+            .Select(x => new { x.Id, x.DossierId, x.PatientId, x.BranchId, x.Kind, x.Method, x.AmountVnd, x.PaidOn,
+                x.Source, x.LegacyTable })
+            .ToArrayAsync(ct);
         var dossierById = dossiers.ToDictionary(x => x.Id);
-        foreach (var snapshot in ledger)
-        {
-            using var document = JsonDocument.Parse(snapshot);
-            var row = document.RootElement;
-            var dossier = dossierById[Guid.Parse(row.GetProperty("dossierId").GetString()!)];
-            if (row.GetProperty("patientId").GetInt32() != dossier.PatientId
-                || row.GetProperty("branchId").GetInt32() != dossier.BranchId) continue;
-            var payment = LedgerPayment(row.GetProperty("id").GetGuid(), row.GetProperty("action").GetString()!,
-                row.GetProperty("at").GetDateTimeOffset(), row.GetProperty("payload"));
-            if (payment.TotalVnd > 0) payments.Add((dossier.Id, payment));
-        }
+        var payments = rows.Where(x => x.PatientId == dossierById[x.DossierId].PatientId
+                // Payments of the finance tables removed in 11/2026 were not checked against the branch.
+                && (x.Source == PaymentSources.Legacy || x.BranchId == dossierById[x.DossierId].BranchId))
+            .Select(x => (x.DossierId, Item: new OwnTreatmentPaymentItem(x.Id, x.PaidOn, x.Method ?? "", x.AmountVnd,
+                x.Source == PaymentSources.Legacy
+                    ? x.LegacyTable == "PAYMENT_RECEIPT" ? "PaymentReceipt" : "DossierPayment"
+                    : x.Kind == PaymentKinds.AdvanceReceived ? "Advance" : "TreatmentPayment")))
+            .ToArray();
         var result = new Dictionary<Guid, PatientDossierPayments>();
+        if (payments.Length == 0) return result;
+        // The part of the deposits not used yet, so the patient's total does not count it as already paid.
+        var balances = await PaymentLedger.AdvanceBalancesAsync(db, payments.Select(x => x.DossierId).Distinct().ToArray(), ct);
         foreach (var group in payments.GroupBy(x => x.DossierId))
-        {
-            // The part of the deposits not used yet, so the patient's total does not count it as already paid.
-            var balance = Math.Max(0, await TreatmentAdvanceBalance.ReadAsync(db, group.Key, ct));
-            result[group.Key] = new(group.Select(x => x.Item).OrderByDescending(x => x.PaidOn).ToArray(), balance);
-        }
+            result[group.Key] = new(group.Select(x => x.Item).OrderByDescending(x => x.PaidOn).ToArray(),
+                Math.Max(0, balances.GetValueOrDefault(group.Key)));
         return result;
-    }
-
-    private static OwnTreatmentPaymentItem LedgerPayment(Guid id, string action, DateTimeOffset at, JsonElement payload)
-    {
-        var advance = action is "AdvanceCash" or "AdvanceTransfer";
-        // A deposit is its whole amount (labLines are a share of it); a payment is its service lines plus its lab lines.
-        var total = advance ? payload.GetProperty("amountVnd").GetInt64()
-            : new[] { "lines", "labLines" }.Sum(name =>
-                payload.TryGetProperty(name, out var lines) && lines.ValueKind == JsonValueKind.Array
-                    ? lines.EnumerateArray().Sum(line => line.GetProperty("amountVnd").GetInt64()) : 0L);
-        var paidOn = payload.TryGetProperty("paidOn", out var entered) && DateOnly.TryParse(entered.GetString(), out var date)
-            ? date : DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(at, "Asia/Ho_Chi_Minh").DateTime);
-        var transfer = action is "TreatmentTransferPayment" or "AdvanceTransfer";
-        return new(id, paidOn, transfer ? "Transfer" : "Cash", total, advance ? "Advance" : "TreatmentPayment");
     }
 }

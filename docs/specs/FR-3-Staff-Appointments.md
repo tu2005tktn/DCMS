@@ -19,7 +19,7 @@ This screen (`/appointments`) allows staff to see the appointments of a branch b
 | Select "Trạng thái" | "Tất cả trạng thái" or one status: Đã xác nhận, Đã tiếp nhận, Đang khám, Hoàn thành, Đã hủy, Khách không tới. The filter uses the stored status; "Trễ hẹn" and "Chờ xử lý" are display labels of a confirmed appointment (see 3.5). |
 | Button "Tải lại" | Reloads the calendar. |
 | Legend | Giờ làm, Nghỉ / block, Ngoài lịch. |
-| Calendar grid | One column per dentist (per day in week view) with a time scale. A cell is working time, blocked time (the reason is shown, default "Nghỉ") or "Ngoài lịch làm việc". Clicking a working cell opens the booking drawer for that dentist and time. |
+| Calendar grid | One column per dentist (per day in week view) with a time scale. A cell is working time, blocked time (the reason is shown, default "Nghỉ") or "Ngoài lịch làm việc". Clicking a working cell (user with `appointments.create`) opens the booking drawer for that dentist, date and time; hovering shows "+ HH:mm" and the tooltip "Bấm để đặt lịch lúc HH:mm". Working cells whose start time has already passed are greyed and not clickable. |
 | Appointment block | Time range, attendee name, code, source, service and a status tag (see 3.5 for the labels after the start time). Clicking it opens the dialog "Thông tin lịch hẹn" with the link "Mở chi tiết đầy đủ". |
 | Messages | "Bạn chưa thuộc chi nhánh nào có lịch hẹn."; "Không có lịch hẹn phù hợp với bộ lọc đã chọn."; "Chi nhánh chưa có nha sĩ trong phạm vi của bạn."; on error "Chưa tải được lịch — đây không phải là lịch trống." with "Thử lại". |
 
@@ -43,16 +43,16 @@ This drawer ("Đặt lịch") allows staff to book an appointment for a customer
 |---|---|
 | Loại lịch | Thường, Vãng lai or Tái khám. Tái khám is enabled for normal counter booking (disabled only for replacement bookings), requires selecting an existing patient to load open treatment dossier candidates from `GET /api/patients/{patientId}/next-visit-candidates`, prefills the dossier, service, assigned dentist, editable duration (1–480 minutes) and allowed date window (`windowFrom..windowTo`, or from today when unwindowed), and requires ticking "Đã có sự đồng ý của bệnh nhân" before review and confirmation (`POST /api/appointments` with `kind = "FollowUp"` and `dossierId`). |
 | Nguồn | Điện thoại, Zalo, Facebook, Trực tiếp or Ứng dụng. |
-| Họ tên người đặt | Booker's name. |
-| SĐT (10 số) hoặc email | Booker's contact. |
 | Quan hệ với người đặt | Bản thân or Người thân. |
 | Hồ sơ bệnh nhân có sẵn (tùy chọn) | Search by code, name or phone ("Gõ mã, tên hoặc SĐT"). |
 | Họ tên người khám, Ngày sinh (nếu biết) | Attendee data. |
+| SĐT (10 số) hoặc email liên hệ | Required contact (10-digit phone starting with 0, or email); filled from the chosen patient's phone when empty. There is no separate booker-name field (removed 05/12/2026): the attendee's name (patient record or "Họ tên người khám") is sent as `booker.name`. The review step shows Người khám and Liên hệ. |
 | Dịch vụ | Service; Lý do khám (tùy chọn). |
 | Chi nhánh, Nha sĩ | Required. |
 | Ngày | Date. |
 | Thời lượng (phút) | Shown in a replacement booking (typed, from 1 up to the minutes left in the missed slot) and in a `Tái khám` (`FollowUp`) booking (typed, 1–480 minutes, initialized from the selected candidate). Standard/WalkIn bookings have no such field and use the duration of the selected service (shown with the service name and in the review step). |
 | Khung giờ hợp lệ | Reuses the patient booking slot selector UI (`Chọn khung giờ khám` / `Giờ Việt Nam`), grouped into `Buổi sáng` and `Buổi chiều`, with each slot button showing `HH:mm–HH:mm` (and the assigned dentist name when "Bất kỳ nha sĩ" is selected) without displaying the treatment chair (DCMS assigns the chair internally; staff do not choose a chair). Before the choices: "Chọn chi nhánh, nha sĩ, dịch vụ và ngày để xem khung giờ."; none left: "Không còn khung giờ đủ tài nguyên cho thời lượng này…" |
+| Giờ chọn từ lịch | When the drawer is opened from a calendar cell, the clicked time stays pinned: before a service is chosen it shows "Khung giờ chọn trên lịch: HH:mm ngày dd/MM/yyyy." ("Chọn dịch vụ để giữ khung giờ này."); once slots load, the slot starting at that time is selected automatically (also after changing the service, duration or dentist). If no slot starts at that time: "Khung giờ HH:mm không đủ chỗ cho dịch vụ và thời lượng này." The pin is dropped when staff pick another slot, change the date or switch to Tái khám. |
 | Lý do ngoại lệ (bắt đầu trong vòng 60 phút) | Required when the appointment starts within 60 minutes. |
 | Buttons "Hủy", "Xem lại" | Close the drawer or move to the review step. |
 | Review | Loại / nguồn, Người đặt, Người khám, Chỉ định, Dịch vụ, Nha sĩ, Thời gian, Lý do ngoại lệ; buttons "Sửa thông tin" and "Xác nhận đặt lịch". |

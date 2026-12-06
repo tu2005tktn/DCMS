@@ -32,7 +32,7 @@ public sealed class ItemPlanApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
         var r = await client.PostAsJsonAsync(Root, new ItemPlanCreate(branch, "  SYNTHETIC plan  ", Guid.NewGuid())); r.EnsureSuccessStatusCode();
         return (await r.Content.ReadFromJsonAsync<ItemPlanDto>())!;
     }
-    private static ItemPlanRowInput Row((int Branch, int Dentist, int Service) s, int version) => new(null, ["25", "26", "46"], s.Service, 25, "Text only", s.Dentist, null, 600000, version, Guid.NewGuid());
+    private static ItemPlanRowInput Row((int Branch, int Dentist, int Service) s, int version) => new(s.Service, 25, "Text only", 600000, version, Guid.NewGuid());
     private static Task<HttpResponseMessage> Delete(HttpClient c, string path, int version, Guid? key = null) => c.SendAsync(new HttpRequestMessage(HttpMethod.Delete, path) { Content = JsonContent.Create(new ItemPlanDelete(version, key ?? Guid.NewGuid())) });
     private async Task<int[]> Counts() {
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
@@ -45,7 +45,7 @@ public sealed class ItemPlanApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
         var plan = await Create(client, setup.Branch); Assert.Equal("SYNTHETIC plan", plan.Name); Assert.Empty(plan.Items);
         var opts = (await client.GetFromJsonAsync<ItemPlanOptions>($"{Root}/options?branchId={setup.Branch}"))!; Assert.Contains(opts.Services, x => x.Id == setup.Service);
         var add = await client.PostAsJsonAsync($"{Root}/{plan.Id}/items", Row(setup, plan.Version)); add.EnsureSuccessStatusCode(); plan = (await add.Content.ReadFromJsonAsync<ItemPlanDto>())!;
-        var row = Assert.Single(plan.Items); Assert.Equal(new[] { "25", "26", "46" }, row.Teeth); Assert.Null(row.Date); Assert.Equal(25, row.EstimatedMinutes); Assert.Equal(600000, plan.TotalCostVnd);
+        var row = Assert.Single(plan.Items); Assert.Equal(25, row.EstimatedMinutes); Assert.Equal(600000, plan.TotalCostVnd);
         using (var scope = fixture.Services.CreateScope()) { var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>(); var service = await db.Set<SchedulingService>().FindAsync(setup.Service); service!.Name = "Changed catalog"; service.ReferenceUnitPriceVnd = 900000; await db.SaveChangesAsync(); }
         plan = (await client.GetFromJsonAsync<ItemPlanDto>($"{Root}/{plan.Id}"))!; Assert.Equal("SYNTHETIC service", plan.Items[0].ServiceName); Assert.Equal(600000, plan.TotalCostVnd);
         var update = await client.PutAsJsonAsync($"{Root}/{plan.Id}/items/{row.Id}", Row(setup, plan.Version) with { CostVnd = 0, EstimatedMinutes = null }); update.EnsureSuccessStatusCode(); plan = (await update.Content.ReadFromJsonAsync<ItemPlanDto>())!;
@@ -60,25 +60,14 @@ public sealed class ItemPlanApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
         Assert.False(context.Database.HasPendingModelChanges());
     }
     [Fact]
-    public async Task StaffAndNoteCanBeOmittedAssignedAndClearedIndependently() {
+    public async Task NoteCanBeOmittedAndCleared() {
         var setup = await Setup(); using var client = await Login(); var plan = await Create(client, setup.Branch);
-        var command = Row(setup, plan.Version) with { DentistId = null, AssistantId = null, Note = null };
-        var created = await client.PostAsJsonAsync($"{Root}/{plan.Id}/items", command); created.EnsureSuccessStatusCode();
-        plan = (await created.Content.ReadFromJsonAsync<ItemPlanDto>())!; var row = Assert.Single(plan.Items);
-        Assert.Null(row.DentistId); Assert.Null(row.DentistName); Assert.Null(row.AssistantId); Assert.Null(row.Note);
-        plan = (await client.GetFromJsonAsync<ItemPlanDto>($"{Root}/{plan.Id}"))!; Assert.Null(plan.Items[0].DentistId);
-        int assistant;
-        using (var scope = fixture.Services.CreateScope()) {
-            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-            assistant = await (from e in db.Employees join a in db.Users on e.AccountId equals a.Id where a.UserName == "assistant.demo" select e.Id).SingleAsync();
-            await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = setup.Branch, EmployeeId = assistant, CanDentist = false }); await db.SaveChangesAsync();
-        }
-        var assigned = await client.PutAsJsonAsync($"{Root}/{plan.Id}/items/{row.Id}", Row(setup, plan.Version) with { AssistantId = assistant }); assigned.EnsureSuccessStatusCode();
-        plan = (await assigned.Content.ReadFromJsonAsync<ItemPlanDto>())!; Assert.Equal(setup.Dentist, plan.Items[0].DentistId); Assert.NotNull(plan.Items[0].DentistName);
-        var assistantOnly = await client.PutAsJsonAsync($"{Root}/{plan.Id}/items/{row.Id}", Row(setup, plan.Version) with { DentistId = null, AssistantId = assistant, Note = null }); assistantOnly.EnsureSuccessStatusCode();
-        plan = (await assistantOnly.Content.ReadFromJsonAsync<ItemPlanDto>())!; Assert.Null(plan.Items[0].DentistName); Assert.Equal(assistant, plan.Items[0].AssistantId);
-        var cleared = await client.PutAsJsonAsync($"{Root}/{plan.Id}/items/{row.Id}", Row(setup, plan.Version) with { DentistId = null, AssistantId = null, Note = "   " }); cleared.EnsureSuccessStatusCode();
-        plan = (await cleared.Content.ReadFromJsonAsync<ItemPlanDto>())!; Assert.Null(plan.Items[0].DentistId); Assert.Null(plan.Items[0].AssistantName); Assert.Null(plan.Items[0].Note);
+        var created = await client.PostAsJsonAsync($"{Root}/{plan.Id}/items", Row(setup, plan.Version) with { Note = null }); created.EnsureSuccessStatusCode();
+        plan = (await created.Content.ReadFromJsonAsync<ItemPlanDto>())!; var row = Assert.Single(plan.Items); Assert.Null(row.Note);
+        var noted = await client.PutAsJsonAsync($"{Root}/{plan.Id}/items/{row.Id}", Row(setup, plan.Version)); noted.EnsureSuccessStatusCode();
+        plan = (await noted.Content.ReadFromJsonAsync<ItemPlanDto>())!; Assert.Equal("Text only", plan.Items[0].Note);
+        var cleared = await client.PutAsJsonAsync($"{Root}/{plan.Id}/items/{row.Id}", Row(setup, plan.Version) with { Note = "   " }); cleared.EnsureSuccessStatusCode();
+        plan = (await cleared.Content.ReadFromJsonAsync<ItemPlanDto>())!; Assert.Null(plan.Items[0].Note);
     }
     [Fact]
     public async Task RequestReplayAndConcurrentVersionsAreAtomic() {
@@ -98,8 +87,8 @@ public sealed class ItemPlanApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
     [Fact]
     public async Task ValidationBranchRolesAndReplayAuthorization() {
         var s = await Setup(); using var client = await Login(); var plan = await Create(client, s.Branch);
-        foreach (var bad in new[] { Row(s, plan.Version) with { Teeth = ["99"] }, Row(s, plan.Version) with { EstimatedMinutes = 0 }, Row(s, plan.Version) with { EstimatedMinutes = 481 },
-            Row(s, plan.Version) with { CostVnd = 1.5m }, Row(s, plan.Version) with { CostVnd = -1 }, Row(s, plan.Version) with { ServiceId = int.MaxValue }, Row(s, plan.Version) with { DentistId = int.MaxValue }, Row(s, plan.Version) with { Note = new string('x', 1001) } })
+        foreach (var bad in new[] { Row(s, plan.Version) with { EstimatedMinutes = 0 }, Row(s, plan.Version) with { EstimatedMinutes = 481 },
+            Row(s, plan.Version) with { CostVnd = 1.5m }, Row(s, plan.Version) with { CostVnd = -1 }, Row(s, plan.Version) with { ServiceId = int.MaxValue }, Row(s, plan.Version) with { Note = new string('x', 1001) } })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{Root}/{plan.Id}/items", bad)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Root, new ItemPlanCreate(s.Branch, "  ", Guid.NewGuid()))).StatusCode);
         using var assistant = await Login("assistant.demo"); Assert.Equal(HttpStatusCode.Forbidden, (await assistant.GetAsync($"{Root}/{plan.Id}")).StatusCode);

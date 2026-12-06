@@ -61,6 +61,9 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
     public DbSet<ClinicalActivity> ClinicalActivities => Set<ClinicalActivity>();
     public DbSet<ClinicalCommandReceipt> ClinicalCommandReceipts => Set<ClinicalCommandReceipt>();
     public DbSet<CareTask> CareTasks => Set<CareTask>();
+    public DbSet<DCMS.Domain.Features.Finance.Payment> Payments => Set<DCMS.Domain.Features.Finance.Payment>();
+    public DbSet<DCMS.Domain.Features.Finance.PaymentAllocation> PaymentAllocations => Set<DCMS.Domain.Features.Finance.PaymentAllocation>();
+    public DbSet<DCMS.Domain.Features.Finance.PayOsOrder> PayOsOrders => Set<DCMS.Domain.Features.Finance.PayOsOrder>();
     public IQueryable<CareContactAttempt> CareContactAttempts => CareTasks.AsNoTracking().SelectMany(x => x.ContactAttempts);
 
     public new IQueryable<IdentityRole<int>> Roles => Set<DCMS.Domain.Features.Settings.AccessGroup>()
@@ -314,6 +317,7 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
         AccountStorageModel.Configure(model);
         SchedulingStorageModel.Configure(model);
         TreatmentStorageModel.Configure(model);
+        FinanceModel.Configure(model);
         SharedStorageModel.ShareColumns(model);
     }
 }

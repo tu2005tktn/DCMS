@@ -87,53 +87,8 @@ public sealed partial class TreatmentDossierService
 
     private async Task<bool> ActivityHasPaymentAsync(TreatmentDossier dossier, Guid activityId, CancellationToken ct)
     {
-        var dossierIdText = dossier.Id.ToString();
-        var activityIdText = activityId.ToString();
-        var activityPaid = await db.Database.SqlQuery<long>($"""
-            WITH archive AS (
-                SELECT a."Target" AS source, item.row
-                FROM "AUDIT_LOG" a CROSS JOIN LATERAL jsonb_array_elements(a."PayloadJson"->'rows') item(row)
-                WHERE a."AuditType" = 'FinanceLegacyArchive'
-                  AND a."Target" IN ('TREATMENT_DOSSIER_PAYMENT', 'TREATMENT_DOSSIER_PAYMENT_LINE',
-                      'PAYMENT_RECEIPT', 'PAYMENT_ALLOCATION', 'FINANCE_CHARGE',
-                      'FINANCE_ADVANCE_ALLOCATION', 'FINANCE_INVOICE_LINE')
-            ), sources AS (
-                SELECT (l.row->>'AmountVnd')::bigint AS amount
-                FROM archive l JOIN archive p ON p.source = 'TREATMENT_DOSSIER_PAYMENT'
-                    AND p.row->>'Id' = l.row->>'PaymentId'
-                WHERE l.source = 'TREATMENT_DOSSIER_PAYMENT_LINE'
-                  AND l.row->>'ActivityId' = {activityIdText}
-                  AND p.row->>'DossierId' = {dossierIdText}
-                  AND (p.row->>'PatientId')::integer = {dossier.PatientId}
-                  AND (p.row->>'BranchId')::integer = {dossier.BranchId}
-                UNION ALL
-                SELECT (a.row->>'AmountVnd')::bigint
-                FROM archive a JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = a.row->>'ChargeId'
-                JOIN archive r ON r.source = 'PAYMENT_RECEIPT' AND r.row->>'Id' = a.row->>'PaymentId'
-                WHERE a.source = 'PAYMENT_ALLOCATION' AND r.row->>'State' = 'Posted'
-                  AND c.row->>'ActivityId' = {activityIdText}
-                  AND c.row->>'DossierId' = {dossierIdText}
-                  AND (r.row->>'PatientId')::integer = {dossier.PatientId}
-                UNION ALL
-                SELECT (a.row->>'AmountVnd')::bigint
-                FROM archive a JOIN archive i ON i.source = 'FINANCE_INVOICE_LINE' AND i.row->>'Id' = a.row->>'InvoiceLineId'
-                JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = i.row->>'ChargeId'
-                WHERE a.source = 'FINANCE_ADVANCE_ALLOCATION'
-                  AND c.row->>'ActivityId' = {activityIdText}
-                  AND c.row->>'DossierId' = {dossierIdText}
-                UNION ALL
-                SELECT (line.row->>'amountVnd')::bigint
-                FROM "AUDIT_LOG" entry
-                CROSS JOIN LATERAL jsonb_array_elements(entry."PayloadJson"->'lines') line(row)
-                WHERE entry."AuditType" = 'FinanceLedger'
-                  AND entry."Action" IN ('TreatmentCashPayment', 'TreatmentTransferPayment', 'AdvanceApplied')
-                  AND entry."Target" = {dossierIdText}
-                  AND entry."PatientId" = {dossier.PatientId}
-                  AND entry."BranchId" = {dossier.BranchId}
-                  AND line.row->>'activityId' = {activityIdText}
-            )
-            SELECT COALESCE(sum(amount), 0)::bigint AS "Value" FROM sources
-            """).SingleAsync(ct);
+        var activityPaid = (await DCMS.Infrastructure.Features.Finance.PaymentLedger.PaidByActivityAsync(db, [dossier.Id], ct))
+            .GetValueOrDefault(activityId);
         if (activityPaid > 0) return true;
         var labOrderIds = await db.LabOrders.AsNoTracking()
             .Where(x => x.ActivityId == activityId)
@@ -148,39 +103,7 @@ public sealed partial class TreatmentDossierService
 
     private async Task<bool> DossierDepositLocksPlanItemAsync(TreatmentDossier dossier, TreatmentItem deletingItem, CancellationToken ct)
     {
-        var dossierIdText = dossier.Id.ToString();
-        var advanceBalance = await db.Database.SqlQuery<long>($"""
-            WITH archive AS (
-                SELECT a."Target" AS source, item.row
-                FROM "AUDIT_LOG" a CROSS JOIN LATERAL jsonb_array_elements(a."PayloadJson"->'rows') item(row)
-                WHERE a."AuditType" = 'FinanceLegacyArchive'
-                  AND a."Target" IN ('PAYMENT_RECEIPT', 'FINANCE_ADVANCE_ALLOCATION', 'FINANCE_INVOICE_LINE', 'FINANCE_CHARGE')
-            ), moves AS (
-                SELECT (r.row->>'AmountVnd')::bigint AS amount
-                FROM archive r WHERE r.source = 'PAYMENT_RECEIPT'
-                  AND r.row->>'State' = 'Posted' AND r.row->>'Purpose' = 'Advance'
-                  AND r.row->>'DossierId' = {dossierIdText}
-                UNION ALL
-                SELECT -(a.row->>'AmountVnd')::bigint
-                FROM archive a JOIN archive i ON i.source = 'FINANCE_INVOICE_LINE' AND i.row->>'Id' = a.row->>'InvoiceLineId'
-                JOIN archive c ON c.source = 'FINANCE_CHARGE' AND c.row->>'Id' = i.row->>'ChargeId'
-                WHERE a.source = 'FINANCE_ADVANCE_ALLOCATION' AND c.row->>'DossierId' = {dossierIdText}
-                UNION ALL
-                SELECT (ledger."PayloadJson"->>'amountVnd')::bigint -
-                    COALESCE((SELECT sum((line.row->>'amountVnd')::bigint)
-                        FROM jsonb_array_elements(COALESCE(ledger."PayloadJson"->'labPriority', '[]'::jsonb)
-                            || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) line(row)), 0)
-                FROM "AUDIT_LOG" ledger WHERE ledger."AuditType" = 'FinanceLedger'
-                  AND ledger."Action" IN ('AdvanceCash', 'AdvanceTransfer') AND ledger."Target" = {dossierIdText}
-                UNION ALL
-                SELECT -COALESCE((SELECT sum((line.row->>'amountVnd')::bigint)
-                    FROM jsonb_array_elements(COALESCE(ledger."PayloadJson"->'lines', '[]'::jsonb)
-                        || COALESCE(ledger."PayloadJson"->'labLines', '[]'::jsonb)) line(row)), 0)
-                FROM "AUDIT_LOG" ledger WHERE ledger."AuditType" = 'FinanceLedger'
-                  AND ledger."Action" = 'AdvanceApplied' AND ledger."Target" = {dossierIdText}
-            )
-            SELECT COALESCE(sum(amount), 0)::bigint AS "Value" FROM moves
-            """).SingleAsync(ct);
+        var advanceBalance = await DCMS.Infrastructure.Features.Finance.PaymentLedger.AdvanceBalanceAsync(db, dossier.Id, ct);
         if (advanceBalance <= 0) return false;
         long remainingPlanTotal = 0;
         foreach (var item in dossier.Items)
