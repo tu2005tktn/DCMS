@@ -71,6 +71,28 @@ public sealed record ForfeitDepositResult(long ForfeitedVnd);
 
 public sealed record CancelDossierResult(string Status);
 
+// Internal receipt (phiếu thu nội bộ, compact household-business layout). Not a tax invoice.
+// Only TreatmentPayment and AdvanceReceived rows carry a receipt number; see docs/specs/INTERNAL-RECEIPT-PRINT.vi.md.
+public sealed record PaymentReceiptSummary(Guid PaymentId, long ReceiptNo, string ReceiptCode, string Kind,
+    string Method, long AmountVnd, DateOnly PaidOn, DateTimeOffset RecordedAt, string? CollectorName);
+
+public sealed record PaymentReceiptLine(string Description, long AmountVnd);
+
+public sealed record PaymentReceipt(Guid PaymentId, long ReceiptNo, string ReceiptCode,
+    string Kind, string Method, long AmountVnd, string AmountInWords, DateOnly PaidOn, DateTimeOffset RecordedAt,
+    string BranchName, string? BranchAddress, string? BranchPhone,
+    string PatientCode, string PatientName, string? PatientAddress, string? PatientPhone,
+    string DossierCode, string? DentistName, string? CollectorName, string Reason, string? Note,
+    IReadOnlyList<PaymentReceiptLine> Lines,
+    long? DossierTotalVnd, long PaidBeforeVnd, long SettledByThisVnd, long? RemainingVnd, long? PatientOutstandingVnd,
+    DCMS.Application.Features.SystemSettings.ReceiptPrintSettings Print);
+
+public interface IPaymentReceiptService
+{
+    Task<IReadOnlyList<PaymentReceiptSummary>?> ListAsync(CurrentUser? user, Guid dossierId, CancellationToken ct);
+    Task<PaymentReceipt?> GetAsync(CurrentUser? user, Guid dossierId, Guid paymentId, CancellationToken ct);
+}
+
 // PayOS contracts
 public sealed record CreateTreatmentPayOsOrder(Guid RequestKey, IReadOnlyList<TreatmentPaymentInput>? Lines,
     long? AmountVnd, IReadOnlyList<TreatmentLabAllocation>? LabLines);

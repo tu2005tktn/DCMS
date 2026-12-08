@@ -206,8 +206,7 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
 
         model.Entity<StaffActivityCommandReceipt>(b =>
         {
-            b.HasIndex(new[] { "ReceiptType", "Id" }, "UX_StaffActivityCommandReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_Id");
-            b.HasIndex(x => new { x.SessionId, x.RequestKey }).IsUnique();
+            b.HasIndex(x => new { x.SessionId, x.RequestKey }).IsUnique().HasFilter("\"ReceiptType\" = 'StaffActivityCommandReceipt'");
             b.Property(x => x.ResultJson).HasColumnType("jsonb");
 
         });
@@ -219,8 +218,6 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
             b.Property(x => x.BeforeJson).HasColumnType("jsonb");
             b.Property(x => x.AfterJson).HasColumnType("jsonb");
             b.HasIndex(x => new { x.TargetId, x.OccurredAt });
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.TargetId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Ignore<PatientProfileDetails>();
         model.Entity<PatientProfile>(b =>
@@ -253,7 +250,6 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
         {
             b.HasIndex(new[] { "ReceiptType", "ActorId", "RequestKey" }, "UX_PatientCreateReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
             b.Property(x => x.Fingerprint).HasMaxLength(64);
-            b.HasOne<PatientProfile>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<PatientAudit>(b =>
@@ -262,8 +258,6 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
             b.Property(x => x.Reason).HasMaxLength(500);
             b.Property(x => x.ChangesJson).HasColumnType("jsonb");
             b.HasIndex(x => new { x.PatientId, x.OccurredAt });
-            b.HasOne<PatientProfile>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorAccountId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Ignore<PatientAccountLinkDetails>();
         model.Entity<PatientAccountLink>(b =>
@@ -298,7 +292,6 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
             b.Property(x => x.AfterJson).HasColumnType("jsonb");
             b.HasIndex(x => new { x.LinkId, x.OccurredAt });
             b.HasOne(x => x.Link).WithMany().HasForeignKey(x => x.LinkId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorAccountId).OnDelete(DeleteBehavior.Restrict);
         });
 
 
@@ -310,8 +303,6 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
             b.Property(x => x.ChannelType).HasMaxLength(16);
             b.Property(x => x.Result).HasMaxLength(20);
             b.HasIndex(x => new { x.TargetId, x.OccurredAt });
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.TargetId).OnDelete(DeleteBehavior.Restrict);
         });
 
         AccountStorageModel.Configure(model);

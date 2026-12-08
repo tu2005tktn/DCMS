@@ -9,6 +9,17 @@ public sealed record DossierCreateContext(int DentistId, IReadOnlyList<DossierCr
 
 public sealed record CreateDossierRequest(int BranchId, int DentistId, string? Diagnosis, string? Note,
     DateOnly? StartedOn, Guid RequestKey, Guid? SourceVisitId = null, int? ExpectedSourceVisitVersion = null);
+// Phiếu đồng ý điều trị: read-only data to print the consent form of a dossier's agreed plan.
+// Spec: docs/specs/TREATMENT-CONSENT-FORM.vi.md.
+public sealed record TreatmentConsentFormItem(int Order, string ServiceName, string? Region, string Unit, decimal Quantity,
+    long UnitPriceVnd, long DiscountVnd, long NetVnd, DateOnly? EstimatedStart);
+public sealed record TreatmentConsentForm(Guid DossierId, string DossierCode, string DossierState, DateOnly StartedOn,
+    string Diagnosis, int PlanVersion, string BranchName, string? BranchAddress, string? BranchPhone,
+    string PatientCode, string PatientName, DateOnly? BirthDate, string? Gender, string? PatientPhone, string? PatientAddress,
+    string? GuardianName, string? GuardianRelationship, string? GuardianPhone,
+    IReadOnlyList<string> MedicalHistory, string? MedicalHistoryOther, string? DentistName,
+    IReadOnlyList<TreatmentConsentFormItem> Items, long GrossVnd, long DiscountVnd, long NetVnd, string NetInWords,
+    long AdvanceReceivedVnd);
 public sealed record TreatmentDiscountDto(string Type, decimal Value, string Reason, long AmountVnd);
 public sealed record CloseDossierRequest(int ExpectedVersion, string Outcome, string? Reason, Guid RequestKey);
 public sealed record ReopenDossierRequest(int ExpectedVersion, string? Reason, Guid RequestKey);
@@ -86,6 +97,7 @@ public interface ITreatmentDossierService
     Task<ConfirmSheetActualResult> ConfirmSheetActualAsync(int actorId, Guid dossierId, Guid rowId, ConfirmSheetActualRequest request, CancellationToken ct);
     Task<DossierPage> ListAsync(int actorId, int patientId, int? branchId, int page, int pageSize, CancellationToken ct);
     Task<TreatmentDossierDto> GetAsync(int actorId, Guid dossierId, CancellationToken ct);
+    Task<TreatmentConsentForm> ConsentFormAsync(int actorId, Guid dossierId, CancellationToken ct);
     Task<TreatmentChange> CreateAsync(int actorId, int patientId, CreateDossierRequest request, CancellationToken ct);
     Task<TreatmentChange> CloseAsync(int actorId, Guid dossierId, CloseDossierRequest request, CancellationToken ct);
     Task<TreatmentChange> ReopenAsync(int actorId, Guid dossierId, ReopenDossierRequest request, CancellationToken ct);

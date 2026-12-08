@@ -53,9 +53,14 @@
   .lab-order-teeth-row button:nth-child(8) { margin-right: 0; }
 }
 @media print {
+  /* Same pattern as consentForm.css: the visible rule repeats body:has(...) so it outranks the hidden one,
+     and the page behind the portalled modal is dropped so it adds no blank pages. */
+  body:has(.lab-order-modal) { overflow: visible !important; }
+  body:has(.lab-order-modal) > :not(:has(.lab-order-modal)) { display: none !important; }
   body:has(.lab-order-modal) * { visibility: hidden !important; }
-  .lab-order-modal, .lab-order-modal * { visibility: visible !important; }
-  .lab-order-modal { position: absolute; left: 0; top: 0; width: 100%; }
+  body:has(.lab-order-modal) .lab-order-modal, body:has(.lab-order-modal) .lab-order-modal * { visibility: visible !important; }
+  .lab-order-print-wrap { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; overflow: visible !important; }
+  .lab-order-modal { position: absolute; left: 0; top: 0; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .lab-order-modal .ant-modal-content { box-shadow: none; }
   .lab-order-head { background: none; }
   .lab-order-noprint { display: none !important; }

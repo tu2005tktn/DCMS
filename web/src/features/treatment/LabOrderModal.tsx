@@ -2,6 +2,7 @@ import { Alert, AutoComplete, Button, Checkbox, Input, InputNumber, Modal, Selec
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../services/api';
 import { clinicToday } from '../appointments/types';
+import { genderLabels, type Gender } from '../patients/types';
 import './labOrder.css';
 
 // Phiếu labo của một dòng quá trình điều trị. Quy tắc: docs/specs/LAB-ORDER.md.
@@ -34,7 +35,8 @@ const fromOrder = (o: Order): Form => ({ code: o.code ?? '', orderedOn: o.ordere
   labWorkTypeId: o.labWorkTypeId ?? undefined, workName: o.workName, marginOuter: o.marginOuter ?? undefined, marginInner: o.marginInner ?? undefined, marginSide: o.marginSide ?? undefined,
   bridgeShapes: o.bridgeShapes, isChild: o.isChild, teeth: o.teeth, shade: o.shade, note: o.note ?? '', material: o.material ?? '', quantity: o.quantity, totalFeeVnd: o.totalFeeVnd,
   paidVnd: o.paidVnd, warranty: o.warranty ?? '' });
-const gender = (g: string | null) => g === 'Male' ? 'Nam' : g === 'Female' ? 'Nữ' : g ? 'Khác' : '—';
+// Patients store MALE / FEMALE / OTHER (patients/types.ts).
+const gender = (g: string | null) => g ? genderLabels[g as Gender] ?? g : '—';
 
 export default function LabOrderModal({ dossierId, activityId, serviceName, canEdit, onClose, onSaved }: {
   dossierId: string; activityId: string; serviceName: string; canEdit: boolean; onClose: () => void; onSaved: () => void;
@@ -101,7 +103,7 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
   const err = (key: string) => submitted && problems[key] ? <div className="lab-order-error" role="alert">{problems[key]}</div> : null;
   const field = (label: string, node: React.ReactNode, key?: string, cls?: string) => <div className={`lab-order-field ${cls ?? ''}`}><label>{label}</label><div>{node}{key && err(key)}</div></div>;
   return <>
-    <Modal open width={960} className="lab-order-modal" title={null} footer={null} closable={false} maskClosable={!busy} keyboard={!busy} onCancel={close} destroyOnClose>
+    <Modal open width={960} className="lab-order-modal" wrapClassName="lab-order-print-wrap" title={null} footer={null} closable={false} maskClosable={!busy} keyboard={!busy} onCancel={close} destroyOnClose>
       {loadError ? <div>
         <div className="lab-order-actions lab-order-noprint"><Button aria-label="Đóng" onClick={onClose}>✕</Button></div>
         <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => setAttempt(a => a + 1)}>Thử lại</Button>} />

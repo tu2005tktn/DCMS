@@ -6,6 +6,7 @@ import { api, type ApiError } from '../../services/api';
 import { useAuth } from '../authentication/AuthContext';
 import type { AppointmentOptions, DossierListItem, DossierPage, TreatmentChange, TreatmentDossier } from './types';
 import TreatmentSheet from './TreatmentSheet';
+import ConsentFormPrintModal from './ConsentFormPrintModal';
 import { errorMessage } from '../../services/errors';
 import './treatmentSheet.css';
 
@@ -39,6 +40,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   // Cancelling cannot be undone, so it is confirmed first instead of running straight from the status menu.
   const [cancelTarget, setCancelTarget] = useState<DossierListItem | null>(null);
+  const [consentId, setConsentId] = useState<string | null>(null);
   const [createContext,setCreateContext] = useState<{dentistId:number;branches:{id:number;name:string}[]} | null>(null);
   const [branchId,setBranchId] = useState<number>();
   const [unsaved,setUnsaved] = useState(false);
@@ -194,10 +196,13 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
                   <path d="M3 4h10M6 4V2.5h4V4M5 5.5l.5 8h5l.5-8M7 7v4.5M9 7v4.5" />
                 </svg></Button>
-              <Button aria-label="In phiếu đang mở" onClick={() => window.print()} disabled={activeId !== item.id || selected?.id !== item.id}>
+              <Dropdown trigger={['click']} menu={{ items: [
+                { key: 'sheet', label: 'In phiếu điều trị', disabled: activeId !== item.id || selected?.id !== item.id, onClick: () => window.print() },
+                { key: 'consent', label: 'In phiếu đồng ý điều trị', onClick: () => setConsentId(item.id) },
+              ] }}><Button aria-label={`In phiếu ${item.code}`} title="In phiếu">
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
                   <path d="M4 5V2h8v3M4 11H2V6h12v5h-2M4 9h8v5H4zM11.5 7.5h.5" />
-                </svg></Button>
+                </svg></Button></Dropdown>
               <button type="button" className="treatment-sheet-toggle" aria-label={`${activeId === item.id ? 'Thu gọn' : 'Mở'} phiếu ${item.code}`}
                 aria-expanded={activeId === item.id} aria-controls={`treatment-sheet-${item.id}`}
                 onClick={() => { setActiveId(value => value === item.id ? null : item.id); setSelected(null); }}>
@@ -232,6 +237,6 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       onCancel={() => setCancelTarget(null)}>
       <Typography.Paragraph>Phiếu đã hủy không mở lại được. Các khoản đã thu được giữ nguyên, phần chưa thu sẽ được xóa nợ.</Typography.Paragraph>
     </Modal>
-
+    <ConsentFormPrintModal dossierId={consentId} onClose={() => setConsentId(null)} />
   </section>;
 }

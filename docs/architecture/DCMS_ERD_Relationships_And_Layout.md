@@ -152,13 +152,13 @@ CLINICAL_ACTIVITY     ||──o{ MATERIAL_USAGE        : ActivityId
 
 | Bảng | Có FK tới | Ghi chú |
 |---|---|---|
-| AUDIT_LOG | USER_ACCOUNT (×4), PATIENT_PROFILE, APPOINTMENT, VISIT, TREATMENT_DOSSIER, CLINICAL_DOCUMENT, PATIENT_ACCOUNT_LINK, FAMILY_RECORD_ACCESS | 11 FK, toàn bộ nullable – nhật ký kiểm toán |
-| COMMAND_RECEIPT | USER_ACCOUNT (×3), PATIENT_PROFILE, APPOINTMENT, VISIT, TREATMENT_DOSSIER, PRESCRIPTION, FAMILY_RECORD_ACCESS | 9 FK, toàn bộ nullable – chống gửi lệnh trùng (idempotency) |
+| AUDIT_LOG | PATIENT_ACCOUNT_LINK | Từ 08/12/2026 chỉ còn 1 FK (`LinkId`, nullable). Các id đối tượng nằm trong cột dùng chung `SubjectId`/`SubjectNo`/`RefId`/`RefNo`, không có FK – nhật ký kiểm toán |
+| COMMAND_RECEIPT | USER_ACCOUNT | Từ 08/12/2026 chỉ còn 1 FK (`ActorId`, nullable). Đối tượng của lệnh nằm trong `SubjectId`, không có FK – chống gửi lệnh trùng (idempotency) |
 | CARE_TASK | — | Có cột PatientId, BranchId, AppointmentId nhưng **không có FK** trong DB; nếu muốn thể hiện thì vẽ nét đứt |
 | CATALOG_MEDICINE | — | Danh mục thuốc, độc lập |
 | CLINIC_SETTINGS_VERSION | — | Cấu hình hệ thống, độc lập |
 
-Hai bảng AUDIT_LOG và COMMAND_RECEIPT chiếm 20/75 dây. Bỏ dây của chúng đi, sơ đồ còn 55 dây và gọn hơn hẳn; ghi một chú thích: *"AUDIT_LOG, COMMAND_RECEIPT tham chiếu tuỳ chọn tới các bảng nghiệp vụ chính"*.
+Từ 08/12/2026 hai bảng AUDIT_LOG và COMMAND_RECEIPT chỉ còn 2/57 dây (trước đây là 20/75). Có thể bỏ cả hai dây này để sơ đồ còn 55 dây, kèm chú thích: *"AUDIT_LOG, COMMAND_RECEIPT ghi id của các bảng nghiệp vụ trong cột dùng chung, không có khoá ngoại"*.
 
 ---
 

@@ -10,7 +10,7 @@ using static DCMS.Infrastructure.Features.Examinations.ClinicalAccess;
 
 namespace DCMS.Infrastructure.Features.Examinations;
 
-public sealed class InvestigationService(DcmsDbContext db, ClinicalAccess access,
+public sealed partial class InvestigationService(DcmsDbContext db, ClinicalAccess access,
     IClinicalDocumentService documents, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess permissions) : IInvestigationService
 {
     public async Task<InvestigationPage> ListAsync(int actorId, Guid visitId, CancellationToken ct)

@@ -57,7 +57,6 @@ internal static class TreatmentModel
             b.HasIndex(x => new { x.DossierId, x.OccurredAt });
             b.Property(x => x.Kind).HasMaxLength(40);
             b.Property(x => x.PayloadJson).HasColumnType("jsonb");
-            b.HasOne<TreatmentDossier>().WithMany().HasForeignKey(x => x.DossierId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<TreatmentReceipt>(b =>
         {
@@ -65,7 +64,6 @@ internal static class TreatmentModel
             b.Property(x => x.Command).HasMaxLength(40);
             b.Property(x => x.Fingerprint).HasMaxLength(64);
             b.Property(x => x.ResultJson).HasColumnType("jsonb");
-            b.HasOne<TreatmentDossier>().WithMany().HasForeignKey(x => x.DossierId).OnDelete(DeleteBehavior.Restrict);
         });
 
 
@@ -110,7 +108,7 @@ internal static class TreatmentModel
         });
         model.Entity<TreatmentProgressionEvent>(b =>
         { 
-            b.HasIndex(x => x.StableKey).IsUnique().HasFilter("\"AuditType\" = 'TreatmentProgressionEvent' AND \"StableKey\" IS NOT NULL");
+            b.HasIndex(x => x.StableKey).IsUnique().HasFilter("\"AuditType\" = 'TreatmentProgressionEvent' AND \"Code\" IS NOT NULL");
             b.HasIndex(x => new { x.AggregateId, x.OccurredAt });
             b.Property(x => x.Kind).HasMaxLength(80);
             b.Property(x => x.StableKey).HasMaxLength(160);
