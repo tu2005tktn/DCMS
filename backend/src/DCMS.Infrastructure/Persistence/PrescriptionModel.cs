@@ -19,7 +19,6 @@ public static class PrescriptionModel
             b.Property(x => x.Reason).HasMaxLength(500);
             b.Property(x => x.BeforeJson).HasColumnType("jsonb");
             b.Property(x => x.AfterJson).HasColumnType("jsonb");
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
         });
 
         model.Entity<PatientPrescription>(b =>
@@ -42,7 +41,6 @@ public static class PrescriptionModel
             b.HasIndex(new[] { "ReceiptType", "ActorId", "RequestKey" }, "UX_PatientPrescriptionReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
             b.Property(x => x.Fingerprint).HasMaxLength(64);
             b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<PatientPrescription>().WithMany().HasForeignKey(x => x.PrescriptionId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

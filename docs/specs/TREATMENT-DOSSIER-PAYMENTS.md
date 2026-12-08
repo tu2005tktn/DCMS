@@ -1,5 +1,9 @@
 # Thanh toán theo phiếu điều trị — 03/11/2026
 
+## Tab Phiếu thu và in phiếu thu nội bộ — 08/12/2026
+
+Popup **Trả tiền** có thêm tab **Phiếu thu (n)**. Tab liệt kê mọi khoản thu có số phiếu của phiếu điều trị, gồm thu dịch vụ/labo (tiền mặt, hoặc chuyển khoản PayOS đã chốt) và nhận cọc. Mỗi dòng có nút **In phiếu thu**, mở bản in mẫu gọn cho hộ kinh doanh: 2 chữ ký (người nộp và người thu tiền), in được 1 hoặc 2 liên. Đây là chứng từ thu nội bộ, không phải hóa đơn. API: `GET /api/dossiers/{id}/payments/receipts` và `GET /api/dossiers/{id}/payments/receipts/{paymentId}`. Chi tiết xem [INTERNAL-RECEIPT-PRINT.vi.md](INTERNAL-RECEIPT-PRINT.vi.md).
+
 ## Đổi phương thức thu trong popup — 29/11/2026
 
 Khi đổi giữa **Tiền mặt** và **Chuyển khoản**, hoặc đổi tab, popup xóa thông báo lỗi của lần thao tác trước (ví dụ lỗi chưa cấu hình khóa chuyển khoản). Lỗi không tải được dữ liệu thanh toán vẫn được giữ. Khi đang có mã QR chờ chuyển khoản mà chọn Tiền mặt, popup giải thích vì sao chưa thu thêm được và mốc giờ mã hết hạn; hệ thống chưa có chức năng hủy mã QR.

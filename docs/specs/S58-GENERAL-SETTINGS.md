@@ -24,7 +24,11 @@ Không có hệ thống grant tường minh trong code hiện tại, nên `setti
 
 `CLINIC_SETTINGS_VERSION`: `Version` (PK, tăng 1), `EffectiveAt` (giờ server tại commit), `ActorId`, `Reason` (1–500), `RestoredFromVersion?`, `ContentJson` (jsonb, nội dung typed bên dưới). Bản ghi không bao giờ sửa/xóa; version hiện hành là version lớn nhất. Chưa có bản ghi nào thì hệ thống dùng mặc định với `version = 0` (không seed bằng GET).
 
-Mặc định (giữ hành vi đang chạy): `staffIdleTimeoutMinutes = 20`; mọi `requiredFields` = false; `patientCode = { mode: AutoWithManualOverride, prefix: "BN" }` (thuật toán hiện hành `BN` + sequence 6 chữ số); `receiptPrint`: bật `showReceiptNumber`, `paymentMethod`, `totalFee`, `discount`, `previouslyPaid`, `remaining`, `paymentNote`, tắt phần còn lại.
+Mặc định (giữ hành vi đang chạy): `staffIdleTimeoutMinutes = 20`; mọi `requiredFields` = false; `patientCode = { mode: AutoWithManualOverride, prefix: "BN" }` (thuật toán hiện hành `BN` + sequence 6 chữ số); `receiptPrint`: bật `showReceiptNumber`, `paymentMethod`, `totalFee`, `discount`, `previouslyPaid`, `remaining`, `paymentNote`, `signatureLines` (bật từ 08/12/2026), tắt phần còn lại.
+
+### Nơi đọc mẫu in hiện nay — 08/12/2026
+
+Trang `/payments/{id}/print` và API `/api/finance/payments/{id}/print` mô tả ở mục dưới đã bị bỏ. Hiện mẫu in được đọc ở `GET /api/dossiers/{id}/payments/receipts/{paymentId}`: trường `print` trả về các tùy chọn `receiptPrint` tại lúc in. Bản in dùng mẫu gọn cho hộ kinh doanh, xem [INTERNAL-RECEIPT-PRINT.vi.md](INTERNAL-RECEIPT-PRINT.vi.md). Tùy chọn `discount` chưa được dùng.
 
 ### Bản sửa trang in phiếu thu — 02/11/2026 (SET-AT-26/27)
 
@@ -48,7 +52,7 @@ Receipt/audit lệnh ghi dùng chung `SYSTEM_CATALOG_CHANGE` (requestKey, actor,
   "patientCode": { "mode": "AutoWithManualOverride", "prefix": "BN" },
   "receiptPrint": { "internalUseNote": false, "showReceiptNumber": true, "patientAddress": false, "patientPhone": false,
                     "paymentMethod": true, "dentistAssistant": false, "totalFee": true, "discount": true,
-                    "previouslyPaid": true, "remaining": true, "patientTotalOutstanding": false, "signatureLines": false,
+                    "previouslyPaid": true, "remaining": true, "patientTotalOutstanding": false, "signatureLines": true,
                     "defaultPayerToPatient": false, "defaultCollectorToActor": false, "paymentNote": true }
 }
 ```

@@ -56,15 +56,16 @@ internal static class AppointmentModel
             b.Property(x => x.RequesterVerification).HasMaxLength(500);
             b.HasIndex(x => new { x.ActorAccountId, x.RequestKey }).IsUnique().HasFilter("\"AuditType\" = 'AppointmentChange'");
             b.HasIndex(x => new { x.AppointmentId, x.OccurredAt });
-            b.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorAccountId).OnDelete(DeleteBehavior.Restrict);
+            b.Ignore(x => x.OldStart); b.Ignore(x => x.OldEnd); b.Ignore(x => x.OldDentistId); b.Ignore(x => x.OldChairId);
+            b.Ignore(x => x.NewStart); b.Ignore(x => x.NewEnd); b.Ignore(x => x.NewDentistId); b.Ignore(x => x.NewChairId);
+            b.Property(x => x.Old).HasConversion(SharedStorageModel.JsonConv<AppointmentSlotSnapshot>(), SharedStorageModel.JsonCompare<AppointmentSlotSnapshot>());
+            b.Property(x => x.New!).HasConversion(SharedStorageModel.JsonConv<AppointmentSlotSnapshot>(), SharedStorageModel.JsonCompare<AppointmentSlotSnapshot>());
         });
         model.Entity<AppointmentChangeReceipt>(b =>
         {
-            b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_AppointmentChangeReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorAccountId_RequestKey");
+            b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_AppointmentChangeReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
             b.Property(x => x.Fingerprint).HasMaxLength(64);
             b.Property(x => x.ResultJson).HasColumnType("jsonb");
-            b.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorAccountId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<AppointmentReceipt>(b =>
@@ -73,7 +74,6 @@ internal static class AppointmentModel
             b.Property(x => x.ActorScope).HasMaxLength(96);
             b.Property(x => x.Fingerprint).HasMaxLength(64);
             b.Property(x => x.ResultJson).HasColumnType("jsonb");
-            b.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<AppointmentOutboxEvent>(b =>
         {
@@ -93,13 +93,10 @@ internal static class AppointmentModel
             b.Property(x => x.Action).HasMaxLength(40);
             b.Property(x => x.Notes).HasMaxLength(500);
             b.HasIndex(x => new { x.RequestId, x.OccurredAt });
-
-            b.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorAccountId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<SupportRequestReceipt>(b =>
         {
-            b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_SupportRequestReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorAccountId_RequestKey");
+            b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_SupportRequestReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
             b.Property(x => x.Fingerprint).HasMaxLength(64);
             b.Property(x => x.ResultJson).HasColumnType("jsonb");
 

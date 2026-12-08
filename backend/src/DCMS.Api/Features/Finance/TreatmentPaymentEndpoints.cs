@@ -45,6 +45,21 @@ public static class TreatmentPaymentEndpoints
             return result is null ? Results.NotFound() : Results.Ok(result);
         });
 
+        // Internal receipts (phiếu thu nội bộ, Mẫu 01-TT layout) for printing; read-only.
+        group.MapGet("/receipts", async (HttpContext context, Guid dossierId,
+            IPaymentReceiptService service, CancellationToken ct) =>
+        {
+            var result = await service.ListAsync(context.Items["CurrentUser"] as CurrentUser, dossierId, ct);
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        });
+
+        group.MapGet("/receipts/{paymentId:guid}", async (HttpContext context, Guid dossierId, Guid paymentId,
+            IPaymentReceiptService service, CancellationToken ct) =>
+        {
+            var result = await service.GetAsync(context.Items["CurrentUser"] as CurrentUser, dossierId, paymentId, ct);
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        });
+
         TreatmentPayOsEndpoints.Map(group);
     }
 }

@@ -1,6 +1,7 @@
 import { Alert, Button, Input, Modal, QRCode, Segmented, Spin, Tabs } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../services/api';
+import ReceiptPrintModal, { kindLabel, methodLabel, type ReceiptSummary } from './ReceiptPrintModal';
 import { money } from './types';
 import './treatmentSheet.css';
 
@@ -52,6 +53,9 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
   const [advanceAmount, setAdvanceAmount] = useState(0);
   const [method, setMethod] = useState<'Cash' | 'Transfer'>('Cash');
   const [order, setOrder] = useState<PayOsState | null>(null);
+  const [receipts, setReceipts] = useState<ReceiptSummary[] | null>(null);
+  const [receiptError, setReceiptError] = useState('');
+  const [printing, setPrinting] = useState<string | null>(null);
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
@@ -59,7 +63,7 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setContext(null); setAmounts({}); setLabAmounts({}); setAdvanceAmount(0); setOrder(null); setTab('due'); setError(''); setLoading(true); pending.current = null;
+    setContext(null); setReceipts(null); setPrinting(null); setAmounts({}); setLabAmounts({}); setAdvanceAmount(0); setOrder(null); setTab('due'); setError(''); setLoading(true); pending.current = null;
     api<PaymentContext>(`/api/dossiers/${dossierId}/payments/context`)
       .then(value => {
         if (!active) return;
@@ -86,6 +90,15 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
       }).catch(() => { /* Context error is displayed separately. */ });
     return () => { active = false; };
   }, [dossierId, open]);
+
+  useEffect(() => {
+    if (!open || !context) return;
+    let active = true;
+    api<ReceiptSummary[]>(`/api/dossiers/${dossierId}/payments/receipts`)
+      .then(value => { if (active) { setReceipts(value); setReceiptError(''); } })
+      .catch(reason => { if (active) setReceiptError(reason instanceof ApiError ? reason.message : 'Không tải được danh sách phiếu thu.'); });
+    return () => { active = false; };
+  }, [dossierId, open, context]);
 
   const checkQrStatus = async (target: PayOsState, manual = false) => {
     if (manual) setCheckingQr(true);
@@ -294,6 +307,18 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
         <Button type="primary" loading={saving || cancellingQr} disabled={total <= 0 || violatesLabPriority || exceedsLineDue || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Xác nhận thu tiền mặt' : 'Tạo QR & xem bảng kê'}</Button>
       </div></div> },
       { key: 'paid', label: `Lịch sử dịch vụ đã thanh toán (${paid.length + paidLabs.length})`, children: <div className="dossier-pay-pane">{columns(paid, false)}{paidLabs.length > 0 && <div className="dossier-pay-section"><h4>Phí labo đã thanh toán</h4><ul className="dossier-pay-paid-labs">{paidLabs.map(lab => <li key={lab.labOrderId}><span>{lab.workName}:</span> <strong>{money(lab.paidVnd)}</strong></li>)}</ul></div>}</div> },
+      { key: 'receipts', label: `Phiếu thu (${receipts?.length ?? 0})`, children: <div className="dossier-pay-pane">
+        {receiptError && <Alert type="error" showIcon message={receiptError} />}
+        {receipts && !receipts.length && <p className="dossier-pay-empty">Chưa có phiếu thu. Mỗi lần thu tiền mặt, chuyển khoản đã xác nhận hoặc nhận cọc sẽ có một phiếu thu đánh số liên tục theo chi nhánh.</p>}
+        {!!receipts?.length && <div className="dossier-pay-table-scroll"><table className="receipt-list">
+          <thead><tr><th>Số phiếu</th><th>Ngày thu</th><th>Loại</th><th>Hình thức</th><th>Người lập</th><th className="num">Số tiền</th><th /></tr></thead>
+          <tbody>{receipts.map(item => <tr key={item.paymentId}>
+            <td><strong>{item.receiptCode}</strong></td><td>{new Date(`${item.paidOn}T00:00:00`).toLocaleDateString('vi-VN')}</td>
+            <td>{kindLabel(item.kind)}</td><td>{methodLabel(item.method)}</td><td>{item.collectorName ?? '—'}</td>
+            <td className="num">{money(item.amountVnd)}</td>
+            <td><Button size="small" onClick={() => setPrinting(item.paymentId)}>In phiếu thu</Button></td>
+          </tr>)}</tbody></table></div>}
+      </div> },
       { key: 'advance', label: 'Nhận trước (cọc)', children: <div className="dossier-pay-pane"><p className="dossier-pay-advance-balance"><span>Số dư cọc có thể dùng: <strong>{money(context?.advanceReceivedVnd ?? 0)}</strong>. Để dùng cọc, chọn số tiền cho từng dịch vụ hoặc labo tại tab Cần thanh toán rồi bấm Dùng cọc.</span></p>
         {estimatedTotal > 0 && <p className="dossier-pay-note">Tổng dự toán phiếu: <strong>{money(estimatedTotal)}</strong> · Có thể nhận cọc thêm tối đa: <strong>{money(maxAdvance ?? 0)}</strong>.</p>}
         {!!labFees.length && <p className="dossier-pay-note">Khoản nhận trước mới sẽ ưu tiên thu riêng tối đa {money(labRemaining)} phí labo; phần còn lại ghi là tiền cọc.</p>}
@@ -305,5 +330,6 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
           <Button type="primary" loading={saving || cancellingQr} disabled={advanceAmount <= 0 || exceedsAdvanceCap || (estimatedTotal > 0 && (maxAdvance ?? 0) <= 0) || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Ghi nhận tiền cọc' : 'Tạo QR cọc'}</Button>
         </div></div> },
     ]} />}
+    <ReceiptPrintModal dossierId={dossierId} paymentId={printing} onClose={() => setPrinting(null)} />
   </Modal>;
 }

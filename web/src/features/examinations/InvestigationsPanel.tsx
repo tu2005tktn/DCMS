@@ -4,11 +4,11 @@ import { api, ApiError } from '../../services/api';
 import UploadDrawer from '../clinical-documents/UploadDrawer';
 import DocumentDetailDrawer from '../clinical-documents/DocumentDetailDrawer';
 import { defaultConstraints, fileStateLabels, formatStamp, type PatientDocumentContexts } from '../clinical-documents/types';
-import type { Investigation, InvestigationPage, Workspace } from './types';
+import { investigationKindLabels as kindLabels, type Investigation, type InvestigationPage, type Workspace } from './types';
 import { errorMessage } from '../../services/errors';
+import InvestigationOrderPrintModal from './InvestigationOrderPrintModal';
 
 const stateLabels = { Ordered: 'Chờ kết quả', ResultAvailable: 'Chờ bác sĩ đọc', Reviewed: 'Bác sĩ đã đọc', Cancelled: 'Đã hủy' };
-const kindLabels = { XRay: 'Chụp phim răng hàm mặt', Imaging: 'Chẩn đoán hình ảnh khác', Lab: 'Xét nghiệm', Pathology: 'Giải phẫu bệnh / tế bào học', Other: 'Khác' };
 const techniqueNames: Record<string, string[]> = {
   XRay: ['Phim quanh chóp (cận chóp)', 'Phim cánh cắn (Bitewing)', 'Phim mặt nhai (Occlusal)', 'Phim toàn cảnh (Panorama / OPG)', 'Phim sọ nghiêng (Cephalometric)', 'Phim sọ thẳng', 'CBCT vùng răng / hàm'],
   Imaging: ['Siêu âm tuyến nước bọt', 'Siêu âm vùng hàm mặt', 'MRI khớp thái dương hàm', 'CT hàm mặt'],
@@ -25,7 +25,7 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
 }) {
   const [form] = Form.useForm<Values>();
   const [mode, setMode] = useState<Mode>(), [upload, setUpload] = useState<string>(), [documentId, setDocumentId] = useState<string | null>(null);
-  const [error, setError] = useState<string>(), [working, setWorking] = useState(false);
+  const [error, setError] = useState<string>(), [working, setWorking] = useState(false), [printing, setPrinting] = useState(false);
   const active = useRef(true), pending = useRef<{ fingerprint: string; key: string } | undefined>(undefined);
   const orders = workspace.investigations ?? [];
   const visitId = workspace.visit.visitId;
@@ -72,6 +72,7 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
     <Space wrap className="investigation-toolbar"><Typography.Title level={4}>Cận lâm sàng</Typography.Title>
       <Button disabled={busy} onClick={() => { polls.current = 0; void load(); }}>Tải lại chỉ định</Button>
       {canCreate && <Button type="primary" disabled={busy} onClick={() => open('create')}>Thêm chỉ định</Button>}
+      {orders.some(order => order.state !== 'Cancelled') && <Button disabled={busy} onClick={() => setPrinting(true)}>In phiếu chỉ định</Button>}
     </Space>
     {error && !mode && <Alert role="alert" type="error" showIcon message={error} />}
     {workspace.examination?.confirmed && workspace.visit.status === 'Completed' && <Alert type="info" message="Lượt khám đã kết thúc. Có thể đính chính hồ sơ cũ; cần tạo lượt khám mới để lập chỉ định mới." />}
@@ -124,5 +125,6 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
       lockedVisitId={visitId} onClose={() => setUpload(undefined)} onUploaded={() => { polls.current = 0; void load(true); }}
       onViewDocument={docId => { setUpload(undefined); polls.current = 0; void load(true); setDocumentId(docId); }} />
     <DocumentDetailDrawer documentId={documentId} onClose={() => setDocumentId(null)} />
+    <InvestigationOrderPrintModal visitId={visitId} open={printing} onClose={() => setPrinting(false)} />
   </section>;
 }

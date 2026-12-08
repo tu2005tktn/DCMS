@@ -49,4 +49,6 @@ Thông báo chỉ còn `IN_APP_NOTIFICATION`; lượt gửi và việc nhân vi�
 | `REFERENCE_ENTRY` | Các mục danh mục tham chiếu hệ thống, phân loại theo loại danh mục (8 cột: `Id`, `Kind`, `Code`, `Name`, `Description`, `IsReserved`, `IsActive`, `Version`; unique `("Kind", UPPER("Name"))`; bỏ `NormalizedName`, `Created*`/`Updated*`). |
 | `AUDIT_LOG` | Nhật ký dùng chung cho các module, gồm người thao tác, thời điểm, thay đổi trước/sau, đổi/hủy lịch, xử lý yêu cầu hỗ trợ, sự kiện hồ sơ điều trị và sự kiện tiến độ điều trị. Giữ cả snapshot cấu trúc và dữ liệu của hai bảng thiết lập cũ `SETTINGS_VERSION`, `OPERATIONAL_REFERENCE_ENTRY` để rollback. |
 | `COMMAND_RECEIPT` | Kết quả lệnh dùng chung để xử lý gửi lại và chống ghi trùng. Gồm cả lịch sử thay đổi danh mục, thiết lập chung và vật tư (`SystemCatalogChange`). |
+
+Từ 08/12/2026, `AUDIT_LOG` giảm từ 50 xuống 19 cột và `COMMAND_RECEIPT` giảm từ 25 xuống 11 cột. Các loại bản ghi dùng chung cột theo ý nghĩa, ví dụ `SubjectId` là đối tượng chính. Xem [AUDIT_LOG và COMMAND_RECEIPT gọn cột](../specs/DATABASE-SIMPLIFICATION.vi.md).
 | `__EFMigrationsHistory` | Các phiên bản migration đã áp dụng vào database. |

@@ -12,7 +12,7 @@ public sealed record GeneralSettings(int StaffIdleTimeoutMinutes, RequiredFields
     // Keeps the behaviour that ran before S58: no extra required fields and the BN + sequence patient code.
     public static GeneralSettings Default { get; } = new(20, new(false, false, false, false, false, false, false),
         new(PatientCodeModes.AutoWithManualOverride, "BN"),
-        new(false, true, false, false, true, false, true, true, true, true, false, false, false, false, true));
+        new(false, true, false, false, true, false, true, true, true, true, false, true, false, false, true));
 }
 public static class PatientCodeModes
 {

@@ -295,7 +295,7 @@ public sealed class RecoveryApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
         var tables = new (string Table, string[] Columns)[]
         {
             ("USER_ACCOUNT", ["AuthData"]),
-            ("AUDIT_LOG", ["Reason", "ChannelType", "Result"]),
+            ("AUDIT_LOG", ["Reason", "Code", "Detail"]),
             ("AUDIT_LOG", ["Reason", "BeforeJson", "AfterJson"])
         };
         foreach (var (table, columns) in tables)
@@ -388,7 +388,7 @@ public sealed class RecoveryApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
         await using var connection = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
         await connection.OpenAsync();
         await using var command = new Npgsql.NpgsqlCommand("""
-            SELECT "Action", "Reason", "ChannelType", "Result" FROM "AUDIT_LOG" WHERE "AuditType" = 'RecoveryAudit' AND "TargetId" = @id
+            SELECT "Action", "Reason", "Code" AS "ChannelType", "Detail" AS "Result" FROM "AUDIT_LOG" WHERE "AuditType" = 'RecoveryAudit' AND "SubjectNo" = @id
             """, connection);
         command.Parameters.AddWithValue("id", accountId);
         var actions = new List<string>();
@@ -411,8 +411,8 @@ public sealed class RecoveryApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
 
         // The account audit also carries the credential change with actor, time and reason.
         await using var accountCommand = new Npgsql.NpgsqlCommand("""
-            SELECT "ActorId", "TargetId", "Action", "Reason", "OccurredAt", "BeforeJson"
-            FROM "AUDIT_LOG" WHERE "AuditType" = 'AccountAudit' AND "TargetId" = @id AND "Action" = 'PasswordReset'
+            SELECT "ActorId", "SubjectNo" AS "TargetId", "Action", "Reason", "OccurredAt", "BeforeJson"
+            FROM "AUDIT_LOG" WHERE "AuditType" = 'AccountAudit' AND "SubjectNo" = @id AND "Action" = 'PasswordReset'
             """, connection);
         accountCommand.Parameters.AddWithValue("id", accountId);
         await using var accountReader = await accountCommand.ExecuteReaderAsync();

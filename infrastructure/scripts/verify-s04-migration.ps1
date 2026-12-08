@@ -18,8 +18,12 @@ function Get-DataSnapshot {
         'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-U', $settings['POSTGRES_USER'], '-d', $settings['POSTGRES_DB'])
     $sharedAudit = 'SELECT to_regclass(''"AUDIT_LOG"'') IS NOT NULL;' | docker @databaseArguments
     if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the audit store.' }
+    # NarrowAuditAndReceiptColumns (08/12/2026) moved AccountAudit.TargetId into the shared column SubjectNo.
+    $narrowAudit = 'SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ''AUDIT_LOG'' AND column_name = ''SubjectNo'');' | docker @databaseArguments
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the audit columns.' }
+    $auditTarget = if ($narrowAudit.Trim() -eq 't') { '"SubjectNo" AS "TargetId"' } else { '"TargetId"' }
     $auditSource = if ($sharedAudit.Trim() -eq 't') {
-        'SELECT "LegacyNumber" AS "Id", "ActorId", "TargetId", "OccurredAt", "Action", "Reason", "BeforeJson", "AfterJson" FROM "AUDIT_LOG" WHERE "AuditType" = ''AccountAudit'''
+        "SELECT ""LegacyNumber"" AS ""Id"", ""ActorId"", $auditTarget, ""OccurredAt"", ""Action"", ""Reason"", ""BeforeJson"", ""AfterJson"" FROM ""AUDIT_LOG"" WHERE ""AuditType"" = 'AccountAudit'"
     } else {
         'SELECT "Id", "ActorId", "TargetId", "OccurredAt", "Action", "Reason", "BeforeJson", "AfterJson" FROM "ACCOUNT_AUDIT"'
     }

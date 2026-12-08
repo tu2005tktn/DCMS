@@ -24,7 +24,7 @@ public static class SettingsModel
              b.Property(x => x.Section).HasMaxLength(40); b.Property(x => x.Target).HasMaxLength(100);
             b.Property(x => x.Action).HasMaxLength(40); b.Property(x => x.Reason).HasMaxLength(1000);
             b.Property(x => x.BeforeJson).HasColumnType("jsonb"); b.Property(x => x.AfterJson).HasColumnType("jsonb");
-            b.HasIndex(x => new {x.Section,x.At}); b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new {x.Section,x.At});
         });
     }
 }

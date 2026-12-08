@@ -36,21 +36,16 @@ internal static class VisitModel
         });
         model.Entity<ReceptionReceipt>(b =>
         {
-            b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_ReceptionReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorAccountId_RequestKey");
+            b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_ReceptionReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
             b.Property(x => x.Fingerprint).HasMaxLength(64);
-            b.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorAccountId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<VisitAudit>(b =>
         {
-            b.HasOne<DCMS.Domain.Features.Accounts.EmployeeProfile>().WithMany()
-                .HasForeignKey(x => x.DecidingDentistId).OnDelete(DeleteBehavior.Restrict);
             b.Property(x => x.Action).HasMaxLength(32);
             b.Property(x => x.BeforeJson).HasColumnType("jsonb");
             b.Property(x => x.AfterJson).HasColumnType("jsonb");
             b.HasIndex(x => new { x.VisitId, x.OccurredAt });
-            b.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorAccountId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

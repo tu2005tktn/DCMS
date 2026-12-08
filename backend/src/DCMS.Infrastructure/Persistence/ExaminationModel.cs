@@ -23,7 +23,6 @@ internal static class ExaminationModel
         model.Entity<ExaminationReceipt>(b => {
             b.HasIndex(new[] { "ReceiptType", "ActorId", "RequestKey" }, "UX_ExaminationReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
             b.Property(x => x.Fingerprint).HasMaxLength(64);
-            b.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Ignore<InvestigationOrder>();
         model.Ignore<DocumentReview>();
@@ -49,7 +48,6 @@ internal static class ExaminationModel
         model.Entity<DocumentAudit>(b => {
             b.Property(x => x.Action).HasMaxLength(32); b.Property(x => x.Note).HasMaxLength(500);
             b.HasIndex(x => new { x.DocumentId, x.OccurredAt });
-            b.HasOne<ClinicalDocument>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<DocumentReceipt>(b => {
             b.HasIndex(new[] { "ReceiptType", "ActorId", "RequestKey" }, "UX_DocumentReceipt_Scope").IsUnique().HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
