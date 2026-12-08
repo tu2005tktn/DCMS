@@ -141,12 +141,12 @@ test.describe('UC-39 Record Payment', () => {
     let d = await openPay(page); const amount = d.getByRole('spinbutton', { name: /^Số tiền thu cho / }).first();
     await amount.fill('100000'); await amount.blur(); await d.getByText('Chuyển khoản', { exact: true }).click();
     const r = page.waitForResponse(r => r.url().endsWith('/payos-orders') && r.request().method() === 'POST');
-    await d.getByRole('button', { name: 'Tạo QR và xem bill' }).click(); const res = await r; await page.waitForTimeout(1500);
-    const bill = (await d.innerText()).match(/Bill chuyển khoản[\s\S]*?Hết hạn: [^\n]*/)?.[0].replace(/\s+/g, ' ') ?? (await msgs(page));
+    await d.getByRole('button', { name: 'Tạo QR & xem bảng kê' }).click(); const res = await r; await page.waitForTimeout(1500);
+    const bill = (await d.innerText()).match(/Bảng kê & QR chuyển khoản nội bộ[\s\S]*?Hết hạn: [^\n]*/)?.[0].replace(/\s+/g, ' ') ?? (await msgs(page));
     await shot(page, 'TC-PY-005'); await d.getByRole('button', { name: 'Close' }).click(); await page.waitForTimeout(800);
     ann('TC-PY-007', `PayOS keys are configured on this server: creating the QR returned ${res.status()}; the "not configured" message (MSG90) cannot be shown without removing the keys`);
     d = await openPay(page); const reopened = (await d.innerText()).includes('Đang chờ chuyển khoản');
-    const blocked = await d.getByRole('button', { name: /Xác nhận thu tiền mặt|Tạo QR và xem bill/ }).first().isDisabled(); await shot(page, 'TC-PY-006');
+    const blocked = await d.getByRole('button', { name: /Xác nhận thu tiền mặt|Tạo QR & xem bảng kê/ }).first().isDisabled(); await shot(page, 'TC-PY-006');
     const api = await Api.as(request, 'owner.demo'); const ctx = (await api.get(`/api/dossiers/${f.dossier.id}/payments/context`)).body;
     const second = await api.post(`/api/dossiers/${f.dossier.id}/payments/payos-orders`, { requestKey: key(), paidOn: todayIso(), lines: [{ activityId: ctx.lines[0].activityId, amountVnd: 50000 }], labLines: [], amountVnd: null });
     const active = await api.get(`/api/dossiers/${f.dossier.id}/payments/payos-orders/active`);

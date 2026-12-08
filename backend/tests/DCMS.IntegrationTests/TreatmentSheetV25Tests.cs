@@ -268,7 +268,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         // A cash payment recorded on the dossier payment screen shows up as paid, and the rest stays due.
         Assert.True(expectedCost > 1, "The synthetic service needs a price to check collections.");
         var part = expectedCost / 2;
-        var paidResponse = await cashier.PostAsJsonAsync($"/api/dossiers/{dossier.Id}/payments", new DCMS.Api.Features.Finance.RecordTreatmentCashPayment(
+        var paidResponse = await cashier.PostAsJsonAsync($"/api/dossiers/{dossier.Id}/payments", new DCMS.Application.Features.Finance.RecordTreatmentCashPayment(
             Guid.NewGuid(), DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)), [new(activity.Id, part)], null));
         Assert.True(paidResponse.IsSuccessStatusCode, await paidResponse.Content.ReadAsStringAsync());
         async Task<WorkStatisticsDossier> Current() => Assert.Single((await cashier.GetFromJsonAsync<WorkStatisticsPage>(
@@ -280,7 +280,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         // A cancelled dossier keeps what was collected and writes off the unpaid part.
         var latest = (await dentist.GetFromJsonAsync<TreatmentDossierDto>($"/api/dossiers/{dossier.Id}"))!;
         var cancelled = await cashier.PostAsJsonAsync($"/api/dossiers/{dossier.Id}/payments/cancel-dossier",
-            new DCMS.Api.Features.Finance.CancelTreatmentDossier(Guid.NewGuid(), latest.Version, "SYNTHETIC hủy phiếu"));
+            new DCMS.Application.Features.Finance.CancelTreatmentDossier(Guid.NewGuid(), latest.Version, "SYNTHETIC hủy phiếu"));
         Assert.True(cancelled.IsSuccessStatusCode, await cancelled.Content.ReadAsStringAsync());
         var afterCancel = await Current();
         Assert.Equal("Cancelled", afterCancel.State); Assert.Equal(part, afterCancel.CostVnd); Assert.Equal(part, afterCancel.PaidVnd); Assert.Equal(0, afterCancel.DueVnd);
@@ -538,7 +538,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
             new ConfirmSheetActualRequest(dossier.Version, draft.Version, Guid.NewGuid()));
         Assert.True(confirm.IsSuccessStatusCode, await confirm.Content.ReadAsStringAsync());
         var actual = (await confirm.Content.ReadFromJsonAsync<ConfirmSheetActualResult>())!;
-        var before = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
+        var before = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
         Assert.Empty(before!.Lines);
 
         var row = JsonSerializer.SerializeToElement(new { serviceId = setup.Service, dentistId = setup.Dentist,
@@ -546,7 +546,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         var edit = await dentist.PutAsJsonAsync($"/api/dossiers/{dossier.Id}/sheet-activities/{actual.Activity.Id}",
             new EditSheetActivityRequest(actual.Dossier.Version, actual.Activity.Version, 0, row, Guid.NewGuid()));
         Assert.True(edit.IsSuccessStatusCode, await edit.Content.ReadAsStringAsync());
-        var after = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
+        var after = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
         Assert.Equal(14000000, Assert.Single(after!.Lines).DueVnd);
     }
 
@@ -568,7 +568,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         var edited = (await response.Content.ReadFromJsonAsync<ConfirmSheetActualResult>())!;
         Assert.Equal(1, edited.Activity.SheetVersion); Assert.Equal("NeedsAdjustment", edited.Activity.FeeStatus);
         Assert.Equal(350000, edited.Activity.PriceSnapshotVnd); Assert.Equal(300000, edited.Dossier.Items[0].AgreedUnitPriceVnd);
-        var paymentAfterEdit = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
+        var paymentAfterEdit = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
         Assert.Equal(650000, Assert.Single(paymentAfterEdit!.Lines).PriceVnd);
         var replay = await c.PutAsJsonAsync(url, request);
         Assert.Equal(1, (await replay.Content.ReadFromJsonAsync<ConfirmSheetActualResult>())!.Activity.SheetVersion);
@@ -583,7 +583,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         var deleted = await c.SendAsync(message); Assert.True(deleted.IsSuccessStatusCode, await deleted.Content.ReadAsStringAsync());
         Assert.True((await deleted.Content.ReadFromJsonAsync<ConfirmSheetActualResult>())!.Activity.SheetDeleted);
         Assert.Empty((await c.GetFromJsonAsync<TreatmentActivityPage>($"/api/dossiers/{dossier.Id}/activities"))!.Items);
-        var paymentAfterDelete = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
+        var paymentAfterDelete = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>($"/api/dossiers/{dossier.Id}/payments/context");
         Assert.Empty(paymentAfterDelete!.Lines);
         using var repeat = new HttpRequestMessage(HttpMethod.Delete, url) { Content = JsonContent.Create(delete) };
         Assert.Equal(HttpStatusCode.OK, (await c.SendAsync(repeat)).StatusCode);

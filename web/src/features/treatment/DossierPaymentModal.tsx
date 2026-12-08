@@ -252,10 +252,12 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
   const qrOpen = order?.status === 'PENDING' || order?.status === 'PROCESSING';
 
   return <Modal open={open} title="Thanh toán phiếu điều trị" onCancel={onClose} width={960} footer={null} destroyOnClose className="dossier-pay-modal">
+    <Alert type="info" showIcon style={{ marginBottom: 14 }}
+      message="Chứng từ nội bộ: Bảng kê chi phí, khoản thu và QR chuyển khoản chỉ phục vụ theo dõi thanh toán nội bộ phòng khám, không phải hóa đơn điện tử / hóa đơn GTGT và không bao gồm thuế." />
     {error && <Alert type="error" showIcon message={error} />}
     {order && <div className={order.status === 'PAID' ? 'dossier-pay-bill is-paid' : 'dossier-pay-bill'}>
       <div className="dossier-pay-bill-head">
-        <h3>Bill chuyển khoản {order.order.purpose === 'Advance' ? 'tiền cọc' : 'dịch vụ điều trị'}</h3>
+        <h3>Bảng kê &amp; QR chuyển khoản nội bộ ({order.order.purpose === 'Advance' ? 'tiền cọc' : 'dịch vụ điều trị'})</h3>
         {qrOpen && <div className="dossier-pay-bill-actions">
           <Button size="small" loading={checkingQr} onClick={() => { void checkQrStatus(order, true); }}>Kiểm tra thanh toán</Button>
           <Button danger size="small" loading={cancellingQr} onClick={() => { void cancelPendingQr(); }}>Hủy mã QR</Button>
@@ -265,6 +267,7 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
         {context?.lines.find(item => item.activityId === line.activityId)?.serviceName ?? 'Dịch vụ'}: {money(line.amountVnd)}</li>)}</ul>}
       <p className="dossier-pay-bill-total"><strong>Tổng tiền: {money(order.order.amountVnd)}</strong></p>
       <p className={order.status === 'PAID' ? 'dossier-pay-bill-status is-paid' : 'dossier-pay-bill-status'}>Trạng thái: {order.status === 'PAID' ? 'Đã thanh toán thành công' : order.status === 'PROCESSING' ? 'Đang xử lý giao dịch…' : order.status === 'PENDING' ? 'Đang chờ chuyển khoản' : order.status}</p>
+      <p className="dossier-pay-note">Phiếu xác nhận chuyển khoản nội bộ (không phải hóa đơn thuế / hóa đơn điện tử).</p>
       {qrOpen && <div className="dossier-pay-qr">
         <QRCode value={order.order.qrCode} size={200} /><div><p>Ngân hàng BIN: {order.order.bankBin}</p><p>Số tài khoản: {order.order.accountNumber}</p><p>Chủ tài khoản: {order.order.accountName}</p>
         <p>Hết hạn: {new Date(order.order.expiresAt).toLocaleString('vi-VN')}</p></div></div>}
@@ -288,7 +291,7 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
         <Button loading={saving} disabled={total <= 0 || total > (context?.advanceReceivedVnd ?? 0) || violatesLabPriority || exceedsLineDue || order?.status === 'PENDING' || cancellingQr}
           onClick={() => void applyAdvance()}>Dùng cọc</Button>
         <Segmented value={method} disabled={saving || cancellingQr} onChange={value => void chooseMethod(value)} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} />
-        <Button type="primary" loading={saving || cancellingQr} disabled={total <= 0 || violatesLabPriority || exceedsLineDue || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Xác nhận thu tiền mặt' : 'Tạo QR và xem bill'}</Button>
+        <Button type="primary" loading={saving || cancellingQr} disabled={total <= 0 || violatesLabPriority || exceedsLineDue || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Xác nhận thu tiền mặt' : 'Tạo QR & xem bảng kê'}</Button>
       </div></div> },
       { key: 'paid', label: `Lịch sử dịch vụ đã thanh toán (${paid.length + paidLabs.length})`, children: <div className="dossier-pay-pane">{columns(paid, false)}{paidLabs.length > 0 && <div className="dossier-pay-section"><h4>Phí labo đã thanh toán</h4><ul className="dossier-pay-paid-labs">{paidLabs.map(lab => <li key={lab.labOrderId}><span>{lab.workName}:</span> <strong>{money(lab.paidVnd)}</strong></li>)}</ul></div>}</div> },
       { key: 'advance', label: 'Nhận trước (cọc)', children: <div className="dossier-pay-pane"><p className="dossier-pay-advance-balance"><span>Số dư cọc có thể dùng: <strong>{money(context?.advanceReceivedVnd ?? 0)}</strong>. Để dùng cọc, chọn số tiền cho từng dịch vụ hoặc labo tại tab Cần thanh toán rồi bấm Dùng cọc.</span></p>

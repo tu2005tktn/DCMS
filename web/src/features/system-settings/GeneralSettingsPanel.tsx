@@ -140,8 +140,8 @@ export default function GeneralSettingsPanel({ onDirtyChange }: { onDirtyChange:
         </Form.Item>
         <PatientCodeSequenceCard revision={data.version} />
       </Card>
-      <Card size="small" title="Mẫu in phiếu thu">
-        <Alert type="info" showIcon message="Áp dụng cho lần in phiếu thu tiếp theo. Tùy chọn chỉ ẩn/hiện thông tin; số tiền, số phiếu và người nộp/thu của phiếu đã phát hành giữ nguyên." />
+      <Card size="small" title="Mẫu in phiếu thu nội bộ">
+        <Alert type="info" showIcon message="Áp dụng cho lần in phiếu thu nội bộ tiếp theo (chứng từ xác nhận thu nội bộ phòng khám, không phải hóa đơn điện tử hoặc chứng từ kê khai thuế). Tùy chọn chỉ ẩn/hiện thông tin; số tiền, số phiếu và người nộp/thu của phiếu đã phát hành giữ nguyên." />
         <div className="general-settings-grid">
           {receiptFields.map(([field, label]) =>
             <Form.Item key={field} name={['receiptPrint', field]} valuePropName="checked"><Checkbox>{label}</Checkbox></Form.Item>)}
