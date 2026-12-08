@@ -115,7 +115,7 @@ Giảm timeout có preview số phiên bị ảnh hưởng; áp chính sách m�
 
 ### 5.4. Mẫu in và số phiếu thu [D/P], OS03, GBR-183
 
-Các toggle: `internalUseNote`, `showReceiptNumber`, `patientAddress`, `patientPhone`, `paymentMethod`, `dentistAssistant`, `totalFee`, `discount`, `previouslyPaid`, `remaining`, `patientTotalOutstanding`, `signatureLines`, `defaultPayerToPatient`, `defaultCollectorToActor`, `paymentNote`. Nhãn tiếng Việt theo OS03. [P] Giá trị ban đầu: hiện mã phiếu/phương thức/tổng phí/giảm giá/đã trả/còn lại/ghi chú; các tùy chọn còn lại tắt. Đây là mặc định thiết kế, không suy từ checkbox tenant.
+Các toggle: `internalUseNote`, `showReceiptNumber`, `patientAddress`, `patientPhone`, `paymentMethod`, `dentistAssistant`, `totalFee`, `discount`, `previouslyPaid`, `remaining`, `patientTotalOutstanding`, `signatureLines`, `defaultPayerToPatient`, `defaultCollectorToActor`, `paymentNote`. Nhãn tiếng Việt theo OS03. [P] Giá trị ban đầu: hiện mã phiếu/phương thức/tổng phí/giảm giá/đã trả/còn lại/ghi chú và dòng ký tên (bật từ 08/12/2026 để phiếu có chỗ ký của người nộp và người thu tiền); các tùy chọn còn lại tắt. Đây là mặc định thiết kế, không suy từ checkbox tenant.
 
 - Template layout và footer theo phòng khám; bộ đếm số phiếu riêng từng chi nhánh. `receiptNumberStart` số nguyên dương, mặc định 1 cho chi nhánh mới. Khi đã có số phát hành: chỉ cho mốc mới lớn hơn mọi số đã cấp; không giảm, reset hoặc tái sử dụng. Tắt hiển thị mã không dừng sinh số.
 - Preview dùng dữ liệu giả rõ nhãn, không tạo collection, allocation, receipt hoặc tiêu thụ số. Mọi số tiền lấy từ ledger/snapshot đúng receipt; toggle chỉ ẩn/hiện. Không dùng tổng nợ hiện tại để thay số tiền/remaining tại thời điểm phiếu cũ.
@@ -238,7 +238,7 @@ Consumer chọn danh mục dùng projection chuyên biệt có quyền nghiệp 
       "patientAddress": false, "patientPhone": false, "paymentMethod": true,
       "dentistAssistant": false, "totalFee": true, "discount": true,
       "previouslyPaid": true, "remaining": true, "patientTotalOutstanding": false,
-      "signatureLines": false, "defaultPayerToPatient": false,
+      "signatureLines": true, "defaultPayerToPatient": false,
       "defaultCollectorToActor": false, "paymentNote": true
     }
   }

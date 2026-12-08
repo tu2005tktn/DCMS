@@ -143,6 +143,7 @@ public static class DependencyInjection
         services.AddScoped<DCMS.Application.Features.Treatment.IItemPlanService, Features.Treatment.ItemPlanService>();
         services.AddScoped<IFinanceStatisticsService, FinanceStatisticsService>();
         services.AddScoped<ITreatmentPaymentService, TreatmentPaymentService>();
+        services.AddScoped<IPaymentReceiptService, PaymentReceiptService>();
         services.AddScoped<ITreatmentPayOsService, TreatmentPayOsService>();
         services.AddSingleton<ITreatmentPayOsGateway, TreatmentPayOsGateway>();
         services.AddHostedService<TreatmentPayOsWorker>();
