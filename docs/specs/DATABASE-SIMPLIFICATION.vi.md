@@ -5,7 +5,7 @@ Ngày cập nhật 13/11/2026. Yêu cầu của chủ dự án là giảm số b
 ## Thiết kế lưu trữ
 
 - `COMMAND_RECEIPT` dùng chung cho kết quả chống gửi trùng của các module. `ReceiptType` phân biệt loại lệnh. Mỗi loại giữ phạm vi khóa duy nhất hiện có, fingerprint, kết quả và các liên kết đang sử dụng. Quyền được kiểm trước khi replay. Việc lưu receipt và thay đổi nghiệp vụ nằm trong cùng giao dịch.
-- `AUDIT_LOG` dùng chung cho lịch sử tài khoản, bệnh nhân, liên kết hồ sơ, khám, gia đình, tài chính, đơn thuốc, thiết lập và lượt khám. `AuditType` phân biệt nguồn. Giữ ID lịch sử của từng nguồn, người thực hiện, thời điểm và nội dung trước/sau. API đọc lịch sử tiếp tục lọc đúng nguồn và phạm vi quyền.
+- `AUDIT_LOG` dùng chung cho lịch sử tài khoản, bệnh nhân, liên kết hồ sơ, khám, gia đình, tài chính, đơn thuốc, thiết lập và lượt khám. `AuditType` phân biệt nguồn. Giữ ID lịch sử của từng nguồn, người thực hiện, thời điểm và nội dung trước/sau. API đọc lịch sử tiếp tục lọc đúng nguồn và phạm vi quyền. Từ 08/12/2026, hai bảng này dùng chung cột theo ý nghĩa, xem [AUDIT_LOG và COMMAND_RECEIPT gọn cột](#audit_log-và-command_receipt-gọn-cột--08122026).
 - `PRESCRIPTION` lưu đơn trực tiếp từ hồ sơ, các phiên bản đơn theo lượt khám và mẫu đơn cũ bằng `PrescriptionKind`. Danh sách thuốc của từng bản ghi nằm trong JSONB. `CATALOG_MEDICINE` tiếp tục là danh mục dùng chung. Hai bảng kỹ thuật dùng chung lưu audit và receipt của chức năng. Các API cũ đọc/ghi cùng kho lưu trữ này.
 - Chi nhánh lưu thống nhất trong `SCHEDULING_BRANCH` (11 cột từ 18/11/2026: `Id`, `Code`, `Name`, `Address`, `Phone`, `Email`, `Active`, `SlotIntervalMinutes`, `Version`, cùng nhân sự `Members` và ghế `Chairs` trong JSONB; bỏ tách đôi `BranchProfile`, `Assets`, logo, ngân hàng, `Website`, `TimeZoneId`, `StorageStamp` và `BookingSettingsVersion`). Tên, liên hệ, trạng thái, cấu hình đặt lịch và `Version` dùng một nguồn dữ liệu duy nhất.
 - Lịch tuần và phiên công bố lịch lặp/ngoại lệ lưu trong `WORKING_SCHEDULE`, gồm các khoảng thời gian JSONB. Kiểm tra khoảng thời gian, xung đột lịch và phiên bản thực hiện khi ghi.
@@ -87,3 +87,74 @@ Migration `20261113084455_ConsolidateNotificationStorage` gộp thông báo về
 ### Gộp `main` ngày 13/11/2026
 
 `main` thêm push Firebase và thông báo cho bệnh nhân. Migration `20261110090642_FirebasePushDevices` tạo bảng `PUSH_DEVICE`, nên model EF có 32 bảng và `public` có 33 bảng. Migration `20261110093606_PatientNotificationRecipients` đổi index duy nhất của `APPOINTMENT_REMINDER` sang thêm `AccountId`; trên schema đã gộp, bảng này không còn nên migration chỉ chạy khi bảng tồn tại, và quy tắc một lịch nhắc cho mỗi (phiên bản lịch hẹn, số phút, tài khoản) được kiểm khi lập lịch nhắc. Down của `ConsolidateSchedulingStorage` dựng lại index có `AccountId`. Phần thanh toán trong tóm tắt điều trị của bệnh nhân và thông báo "thanh toán đã được ghi nhận" tạm ngưng vì tài chính đã bị xóa. Đã áp dụng vào DB phát triển sau khi sao lưu `public` (`.tools/main-merge-push/before-main-merge-20261113.dump`, Git ignore, SHA-256 `f5ceec91198a4aa47bc19e26f3d8f30bf62603337fd5611959460eded331a0d7`); 31 nguồn với 2.710 dòng khớp số lượng và digest trước và sau. Model EF khớp migration; 100 unit test và 512/514 integration đạt, 2 NFR tùy chọn skip; web build và type-check mobile đạt; `GET /health` healthy.
+
+## AUDIT_LOG và COMMAND_RECEIPT gọn cột — 08/12/2026
+
+Migration `20261208081708_NarrowAuditAndReceiptColumns` giảm `AUDIT_LOG` từ 50 xuống **19 cột** và `COMMAND_RECEIPT` từ 25 xuống **11 cột**.
+
+Trước đây EF chỉ cho hai loại bản ghi dùng chung cột khi thuộc tính trùng cả tên lẫn kiểu. Vì vậy cùng ý nghĩa "người thực hiện" mà có ba cột `ActorId`, `ActorAccountId`, `EventActorId`, và mỗi loại chỉ dùng 6–12 trong 50 cột. Nay `SharedStorageModel.ColumnFor` ánh xạ thuộc tính vào cột theo ý nghĩa. Tên thuộc tính trong domain và các câu LINQ giữ nguyên, nên service không phải sửa. EF báo lỗi khi khởi động nếu hai thuộc tính khác kiểu rơi vào cùng một cột.
+
+### AUDIT_LOG (19 cột)
+
+| Cột | Ý nghĩa | Thuộc tính theo loại |
+| --- | --- | --- |
+| `StorageId`, `AuditType` | Khóa, loại nhật ký | giữ nguyên |
+| `LegacyNumber`, `LegacyId` | Id riêng của loại (số hoặc uuid) | `Id` |
+| `OccurredAt` | Thời điểm | `OccurredAt`; `At` (đơn thuốc, thiết lập) |
+| `ActorId` | Người thực hiện, `0` là hệ thống | `ActorId`, `ActorAccountId` |
+| `ActorKind` | Kiểu người thực hiện | lịch hẹn, yêu cầu hỗ trợ |
+| `Action` (80) | Hành động | `Action`; `Kind` (sự kiện điều trị, tiến độ) |
+| `Reason` (1000) | Lý do, ghi chú | `Reason`; `Note` (tài liệu); `Notes` (yêu cầu hỗ trợ) |
+| `BeforeJson` | Trạng thái trước | `BeforeJson`; `Old` của đổi lịch: `{Start, End, DentistId, ChairId}` |
+| `AfterJson` | Trạng thái sau | `AfterJson`; `ChangesJson` (bệnh nhân); `PayloadJson` (sự kiện); `New` của đổi lịch (null khi hủy hoặc vắng mặt) |
+| `SubjectId` (uuid) | Đối tượng chính | `DocumentId`, `AccessId`, `VisitId` (lượt khám, đơn thuốc), `AppointmentId` (đổi lịch), `RequestId` (yêu cầu hỗ trợ), `DossierId`, `AggregateId` |
+| `SubjectNo` (int) | Đối tượng chính | `TargetId` (tài khoản, khôi phục), `PatientId` |
+| `RefId` (uuid) | Tham chiếu phụ | `AppointmentId` (yêu cầu hỗ trợ), `TemplateId` (đơn thuốc), `RequestKey` (đổi lịch) |
+| `RefNo` (int) | Tham chiếu phụ | `BranchId` (đơn thuốc), `DecidingDentistId` (lượt khám), `Version` (thiết lập), `DossierVersion` (sự kiện phiếu) |
+| `Code` (160) | Mã ngắn | `ChannelType` (khôi phục), `Section` (thiết lập), `StableKey` (tiến độ) |
+| `Detail` (500) | Chi tiết ngắn | `Result` (khôi phục), `Target` (thiết lập), `RequesterVerification` (đổi lịch) |
+| `LinkId` | Liên kết hồ sơ | `PatientLinkAudit.LinkId` |
+| `BranchIds` | Chi nhánh áp dụng | `SettingsAudit.BranchIds` |
+
+Index:
+- `(SubjectId, OccurredAt)` và `(SubjectNo, OccurredAt)` thay các index riêng theo `VisitId`, `DocumentId`, `PatientId`, `TargetId`… cũ.
+- `(Code, OccurredAt)` cho lịch sử thiết lập theo mục.
+- Hai index duy nhất có điều kiện: `(ActorId, RefId)` khi `AuditType = 'AppointmentChange'` (chống trùng `RequestKey`), và `Code` khi `AuditType = 'TreatmentProgressionEvent'`.
+- `(AuditType, LegacyId)`, `(AuditType, LegacyNumber)` và `(LinkId, OccurredAt)` giữ nguyên.
+
+Khóa ngoại: chỉ còn `LinkId → PATIENT_ACCOUNT_LINK`. Lý do: nhật ký liên kết được lưu cùng lần với liên kết mới tạo, nên cần quan hệ để EF điền id của liên kết. Mười khóa ngoại còn lại bị bỏ vì một cột dùng chung không thể trỏ tới nhiều bảng. Nhật ký là lịch sử, nên không cần chặn xóa bản ghi gốc. Đổi lại, cơ sở dữ liệu không còn kiểm tra id ghi vào nhật ký có tồn tại hay không.
+
+Trong domain, `AppointmentChange` nay giữ `Old` và `New` kiểu `AppointmentSlotSnapshot`. Tám thuộc tính cũ (`OldStart` … `NewChairId`) vẫn còn và đọc/ghi qua hai đối tượng này, EF bỏ qua chúng. Câu truy vấn lịch sử lịch hẹn của khách lấy `Old`/`New` rồi đổi sang `MyAppointmentChange` sau khi đọc.
+
+### COMMAND_RECEIPT (11 cột)
+
+| Cột | Thuộc tính theo loại |
+| --- | --- |
+| `StorageId`, `ReceiptType`, `RequestKey`, `Fingerprint`, `ResultJson` | giữ nguyên |
+| `ActorId` | `ActorId`, `ActorAccountId`, `OwnerAccountId` |
+| `SubjectId` | `AppointmentId`, `SupportRequestId`, `VisitId`, `AccessId`, `PrescriptionId`, `ResultId`, `DossierId`, `ResourceId`, `SessionId` |
+| `RefNo` | `PatientId` (tạo bệnh nhân), `ExpectedVersion` (hoạt động nhân viên) |
+| `Code` (96) | `Command`; `ActorScope` (đặt lịch) |
+| `OccurredAt` | `OccurredAt` (danh mục); `CreatedAt` (người thân, tạo bệnh nhân) |
+| `BeforeJson` | giữ nguyên (danh mục) |
+
+- Bỏ thuộc tính `StaffActivityCommandReceipt.Id` và index `UX_RECEIPT_Id`, vì không nơi nào dùng.
+- Ba index duy nhất theo người thực hiện gộp thành `UX_RECEIPT_ActorId_RequestKey (ReceiptType, ActorId, RequestKey)`. Index `(SessionId, RequestKey)` trở thành `(SubjectId, RequestKey)`, chỉ áp dụng cho `StaffActivityCommandReceipt`.
+- Khóa ngoại chỉ còn `ActorId → USER_ACCOUNT`, gộp từ ba khóa ngoại về tài khoản. Các khóa ngoại sang lịch hẹn, lượt khám, quyền xem hồ sơ, bệnh nhân, đơn thuốc và phiếu điều trị bị bỏ.
+
+### Chuyển dữ liệu
+
+Migration làm theo thứ tự: bỏ khóa ngoại và index cũ, đổi tên một cột nguồn thành cột mới (ví dụ `VisitId` thành `SubjectId`), chép các cột nguồn khác bằng `COALESCE`, rồi mới xóa cột cũ. Riêng yêu cầu hỗ trợ ghi `RequestId` vào `SubjectId` và `AppointmentId` vào `RefId`. Thời điểm trong JSON đổi lịch ghi theo UTC.
+
+`Down` chép ngược từng giá trị về đúng cột của loại bản ghi, xóa giá trị khỏi cột dùng chung không thuộc loại đó, rồi dựng lại index và khóa ngoại. `StaffActivityCommandReceipt.Id` được sinh mới.
+
+Script `infrastructure/scripts/verify-s04-migration.ps1` đọc `SubjectNo` khi bảng đã gọn cột. Script `archive-legacy-finance.ps1` chỉ dùng cho schema trước `RemoveFinanceStorage`, nên không sửa.
+
+### Kiểm thử
+
+Kiểm trên bản sao `dcms_dev` (CSDL tạm), không chạy trên `dcms_dev`:
+
+- `Up` chép đủ giá trị sang cột mới, không lệch dòng nào. `Down` trả lại đúng dữ liệu cũ. Chạy `Up → Down → Up` vẫn đúng.
+- `dotnet ef migrations has-pending-model-changes` báo model khớp snapshot.
+- Toàn bộ integration test: 520 qua, 11 lỗi, 1 bỏ qua. Hai lỗi do `RecoveryApiTests` đọc cột cũ bằng SQL; đã sửa sang `Code`, `Detail`, `SubjectNo`, và nhóm test khôi phục tài khoản qua hết. Chín lỗi còn lại cũng lỗi trên code trước thay đổi: hai test không đến (CARE_TASK), bốn test xếp lịch (MSG117), một test thu tiền mặt, một test PayOS, một test quyền danh mục thuốc.
+

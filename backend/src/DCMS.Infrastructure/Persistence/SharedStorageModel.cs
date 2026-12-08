@@ -72,12 +72,15 @@ internal static class SharedStorageModel
         {
             var properties = model.Model.GetEntityTypes().Where(type => type.BaseType?.ClrType == root)
                 .SelectMany(type => type.GetDeclaredProperties())
-                .GroupBy(property => new { property.Name, Type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType });
+                .GroupBy(property => ColumnFor(root, property.DeclaringType.ClrType, property.Name,
+                    Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType));
             foreach (var group in properties)
             {
-                var column = group.Key.Name;
-                if (root == typeof(AuditRecord) && column == "Id")
-                    column = group.Key.Type == typeof(long) ? "LegacyNumber" : "LegacyId";
+                var column = group.Key;
+                var types = group.Select(property => property.GetValueConverter()?.ProviderClrType ?? property.GetProviderClrType() ?? property.ClrType)
+                    .Select(type => Nullable.GetUnderlyingType(type) ?? type).Distinct().ToArray();
+                if (types.Length > 1)
+                    throw new InvalidOperationException($"{root.Name} column {column} is shared by properties of different types: {string.Join(", ", types.Select(x => x.Name))}.");
                 var maxLength = group.Max(property => property.GetMaxLength());
                 // AUDIT_LOG.Action keeps the 64-character width it had while finance history shared the column.
                 if (root == typeof(AuditRecord) && column == "Action") maxLength = Math.Max(maxLength ?? 0, 64);
@@ -85,15 +88,55 @@ internal static class SharedStorageModel
                 {
                     var builder = model.Entity(property.DeclaringType.ClrType).Property(property.Name).HasColumnName(column);
                     if (maxLength.HasValue) builder.HasMaxLength(maxLength.Value);
-                    if (property.Name.EndsWith("Json")) builder.HasColumnType("jsonb");
-                    if (root == typeof(AuditRecord) && group.Key.Name == "Id" && group.Key.Type == typeof(long))
-                        builder.HasDefaultValueSql("nextval('audit_log_number_seq')").ValueGeneratedOnAdd();
+                    if (column.EndsWith("Json")) builder.HasColumnType("jsonb");
+                    if (column == "LegacyNumber") builder.HasDefaultValueSql("nextval('audit_log_number_seq')").ValueGeneratedOnAdd();
                 }
             }
         }
+    }
 
-        // System jobs record treatment events with actor 0, so these stay outside the account foreign key on ActorId.
-        model.Entity<TreatmentEvent>().Property(x => x.ActorId).HasColumnName("EventActorId");
-        model.Entity<TreatmentProgressionEvent>().Property(x => x.ActorId).HasColumnName("EventActorId");
+    // AUDIT_LOG and COMMAND_RECEIPT keep one row per record of any type (TPH). Properties of different types that hold
+    // the same kind of value share one generic column, so the tables stay narrow. Column guide:
+    // docs/specs/DATABASE-SIMPLIFICATION.vi.md, "AUDIT_LOG và COMMAND_RECEIPT gọn cột".
+    // These generic columns carry no foreign key except COMMAND_RECEIPT.ActorId -> USER_ACCOUNT and AUDIT_LOG.LinkId
+    // (a link audit is saved together with the new link, so it needs the relationship to get the link's id).
+    private static readonly Dictionary<string, string> AuditColumns = new()
+    {
+        ["At"] = "OccurredAt",
+        ["ActorAccountId"] = "ActorId",
+        ["Kind"] = "Action",
+        ["Note"] = "Reason", ["Notes"] = "Reason",
+        ["ChangesJson"] = "AfterJson", ["PayloadJson"] = "AfterJson",
+        ["Old"] = "BeforeJson", ["New"] = "AfterJson",
+        ["DocumentId"] = "SubjectId", ["AccessId"] = "SubjectId", ["VisitId"] = "SubjectId", ["RequestId"] = "SubjectId",
+        ["DossierId"] = "SubjectId", ["AggregateId"] = "SubjectId", ["AppointmentId"] = "SubjectId",
+        ["TargetId"] = "SubjectNo", ["PatientId"] = "SubjectNo",
+        ["TemplateId"] = "RefId", ["RequestKey"] = "RefId",
+        ["BranchId"] = "RefNo", ["DecidingDentistId"] = "RefNo", ["Version"] = "RefNo", ["DossierVersion"] = "RefNo",
+        ["ChannelType"] = "Code", ["Section"] = "Code", ["StableKey"] = "Code",
+        ["Result"] = "Detail", ["Target"] = "Detail", ["RequesterVerification"] = "Detail",
+    };
+
+    private static readonly Dictionary<string, string> ReceiptColumns = new()
+    {
+        ["ActorAccountId"] = "ActorId", ["OwnerAccountId"] = "ActorId",
+        ["AppointmentId"] = "SubjectId", ["SupportRequestId"] = "SubjectId", ["VisitId"] = "SubjectId",
+        ["AccessId"] = "SubjectId", ["PrescriptionId"] = "SubjectId", ["ResultId"] = "SubjectId",
+        ["DossierId"] = "SubjectId", ["ResourceId"] = "SubjectId", ["SessionId"] = "SubjectId",
+        ["PatientId"] = "RefNo", ["ExpectedVersion"] = "RefNo",
+        ["Command"] = "Code", ["ActorScope"] = "Code",
+        ["CreatedAt"] = "OccurredAt",
+    };
+
+    private static string ColumnFor(Type root, Type type, string property, Type clrType)
+    {
+        if (root == typeof(AuditRecord))
+        {
+            if (property == "Id") return clrType == typeof(long) ? "LegacyNumber" : "LegacyId";
+            // A support request's audit is about the request; the appointment is its secondary reference.
+            if (type == typeof(AppointmentSupportHistory) && property == "AppointmentId") return "RefId";
+            return AuditColumns.GetValueOrDefault(property, property);
+        }
+        return ReceiptColumns.GetValueOrDefault(property, property);
     }
 }
