@@ -43,14 +43,15 @@ public sealed class AppointmentChangeFixture : ApiFixture
 
 public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) : IClassFixture<AppointmentChangeFixture>, IAsyncLifetime
 {
-    private readonly List<int> dueBranches = [];
+    private readonly List<int> testBranches = [];
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync()
     {
-        if (dueBranches.Count == 0) return;
+        if (testBranches.Count == 0) return;
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-        // Staff share a dentist across synthetic branches; release each test's appointments after assertions.
-        await db.Appointments.Where(x => dueBranches.Contains(x.BranchId)).ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled"));
+        // Staff share a dentist across synthetic branches; release every appointment a test left in its branches, so a later
+        // test that needs today's last slots (late in the evening) still finds them.
+        await db.Appointments.Where(x => testBranches.Contains(x.BranchId)).ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled"));
     }
     private sealed record Setup(int BranchId, int DentistId, int SecondDentistId, int ServiceId, int ChairId, DateOnly Date);
     private async Task<Setup> Prepare(bool assistantMember = true, bool today = false)
@@ -65,6 +66,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
             where u.UserName == "assistant.demo" select e).SingleAsync();
         var branch = new SchedulingBranch { Name = "UC06 synthetic " + Guid.NewGuid() };
         db.Add(branch); await db.SaveChangesAsync();
+        testBranches.Add(branch.Id);
         await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = branch.Id, EmployeeId = dentist.Id, CanDentist = true });
         await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = branch.Id, EmployeeId = secondDentist.Id, CanDentist = true });
         if (assistantMember) await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = branch.Id, EmployeeId = assistant.Id });
@@ -138,7 +140,6 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
     private async Task<(Setup Setup, AppointmentResult Source)> DueAppointment()
     {
         var s = await Prepare(today: true);
-        dueBranches.Add(s.BranchId);
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         var id = Guid.NewGuid(); var start = fixture.Clock.Now.AddMinutes(-5); var end = fixture.Clock.Now.AddMinutes(75);
         var patient = new PatientProfile { PatientCode = "NOSHOW-" + id.ToString("N"), FullName = "SYNTHETIC original patient", CreatedAt = start, UpdatedAt = start };
