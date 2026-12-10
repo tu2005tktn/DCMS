@@ -13,6 +13,7 @@ using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Appointments;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
@@ -172,7 +173,7 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         if (request.Result == CareContactRules.Rebooked && (!request.RebookedAppointmentId.HasValue ||
             !await db.Appointments.AsNoTracking().AnyAsync(x => x.Id == request.RebookedAppointmentId &&
                 x.BranchId == task.BranchId && task.PatientId != null && x.PatientId == task.PatientId &&
-                x.Status == "Confirmed", ct))) throw Error("MSG54", 409);
+                x.Status == AppointmentStatuses.Confirmed, ct))) throw Error("MSG54", 409);
         var row = new CareContactAttempt
         {
             TaskId = id, Channel = request.Channel, Result = request.Result,

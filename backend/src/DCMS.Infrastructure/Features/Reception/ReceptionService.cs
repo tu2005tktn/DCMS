@@ -7,6 +7,7 @@ using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Reception;
 using DCMS.Application.Features.Scheduling;
 using DCMS.Domain.Features.Accounts;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Visits;
@@ -24,12 +25,10 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     IAppointmentQueryService appointments, IAvailabilityService availability,
     TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess) : IReceptionService
 {
-    private static readonly string[] AppointmentStatuses = ["Confirmed", "CheckedIn", "InProgress", "Completed", "Cancelled", "NoShow"];
-    private static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static DateOnly ClinicDate(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(ClinicOffset).DateTime);
-    private static DateTimeOffset Midnight(DateOnly date) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
+    private static DateOnly ClinicDate(DateTimeOffset instant) => ClinicTime.DateOf(instant);
+    private static DateTimeOffset Midnight(DateOnly date) => ClinicTime.StartOfDay(date);
     private sealed record Actor(int EmployeeId, bool Assistant, bool CanBackdate);
 
     private async Task<Actor> ActorAsync(int actorId, CancellationToken ct)
@@ -87,7 +86,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     private IQueryable<Appointment> Query(ReceptionQuery q, Actor actor, bool queue, bool anyDate = false)
     {
         if (q.Date.Year is < 2000 or > 2100 || q.Page < 1 || q.Page > 100000 || !new[] { 20, 50, 100 }.Contains(q.PageSize)
-            || q.Keyword?.Length > 100 || q.DentistId is <= 0 || q.Status != null && !(queue ? VisitStatuses.All : AppointmentStatuses).Contains(q.Status)) throw Error("MSG04");
+            || q.Keyword?.Length > 100 || q.DentistId is <= 0 || q.Status != null && !(queue ? VisitStatuses.All : AppointmentStatuses.All).Contains(q.Status)) throw Error("MSG04");
         var from = Midnight(q.Date); var to = Midnight(q.Date.AddDays(1));
         var rows = db.Appointments.AsNoTracking().Where(x => x.BranchId == q.BranchId);
         if (!anyDate) rows = rows.Where(x => x.StartAt >= from && x.StartAt < to);
@@ -110,8 +109,8 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var rows = Query(query, actor, false); var total = await rows.CountAsync(ct);
         var now = clock.GetUtcNow();
         // Work still to do comes first: missed bookings, upcoming ones, patients already in, then closed bookings.
-        var page = await rows.OrderBy(x => x.Status == "Confirmed" ? (x.StartAt <= now ? 0 : 1)
-                : x.Status == "CheckedIn" || x.Status == "InProgress" ? 2 : 3)
+        var page = await rows.OrderBy(x => x.Status == AppointmentStatuses.Confirmed ? (x.StartAt <= now ? 0 : 1)
+                : x.Status == AppointmentStatuses.CheckedIn || x.Status == AppointmentStatuses.InProgress ? 2 : 3)
             .ThenBy(x => x.StartAt).ThenBy(x => x.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
         var items = await AppointmentDtosAsync(page, actor.Assistant, ct);
         return new(items, total, query.Page, query.PageSize, ClinicDate(now), now);
@@ -121,15 +120,19 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var actor = await ScopeAsync(actorId, query.BranchId, false, ct);
         var now = clock.GetUtcNow();
         var rows = Query(query with { Status = null }, actor, false, anyDate: true)
-            .Where(x => x.Status == "Confirmed" && x.EndAt <= now && !db.Visits.Any(v => v.AppointmentId == x.Id));
+            .Where(x => x.Status == AppointmentStatuses.Confirmed && x.EndAt <= now && !db.Visits.Any(v => v.AppointmentId == x.Id));
         var total = await rows.CountAsync(ct);
         var page = await rows.OrderByDescending(x => x.StartAt).ThenBy(x => x.Id)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
         return new(await AppointmentDtosAsync(page, actor.Assistant, ct), total, query.Page, query.PageSize, ClinicDate(now), now);
     }
-    private static string? Ineligible(Appointment a, DateTimeOffset now) =>a.Status != "Confirmed" ? "Lịch không còn ở trạng thái đã xác nhận."
-        : ClinicDate(a.StartAt) != ClinicDate(now) ? "Chỉ tiếp nhận lịch trong ngày hiện tại của phòng khám."
-        : a.EndAt <= now ? "Khoảng đặt lịch đã kết thúc. Vui lòng xếp lại lịch hợp lệ trước khi tiếp nhận." : null;
+    private static string? Ineligible(Appointment a, DateTimeOffset now) => AppointmentRules.CheckInBlocked(a.Status, a.StartAt, a.EndAt, now) switch
+    {
+        null => null,
+        CheckInBlock.NotConfirmed => "Lịch không còn ở trạng thái đã xác nhận.",
+        CheckInBlock.NotToday => "Chỉ tiếp nhận lịch trong ngày hiện tại của phòng khám.",
+        _ => "Khoảng đặt lịch đã kết thúc. Vui lòng xếp lại lịch hợp lệ trước khi tiếp nhận."
+    };
 
     private static string OpenPathFor(Visit v, Appointment a) =>
         v.Purpose == AttendancePurposes.TreatmentContinuation
@@ -239,7 +242,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         }
         var now = clock.GetUtcNow();
         if (a.Version != request.ExpectedVersion) throw Error("MSG41", 409);
-        if (Ineligible(a, now) != null) throw Error(a.Status == "NoShow" ? "MSG36" : "MSG34", 409);
+        if (Ineligible(a, now) != null) throw Error(a.Status == AppointmentStatuses.NoShow ? "MSG36" : "MSG34", 409);
         var arrival = request.ArrivalAt?.ToUniversalTime() ?? now;
         if (arrival > now || ClinicDate(arrival) != ClinicDate(now)) throw Error("MSG04");
         if (request.ArrivalAt.HasValue)
@@ -251,7 +254,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var before = JsonSerializer.Serialize(new { a.PatientId, a.Status, a.Version });
         var visit = new Visit { AppointmentId = a.Id, BranchId = a.BranchId, PatientId = patient.Id, DentistId = a.DentistId,
             ArrivalAt = arrival, RecordedBy = actorId, ArrivalReason = arrivalReason, Purpose = request.Purpose, Note = note };
-        a.PatientId = patient.Id; a.Status = "CheckedIn"; a.Version++;
+        a.PatientId = patient.Id; a.Status = AppointmentStatuses.CheckedIn; a.Version++;
         db.Visits.Add(visit);
         db.Add(new VisitAudit { VisitId = visit.Id, ActorAccountId = actorId, OccurredAt = now, BeforeJson = before,
             AfterJson = JsonSerializer.Serialize(new { visit.PatientId, visit.AppointmentId, visit.ArrivalAt, RecordedAt = now,
@@ -278,7 +281,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         {
             var otherSelf = await db.Appointments
                 .Where(x => x.Id != a.Id && x.BookerAccountId == booker.Id && x.PatientId == null
-                    && x.FamilyMemberId == null && x.Status == "Confirmed")
+                    && x.FamilyMemberId == null && x.Status == AppointmentStatuses.Confirmed)
                 .ToListAsync(ct);
             foreach (var other in otherSelf)
             {
@@ -365,7 +368,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
 
             var otherFamily = await db.Appointments
                 .Where(x => x.Id != a.Id && x.BookerAccountId == booker.Id && x.FamilyMemberId == member.Id
-                    && x.PatientId == null && x.Status == "Confirmed")
+                    && x.PatientId == null && x.Status == AppointmentStatuses.Confirmed)
                 .ToListAsync(ct);
             foreach (var other in otherFamily)
             {

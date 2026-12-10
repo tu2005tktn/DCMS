@@ -5,6 +5,7 @@ using DCMS.Application.Common;
 using DCMS.Application.Features.Scheduling;
 using DCMS.Domain.Features.Scheduling;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Appointments;
 
 namespace DCMS.Infrastructure.Features.Scheduling;
 
@@ -243,7 +244,7 @@ public sealed partial class WorkingScheduleService
     private async Task<AffectedAppointment[]> AffectedRecurring(RecurringCommand c, CancellationToken ct)
     {
         var from = Local(c.Date).ToUniversalTime();
-        var appointments = await db.Appointments.AsNoTracking().Where(r => r.Status == "Confirmed"
+        var appointments = await db.Appointments.AsNoTracking().Where(r => r.Status == AppointmentStatuses.Confirmed
             && r.DentistId == c.DentistId && r.EndAt > from && r.EndAt > clock.GetUtcNow()).ToArrayAsync(ct);
         var affected = new List<AffectedAppointment>();
         foreach (var r in appointments)

@@ -13,6 +13,7 @@ using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Appointments;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
@@ -291,7 +292,7 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
             var before = JsonSerializer.Serialize(new { VisitStatus = entry.Visit.Status, VisitVersion = entry.Visit.Version, AppointmentStatus = entry.Appointment.Status, AppointmentVersion = entry.Appointment.Version });
             entry.Visit.Status = targetStatus;
             entry.Visit.Version++;
-            if (entry.Appointment.Status is "Confirmed" or "CheckedIn" || (complete && entry.Appointment.Status == "InProgress"))
+            if (entry.Appointment.Status is AppointmentStatuses.Confirmed or AppointmentStatuses.CheckedIn || (complete && entry.Appointment.Status == AppointmentStatuses.InProgress))
             {
                 entry.Appointment.Status = targetStatus;
                 entry.Appointment.Version++;
@@ -442,8 +443,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         // An upcoming follow-up appointment of this dossier must be handled before closing it.
         var todayStart = ClinicTime.StartOfDay(ClinicTime.DateOf(clock.GetUtcNow()));
         var todayEnd = todayStart.AddDays(1);
-        if (await db.Appointments.AsNoTracking().AnyAsync(x => x.DossierId == dossierId && (x.Status == "Confirmed"
-            || (x.Status == "CheckedIn" && !db.Visits.Any(v => v.AppointmentId == x.Id
+        if (await db.Appointments.AsNoTracking().AnyAsync(x => x.DossierId == dossierId && (x.Status == AppointmentStatuses.Confirmed
+            || (x.Status == AppointmentStatuses.CheckedIn && !db.Visits.Any(v => v.AppointmentId == x.Id
                 && v.Purpose == DCMS.Domain.Features.Visits.AttendancePurposes.TreatmentContinuation
                 && v.ArrivalAt >= todayStart && v.ArrivalAt < todayEnd))), ct)) throw Error("MSG55", 409);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);

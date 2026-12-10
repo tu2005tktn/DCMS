@@ -11,7 +11,6 @@ namespace DCMS.Infrastructure.Features.Scheduling;
 public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IWorkingScheduleService, IAvailabilityService
 {
     public const long TransactionLock = 90403;
-    private static readonly string[] OccupiedStatuses = ["Confirmed", "CheckedIn", "InProgress"];
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
     private static DateOnly Monday(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
     private static DateTimeOffset Local(DateOnly date, int minute = 0) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).AddMinutes(minute);
@@ -113,7 +112,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         await ValidateQuery(q with { DentistId = dentists[0] }, isPublic, ct);
         var from = Local(q.Date).ToUniversalTime(); var to = from.AddDays(1);
         var load = await db.Appointments.AsNoTracking()
-            .Where(x => x.BranchId == q.BranchId && OccupiedStatuses.Contains(x.Status) && x.StartAt < to && x.EndAt > from)
+            .Where(x => x.BranchId == q.BranchId && AppointmentStatuses.Active.Contains(x.Status) && x.StartAt < to && x.EndAt > from)
             .GroupBy(x => x.DentistId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         var chosen = new Dictionary<DateTimeOffset, AvailabilitySlot>();
         foreach (var dentistId in dentists.OrderBy(id => load.GetValueOrDefault(id)).ThenBy(id => id))
@@ -187,7 +186,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
             Periods(main),
             Periods(assistant),
             await db.SchedulingChairs.AsNoTracking().Where(x => x.BranchId == q.BranchId && x.Active).OrderBy(x => x.Id).ToArrayAsync(ct),
-            await db.Appointments.AsNoTracking().Where(x => OccupiedStatuses.Contains(x.Status) && x.StartAt < to && x.EndAt > from).ToArrayAsync(ct));
+            await db.Appointments.AsNoTracking().Where(x => AppointmentStatuses.Active.Contains(x.Status) && x.StartAt < to && x.EndAt > from).ToArrayAsync(ct));
     }
     private AvailabilitySlot? Evaluate(AvailabilityQuery q, bool isPublic, DateTimeOffset start, int? chairId, int? patientId, Guid? exclude, Resources data, bool throwOnConflict = false)
     {
@@ -217,7 +216,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         await Lock(ct);
         var a = await db.Appointments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == appointmentId, ct)
             ?? throw Error("MSG36", 409);
-        if (a.Status != "Confirmed") throw Error("MSG36", 409);
+        if (a.Status != AppointmentStatuses.Confirmed) throw Error("MSG36", 409);
         var start = a.StartAt.ToOffset(TimeSpan.FromHours(7));
         var q = new AvailabilityQuery(a.BranchId, a.DentistId, a.ServiceId, DateOnly.FromDateTime(start.DateTime),
             (int)(a.EndAt - a.StartAt).TotalMinutes);

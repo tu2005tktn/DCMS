@@ -4,6 +4,7 @@ using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Appointments;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
@@ -45,7 +46,7 @@ public sealed partial class TreatmentDossierService
 
         // A dossier is booked when it already has an upcoming follow-up appointment.
         var appointments = (await db.Appointments.AsNoTracking().Where(x => x.DossierId.HasValue && dossierIds.Contains(x.DossierId.Value)
-            && (x.Status == "Confirmed" || x.Status == "CheckedIn" || x.Status == "InProgress")).OrderBy(x => x.StartAt).ToListAsync(ct))
+            && AppointmentStatuses.Active.Contains(x.Status)).OrderBy(x => x.StartAt).ToListAsync(ct))
             .GroupBy(x => x.DossierId!.Value).ToDictionary(x => x.Key, x => x.First());
 
         var today = DCMS.Domain.Common.ClinicTime.DateOf(clock.GetUtcNow());

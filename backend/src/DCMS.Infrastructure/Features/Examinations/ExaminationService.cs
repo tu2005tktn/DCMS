@@ -10,6 +10,7 @@ using DCMS.Infrastructure.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using static DCMS.Infrastructure.Features.Examinations.ClinicalAccess;
+using DCMS.Domain.Features.Appointments;
 
 namespace DCMS.Infrastructure.Features.Examinations;
 
@@ -109,21 +110,21 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
         var e = await db.Set<VisitExamination>().SingleOrDefaultAsync(x => x.VisitId == visitId, ct);
         if (action == "Complete") {
             var request = (CompleteExaminationVisit)payload;
-            if (!request.WorkReviewed || e == null || v.Status != VisitStatuses.ExaminationConfirmed || a.Status != "InProgress") throw new BusinessException(409, SystemMessages.Get("MSG56", field: "hoàn tất phiếu khám và kiểm tra công việc trước khi kết thúc lượt"));
+            if (!request.WorkReviewed || e == null || v.Status != VisitStatuses.ExaminationConfirmed || a.Status != AppointmentStatuses.InProgress) throw new BusinessException(409, SystemMessages.Get("MSG56", field: "hoàn tất phiếu khám và kiểm tra công việc trước khi kết thúc lượt"));
             if (await db.Investigations.AnyAsync(x => x.VisitId == visitId && x.State != "Reviewed" && x.State != "Cancelled", ct))
                 throw new BusinessException(409, SystemMessages.Get("MSG56",field:"còn chỉ định cận lâm sàng chưa được bác sĩ đọc hoặc hủy") with { Field = "investigations" });
             var content = Dto(e, v.Status).Content;
             if (!HasDiagnosis(content) || string.IsNullOrWhiteSpace(content.Disposition)) throw new BusinessException(409, SystemMessages.Get("MSG56", field: "phiếu khám còn thiếu chẩn đoán hoặc hướng xử trí"));
-            v.Status = VisitStatuses.Completed; a.Status = "Completed"; a.Version++;
+            v.Status = VisitStatuses.Completed; a.Status = AppointmentStatuses.Completed; a.Version++;
         } else if (save == null) {
-            if (v.Status != VisitStatuses.Queued || a.Status != "CheckedIn") throw Error("MSG34", 409);
-            v.Status = VisitStatuses.InProgress; a.Status = "InProgress"; a.Version++;
+            if (v.Status != VisitStatuses.Queued || a.Status != AppointmentStatuses.CheckedIn) throw Error("MSG34", 409);
+            v.Status = VisitStatuses.InProgress; a.Status = AppointmentStatuses.InProgress; a.Version++;
         } else {
             if (action == "Amend") {
                 var amendment = (AmendExamination)payload;
                 if (e == null || !VisitStatuses.HasConfirmedExamination.Contains(v.Status)) throw Error("MSG34", 409);
                 if (string.IsNullOrWhiteSpace(amendment.Reason) || amendment.Reason.Length > 1000) throw new BusinessException(400, SystemMessages.Get("MSG04", field: "Lý do đính chính (tối đa 1000 ký tự)"));
-            } else if (v.Status != VisitStatuses.InProgress || a.Status != "InProgress") throw Error("MSG34", 409);
+            } else if (v.Status != VisitStatuses.InProgress || a.Status != AppointmentStatuses.InProgress) throw Error("MSG34", 409);
             if (save.Confirm && await db.Investigations.AnyAsync(x => x.VisitId == visitId && x.RequiredForDiagnosis && x.State != "Reviewed" && x.State != "Cancelled", ct))
                 throw new BusinessException(409, SystemMessages.Get("MSG56",field:"cần nhận và đọc kết quả cận lâm sàng trước khi hoàn tất khám") with { Field = "investigations" });
             Validate(save.Content, save.Confirm);

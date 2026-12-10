@@ -59,9 +59,9 @@ public sealed class AppointmentNotificationDispatcher(
 
             await SupersedeRemindersAsync(appointment.Id, ct);
             var cancelled = item.EventType.Contains("cancel", StringComparison.OrdinalIgnoreCase)
-                || appointment.Status == "Cancelled";
-            var noShow = item.EventType.Equals("appointment.no_show", StringComparison.OrdinalIgnoreCase) || appointment.Status == "NoShow";
-            if (!cancelled && !noShow && appointment.Status == "Confirmed")
+                || appointment.Status == AppointmentStatuses.Cancelled;
+            var noShow = item.EventType.Equals("appointment.no_show", StringComparison.OrdinalIgnoreCase) || appointment.Status == AppointmentStatuses.NoShow;
+            if (!cancelled && !noShow && appointment.Status == AppointmentStatuses.Confirmed)
                 await ScheduleRemindersAsync(appointment, ct);
 
             if (item.EventType.Equals("appointment.attendance", StringComparison.OrdinalIgnoreCase))
@@ -111,7 +111,7 @@ public sealed class AppointmentNotificationDispatcher(
             var appointment = await db.Appointments.SingleAsync(x => x.Id == candidate.AppointmentId, ct);
             var reminder = appointment.Reminders.Single(x => x.Id == candidate.Id);
             if (appointment == null || appointment.Version != reminder.AppointmentVersion
-                || appointment.Status != "Confirmed" ||
+                || appointment.Status != AppointmentStatuses.Confirmed ||
                 !(await RecipientsAsync(appointment, ct)).Contains(reminder.AccountId))
             {
                 reminder.Status = "Superseded"; reminder.ProcessedAt = now;

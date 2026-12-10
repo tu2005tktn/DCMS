@@ -73,7 +73,7 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
         var actorNames = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
         var now = clock.GetUtcNow();
-        var upcoming = await db.Set<Appointment>().AsNoTracking().Where(x => x.PatientId != null && patientIds.Contains(x.PatientId.Value) && x.Status == "Confirmed" && x.StartAt >= now)
+        var upcoming = await db.Set<Appointment>().AsNoTracking().Where(x => x.PatientId != null && patientIds.Contains(x.PatientId.Value) && x.Status == AppointmentStatuses.Confirmed && x.StartAt >= now)
             .GroupBy(x => x.PatientId!.Value).Select(g => new { PatientId = g.Key, At = g.Min(x => x.StartAt) }).ToDictionaryAsync(x => x.PatientId, x => x.At, ct);
 
         var search = q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";

@@ -469,6 +469,18 @@ public sealed class RulesMethodTests
         Assert.Equal(noShow, AppointmentRules.CanMarkNoShow(status, Now.AddMinutes(minutes), Now));
     }
 
+    // Booking of 60 minutes; Now = 09:00 clinic time.
+    [Theory]
+    [InlineData("UT-RUL-211 Hẹn 09:30 hôm nay", "Confirmed", 30, null)]
+    [InlineData("UT-RUL-212 Hẹn 08:30 hôm nay, khách tới trễ trong giờ hẹn", "Confirmed", -30, null)]
+    [InlineData("UT-RUL-213 Hẹn 08:00 hôm nay, vừa hết giờ (biên)", "Confirmed", -60, CheckInBlock.Ended)]
+    [InlineData("UT-RUL-214 Hẹn ngày mai", "Confirmed", 1440, CheckInBlock.NotToday)]
+    [InlineData("UT-RUL-215 Hẹn 23:30 hôm qua giờ phòng khám", "Confirmed", -570, CheckInBlock.NotToday)]
+    [InlineData("UT-RUL-216 Đã ghi vắng mặt", "NoShow", 30, CheckInBlock.NotConfirmed)]
+    [InlineData("UT-RUL-217 Đã tiếp nhận", "CheckedIn", 30, CheckInBlock.NotConfirmed)]
+    public void CheckInBlocked(string caseName, string status, int minutes, CheckInBlock? expected) =>
+        Assert.Equal(expected, AppointmentRules.CheckInBlocked(status, Now.AddMinutes(minutes), Now.AddMinutes(minutes + 60), Now));
+
     [Fact]
     public void NoShowUndoableSince_UT_RUL_160_is_clinic_midnight_in_utc() =>
         Assert.Equal(new DateTimeOffset(2030, 1, 9, 17, 0, 0, TimeSpan.Zero), AppointmentRules.NoShowUndoableSince(Now));

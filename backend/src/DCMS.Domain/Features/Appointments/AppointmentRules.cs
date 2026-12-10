@@ -58,6 +58,8 @@ public static class AppointmentChangeActions
     public const string UndoNoShow = "UNDO_NO_SHOW";
 }
 
+public enum CheckInBlock { NotConfirmed, NotToday, Ended }
+
 public static partial class AppointmentRules
 {
     public const int LeadTimeMinutes = 60;
@@ -95,6 +97,14 @@ public static partial class AppointmentRules
 
     // A mistaken no-show can be reverted only on the clinic day it was recorded: from this instant on.
     public static DateTimeOffset NoShowUndoableSince(DateTimeOffset now) => ClinicTime.StartOfDay(ClinicTime.DateOf(now));
+
+    // Why reception cannot check the patient in, or null when it can: only a confirmed booking of the current clinic
+    // day whose time has not ended.
+    public static CheckInBlock? CheckInBlocked(string status, DateTimeOffset start, DateTimeOffset end, DateTimeOffset now) =>
+        status != AppointmentStatuses.Confirmed ? CheckInBlock.NotConfirmed
+        : ClinicTime.DateOf(start) != ClinicTime.DateOf(now) ? CheckInBlock.NotToday
+        : end <= now ? CheckInBlock.Ended
+        : null;
 
     // A booking of today whose start has passed while it is still confirmed (the patient is late or missing).
     public static bool MissedToday(string status, DateTimeOffset start, DateTimeOffset now) =>
