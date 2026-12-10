@@ -1,6 +1,6 @@
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Infrastructure.Features.Settings;
+using DCMS.Infrastructure.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Xunit;
 

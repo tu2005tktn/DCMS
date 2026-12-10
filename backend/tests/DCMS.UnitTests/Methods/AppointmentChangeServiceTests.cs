@@ -1,7 +1,7 @@
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Scheduling;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
@@ -93,7 +93,7 @@ public sealed class AppointmentChangeServiceTests
         var db = CreateTestKit.NewSqliteDb();
         db.Database.ExecuteSqlRaw("PRAGMA foreign_keys = OFF"); // unit test: only the service logic, not DB constraints
         foreach (var role in AccountRoles.Staff)
-            db.Set<DCMS.Domain.Features.Settings.AccessGroup>().Add(new() { RecordKind = "IdentityRole", IdentityRoleId = Array.IndexOf(AccountRoles.Staff, role) + 1, Code = role, Name = role, BaseRole = role });
+            db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>().Add(new() { RecordKind = "IdentityRole", IdentityRoleId = Array.IndexOf(AccountRoles.Staff, role) + 1, Code = role, Name = role, BaseRole = role });
         await db.SaveChangesAsync();
         var assistant = await CreateTestKit.SeedStaffAsync(db, "assistant", AccountRoles.ClinicAssistant, 1);
         var dentist = await CreateTestKit.SeedStaffAsync(db, "dentist", AccountRoles.Dentist, 1);

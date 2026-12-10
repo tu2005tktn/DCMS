@@ -1,24 +1,7 @@
 using System.Text.Json.Serialization;
 
-namespace DCMS.Application.Features.Settings;
+namespace DCMS.Application.Features.SystemSettings;
 
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record RequiredPatientFields(bool ProfileDate = false, bool Gender = false, bool BirthDate = false,
-    bool Address = false, bool Phone = false, bool CustomerGroup = false, bool Source = false);
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record PatientCodePolicy(string Mode = "AutoWithManualOverride", string Prefix = "BN");
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ReceiptPrintPolicy(bool InternalUseNote = false, bool ShowReceiptNumber = true,
-    bool PatientAddress = false, bool PatientPhone = false, bool PaymentMethod = true, bool DentistAssistant = false,
-    bool TotalFee = true, bool Discount = true, bool PreviouslyPaid = true, bool Remaining = true,
-    bool PatientTotalOutstanding = false, bool SignatureLines = true, bool DefaultPayerToPatient = false,
-    bool DefaultCollectorToActor = false, bool PaymentNote = true);
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record GeneralSettings(int StaffIdleTimeoutMinutes, RequiredPatientFields RequiredFields,
-    PatientCodePolicy PatientCode, ReceiptPrintPolicy ReceiptPrint)
-{
-    public static GeneralSettings Default => new(20, new(), new(), new());
-}
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record StateCommand(int ExpectedVersion, Guid RequestKey, bool Active, string Reason);
 public sealed record ReferenceDto(Guid Id, string Kind, string Name, string? Code, string? Description, bool Active,
@@ -38,7 +21,7 @@ public sealed record StaffAccessDto(int EmployeeId, int AccountId, string Name, 
     Guid? GroupId, int AssignmentVersion, int[] BranchIds, string[]? Roles = null, int[]? MembershipBranchIds = null);
 public sealed record SectionCapability(string Key, string Label, string Path, string[] Actions);
 public sealed record ScopeBranch(int Id, string Name);
-public sealed record SettingsCapabilities(string ClinicScope, SectionCapability[] Sections, string[] Permissions,
+public sealed record SettingsAccessCapabilities(string ClinicScope, SectionCapability[] Sections, string[] Permissions,
     int[] BranchIds, bool Owner, ScopeBranch[] Branches);
 public sealed record GrantDefinition(string Key, string Label, string? RequiredRole, string? Parent);
 public sealed record GrantOption(string Key, string Label, string? RequiredRole, string? Parent, string[] AllowedBaseRoles);
@@ -57,7 +40,7 @@ public interface ISettingsAccess
 }
 public interface ISettingsService
 {
-    Task<SettingsCapabilities> CapabilitiesAsync(int actor, CancellationToken ct);
+    Task<SettingsAccessCapabilities> CapabilitiesAsync(int actor, CancellationToken ct);
     Task<GroupDto[]> GroupsAsync(int actor, CancellationToken ct);
     Task<object> GroupPreviewAsync(int actor, Guid id, GroupCommand command, CancellationToken ct);
     Task<GroupDto> SaveGroupAsync(int actor, Guid? id, GroupCommand command, CancellationToken ct);

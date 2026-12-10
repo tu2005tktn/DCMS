@@ -18,7 +18,7 @@ using DCMS.Domain.Features.Appointments;
 namespace DCMS.Infrastructure.Features.Treatment;
 
 public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUser> users,
-    TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : ICareTaskService
+    TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : ICareTaskService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400) =>

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Patients;
@@ -84,7 +84,7 @@ public sealed class TreatmentSheetServiceTests
     {
         var pg = await CreateTestKit.NewPostgresDbAsync();
         var db = pg.Db;
-        var group = db.Set<DCMS.Domain.Features.Settings.AccessGroup>();
+        var group = db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>();
         foreach (var role in AccountRoles.Staff)
             if (!await group.IgnoreQueryFilters().AnyAsync(x => x.RecordKind == "IdentityRole" && x.Name == role))
                 group.Add(new() { RecordKind = "IdentityRole", IdentityRoleId = 100 + Array.IndexOf(AccountRoles.Staff, role), Code = role, Name = role, BaseRole = role });
@@ -403,7 +403,7 @@ public sealed class TreatmentSheetServiceTests
     {
         await using var env = await NewEnv();
         var plan = await env.Draft();
-        var lookup = new DCMS.Infrastructure.Features.Settings.BranchScopeLookup(env.Db);
+        var lookup = new DCMS.Infrastructure.Features.SystemSettings.BranchScopeLookup(env.Db);
 
         Assert.Equal("Plan", await lookup.SheetDraftKindAsync(plan, default));
         Assert.Null(await lookup.SheetDraftKindAsync(Guid.NewGuid(), default));

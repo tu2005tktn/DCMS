@@ -16,7 +16,7 @@ namespace DCMS.Infrastructure.Features.Appointments;
 // Read side of UC-05 for S10/S12 (staff) and S14/S16 (patient app). Every request recomputes the actor's scope;
 // filters and IDs from the client never widen it. Contract: docs/implementation/UC04-05-S10-S11.md.
 public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock,
-    IConfiguration configuration, DCMS.Application.Features.Settings.ISettingsAccess access) : IAppointmentQueryService
+    IConfiguration configuration, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IAppointmentQueryService
 {
     private static readonly int[] PageSizes = [20, 50, 100];
 

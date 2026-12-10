@@ -14,7 +14,7 @@ namespace DCMS.Infrastructure.Features.Treatment;
 
 // Records the fee of an activity the dossier sheet has just added (docs/specs/CLINICAL-ACTIVITY-TABLE-SIMPLIFICATION.vi.md).
 public sealed class ClinicalWorkService(DcmsDbContext db, UserManager<ApplicationUser> users, IClinicalChargePort charges,
-    TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess) : IClinicalWorkService
+    TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess) : IClinicalWorkService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400) =>

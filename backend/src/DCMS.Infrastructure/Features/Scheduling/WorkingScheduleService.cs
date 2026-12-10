@@ -9,7 +9,7 @@ using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Scheduling;
 
-public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IWorkingScheduleService, IAvailabilityService
+public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IWorkingScheduleService, IAvailabilityService
 {
     public const long TransactionLock = 90403;
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));

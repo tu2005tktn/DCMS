@@ -1,8 +1,8 @@
 using System.Text.Json;
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 
-namespace DCMS.Api.Features.Settings;
+namespace DCMS.Api.Features.SystemSettings;
 
 // Reads which branch a request targets (body, route, query, or the record behind a route id) and rejects it with
 // MSG05 when that branch is outside the staff member's granted branches. Record lookups go through IBranchScopeLookup.

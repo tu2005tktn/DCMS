@@ -17,7 +17,7 @@ using DCMS.Domain.Common;
 namespace DCMS.Infrastructure.Features.Examinations;
 
 public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, IReceptionService reception,
-    IClinicalDocumentService documents, TimeProvider clock, IInvestigationService investigations, DCMS.Application.Features.Settings.ISettingsAccess permissions) : IExaminationService
+    IClinicalDocumentService documents, TimeProvider clock, IInvestigationService investigations, DCMS.Application.Features.SystemSettings.ISettingsAccess permissions) : IExaminationService
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     internal static string Hash(object value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));

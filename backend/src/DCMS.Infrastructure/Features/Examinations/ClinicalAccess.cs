@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Examinations;
 
-public sealed class ClinicalAccess(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess)
+public sealed class ClinicalAccess(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess)
 {
     public static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
     public async Task<bool> BranchAsync(int actorId, int branchId, bool dentistOnly, CancellationToken ct, string? permission = null)

@@ -1,9 +1,9 @@
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 
-namespace DCMS.Api.Features.Settings;
+namespace DCMS.Api.Features.SystemSettings;
 
 public sealed class ScreenPermissionMiddleware(RequestDelegate next)
 {

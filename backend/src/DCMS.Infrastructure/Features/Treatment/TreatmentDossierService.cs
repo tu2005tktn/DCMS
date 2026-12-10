@@ -18,7 +18,7 @@ using DCMS.Domain.Features.Appointments;
 namespace DCMS.Infrastructure.Features.Treatment;
 
 public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManager<ApplicationUser> users,
-    TimeProvider clock, ITreatmentFinancialSummaryPort financialPort, IClinicalWorkService clinicalWork, DCMS.Application.Features.Settings.ISettingsAccess access) : ITreatmentDossierService
+    TimeProvider clock, ITreatmentFinancialSummaryPort financialPort, IClinicalWorkService clinicalWork, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : ITreatmentDossierService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400) =>

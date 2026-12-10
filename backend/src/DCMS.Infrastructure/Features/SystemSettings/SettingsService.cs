@@ -1,25 +1,25 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using static DCMS.Infrastructure.Features.Settings.SettingsAccess;
+using static DCMS.Infrastructure.Features.SystemSettings.SettingsAccess;
 
-namespace DCMS.Infrastructure.Features.Settings;
+namespace DCMS.Infrastructure.Features.SystemSettings;
 
 public sealed class SettingsService(DcmsDbContext db, ISettingsAccess access, UserManager<ApplicationUser> users, TimeProvider clock) : ISettingsService
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     static string Normalize(string value) => value.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant();
     static void Reason(string? reason) { if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000) throw Error("MSG02",field:"lý do"); }
-    public async Task<SettingsCapabilities> CapabilitiesAsync(int actor, CancellationToken ct) {
+    public async Task<SettingsAccessCapabilities> CapabilitiesAsync(int actor, CancellationToken ct) {
         var state = await access.RequireAsync(actor,"settings.read",ct);
         var sections = SettingsGrants.CatalogKinds.Select((kind,i) => new SectionCapability(kind,SettingsGrants.CatalogLabels[i],$"/settings/{kind}",state.Permissions.Where(x => x.StartsWith($"catalog.{kind}.")).Select(x => x.Split('.').Last()).ToArray()))
             .Where(x => x.Actions.Contains("read")).ToList();

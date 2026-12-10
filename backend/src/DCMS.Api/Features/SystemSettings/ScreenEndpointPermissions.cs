@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DCMS.Api.Features.Settings;
+namespace DCMS.Api.Features.SystemSettings;
 
 public sealed record ScreenEndpointRule(string[] AnyOf, string? Baseline = null)
 {

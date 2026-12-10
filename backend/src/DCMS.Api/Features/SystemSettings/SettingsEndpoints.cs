@@ -1,8 +1,8 @@
 using DCMS.Api.Features.Authentication;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using Microsoft.AspNetCore.Mvc;
 
-namespace DCMS.Api.Features.Settings;
+namespace DCMS.Api.Features.SystemSettings;
 
 public static class SettingsEndpoints
 {
@@ -32,7 +32,7 @@ public static class SettingsEndpoints
         });
         groups.MapGet("/staff", async (HttpContext c, ISettingsService s, CancellationToken ct) => Results.Ok(await s.StaffAsync(Actor(c), ct)));
         groups.MapGet("/{id:guid}", async (HttpContext c, Guid id, ISettingsService s, CancellationToken ct) =>
-            Results.Ok((await s.GroupsAsync(Actor(c), ct)).SingleOrDefault(x => x.Id == id) ?? throw Infrastructure.Features.Settings.SettingsAccess.Error("MSG42", 404)));
+            Results.Ok((await s.GroupsAsync(Actor(c), ct)).SingleOrDefault(x => x.Id == id) ?? throw Infrastructure.Features.SystemSettings.SettingsAccess.Error("MSG42", 404)));
         groups.MapPost("/", async (HttpContext c, GroupCommand command, ISettingsService s, CancellationToken ct) => Results.Ok(await s.SaveGroupAsync(Actor(c), null, command, ct)));
         groups.MapPut("/{id:guid}", async (HttpContext c, Guid id, GroupCommand command, ISettingsService s, CancellationToken ct) => Results.Ok(await s.SaveGroupAsync(Actor(c), id, command, ct)));
         groups.MapPost("/{id:guid}/preview", async (HttpContext c, Guid id, GroupCommand command, ISettingsService s, CancellationToken ct) => Results.Ok(await s.GroupPreviewAsync(Actor(c), id, command, ct)));

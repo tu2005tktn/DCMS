@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
-using DCMS.Api.Features.Settings;
+using DCMS.Api.Features.SystemSettings;
 using DCMS.Application.Features.Authentication;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Features.Accounts;

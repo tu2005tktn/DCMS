@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
-public sealed class ServicePriceService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.Settings.ISettingsAccess access) : IServicePriceService
+public sealed class ServicePriceService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IServicePriceService
 {
     private static BusinessException Error(string code, int status) => new(status, SystemMessages.Get(code));
 

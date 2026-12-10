@@ -1,10 +1,10 @@
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace DCMS.Infrastructure.Features.Settings;
+namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // Queries behind the screen-permission branch check (Api ScreenPermissionScope). Each returns the owning branch of one
 // record, or null when the record does not exist; the caller decides what a missing record means.

@@ -12,7 +12,7 @@ using static DCMS.Infrastructure.Features.PatientLinks.PatientLinkSupport;
 namespace DCMS.Infrastructure.Features.PatientLinks;
 
 // S08: only an active Clinic Assistant with an employee profile decides; every decision rechecks state in one transaction.
-public sealed class PatientLinkReviewService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.Settings.ISettingsAccess access) : IPatientLinkReviewService
+public sealed class PatientLinkReviewService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IPatientLinkReviewService
 {
     public async Task<LinkQueuePage> QueueAsync(string? status, DateOnly? from, DateOnly? to, string? keyword,
         int page, int pageSize, CancellationToken ct)

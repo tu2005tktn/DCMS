@@ -1,6 +1,6 @@
 using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Scheduling;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 
 namespace DCMS.UnitTests.Methods;
 

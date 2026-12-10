@@ -11,7 +11,7 @@ using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;

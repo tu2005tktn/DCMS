@@ -1,6 +1,6 @@
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Authentication;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Accounts;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;

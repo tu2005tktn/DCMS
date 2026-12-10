@@ -2,7 +2,7 @@ using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Domain.Features.Visits;
-using DCMS.Infrastructure.Features.Settings;
+using DCMS.Infrastructure.Features.SystemSettings;
 using DCMS.UnitTests.Create;
 using Xunit;
 

@@ -15,7 +15,7 @@ using Npgsql;
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // S58 danh mục tham chiếu (docs/specs/S58-REFERENCE-CATALOGS.md).
-public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IReferenceCatalogService
+public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IReferenceCatalogService
 {
     private static readonly int[] PageSizes = [20, 50, 100];
     private const string Impact = "Mục sẽ không còn được chọn cho giao dịch mới; dữ liệu đã ghi giữ nguyên.";
@@ -36,7 +36,7 @@ public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManage
     private async Task AuthorizeAsync(int actorId, string kind, string action, CancellationToken ct)
     {
         Kind(kind);
-        if (DCMS.Application.Features.Settings.SettingsGrants.CatalogKinds.Contains(kind)) await access.RequireAsync(actorId, $"catalog.{kind}.{action}", ct);
+        if (DCMS.Application.Features.SystemSettings.SettingsGrants.CatalogKinds.Contains(kind)) await access.RequireAsync(actorId, $"catalog.{kind}.{action}", ct);
         else if (!(await RolesAsync(actorId)).Contains(AccountRoles.ClinicOwner)) throw Error("MSG05", 403);
     }
 

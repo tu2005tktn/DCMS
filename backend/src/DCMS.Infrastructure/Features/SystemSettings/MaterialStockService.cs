@@ -9,7 +9,7 @@ using DCMS.Domain.Common;
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // Docs: docs/specs/MATERIAL-STOCK.md. Read-only views; writes happen inside treatment activity commands.
-public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Features.Settings.ISettingsAccess access) : IMaterialStockService
+public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IMaterialStockService
 {
     private static string Search(string? q) => q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";
     private static BusinessException Bad() => new(400, SystemMessages.Get("MSG04"));

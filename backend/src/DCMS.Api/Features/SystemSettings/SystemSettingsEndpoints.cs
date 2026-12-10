@@ -1,5 +1,4 @@
 using DCMS.Api.Features.Authentication;
-using DCMS.Application.Features.Settings;
 using DCMS.Application.Features.SystemSettings;
 using Microsoft.AspNetCore.Mvc;
 namespace DCMS.Api.Features.SystemSettings;

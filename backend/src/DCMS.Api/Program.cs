@@ -119,7 +119,7 @@ builder.Services.AddSignalR(options =>
 });
 builder.Services.AddScoped<INotificationStore, EfNotificationStore>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
-builder.Services.AddScoped<DCMS.Api.Features.Settings.ScreenPermissionScope>();
+builder.Services.AddScoped<DCMS.Api.Features.SystemSettings.ScreenPermissionScope>();
 builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services.AddHostedService<AppointmentNotificationWorker>();
 
@@ -142,7 +142,7 @@ if (args.Contains("--migrate") || args.Contains("--seed-demo"))
         await scope.ServiceProvider.GetRequiredService<DevelopmentPatientLinkSeeder>().SeedAsync();
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Scheduling.DevelopmentSchedulingSeeder>().SeedAsync();
         // Access groups need the branch memberships seeded just above (docs/specs/PERMISSION-MATRIX-SEED.md).
-        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
+        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentAccessGroupSeeder>().SeedAsync());
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Appointments.DevelopmentAppointmentSeeder>().SeedAsync();
         Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Prescriptions.DevelopmentPrescriptionSeeder>().SeedAsync());
     }
@@ -162,7 +162,7 @@ if (args.Contains("--seed-access-groups"))
 {
     if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
     using var accessScope = app.Services.CreateScope();
-    Console.WriteLine(await accessScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
+    Console.WriteLine(await accessScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentAccessGroupSeeder>().SeedAsync());
     return;
 }
 
@@ -191,12 +191,12 @@ app.Use(async (context, next) =>
 });
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseMiddleware<DCMS.Api.Features.Settings.ScreenPermissionMiddleware>();
+app.UseMiddleware<DCMS.Api.Features.SystemSettings.ScreenPermissionMiddleware>();
 app.MapHealthEndpoints();
 app.MapAuthenticationEndpoints();
 app.MapRecoveryEndpoints();
 app.MapAccountEndpoints();
-DCMS.Api.Features.Settings.SettingsEndpoints.MapSettingsEndpoints(app);
+DCMS.Api.Features.SystemSettings.SettingsEndpoints.MapSettingsEndpoints(app);
 DCMS.Api.Features.Prescriptions.PrescriptionEndpoints.MapPrescriptionEndpoints(app);
 app.MapPatientLinkEndpoints();
 DCMS.Api.Features.FamilyMembers.FamilyMemberEndpoints.MapFamilyMemberEndpoints(app);

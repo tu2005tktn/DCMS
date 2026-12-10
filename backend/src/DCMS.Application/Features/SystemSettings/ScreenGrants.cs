@@ -1,6 +1,6 @@
 using DCMS.Domain.Features.Accounts;
 
-namespace DCMS.Application.Features.Settings;
+namespace DCMS.Application.Features.SystemSettings;
 
 // Screen/action grants complement the feature services' clinical, status and membership checks.
 public static class ScreenGrants

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DCMS.Infrastructure.Features.Treatment;
 
 // Docs: docs/specs/WORK-SERVICE-STATISTICS.md. Aggregated in memory at single-clinic scale; one group per treatment dossier.
-public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IWorkStatisticsService
+public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IWorkStatisticsService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private sealed record Snapshot(Guid ActivityId, int SheetVersion, ActivityDto Activity);

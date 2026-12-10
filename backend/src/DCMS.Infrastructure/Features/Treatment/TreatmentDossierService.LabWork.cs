@@ -29,7 +29,7 @@ public sealed partial class TreatmentDossierService
     private DateOnly VnToday() => DCMS.Domain.Common.ClinicTime.DateOf(clock.GetUtcNow());
 
     // BranchIds is already limited to the actor's own active branches (owner: all active; others: membership ∩ access-group branches).
-    private IQueryable<LabOrder> LabScope(Application.Features.Settings.PermissionState scope, int? branchId = null) =>
+    private IQueryable<LabOrder> LabScope(Application.Features.SystemSettings.PermissionState scope, int? branchId = null) =>
         from x in db.LabOrders
         join a in db.ClinicalActivities on x.ActivityId equals a.Id
         join d in db.TreatmentDossiers on a.DossierId equals d.Id
@@ -86,7 +86,7 @@ public sealed partial class TreatmentDossierService
         return new(items, total, page, pageSize, counts, labs, dentists);
     }
 
-    private async Task<LabOrder> ScopedLabOrderAsync(Application.Features.Settings.PermissionState scope, Guid id, bool track, CancellationToken ct) =>
+    private async Task<LabOrder> ScopedLabOrderAsync(Application.Features.SystemSettings.PermissionState scope, Guid id, bool track, CancellationToken ct) =>
         await (track ? db.LabOrders : db.LabOrders.AsNoTracking())
             .SingleOrDefaultAsync(x => x.Id == id && (
                 from a in db.ClinicalActivities

@@ -1,12 +1,12 @@
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace DCMS.Infrastructure.Features.Settings;
+namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // Development seed of the dynamic permissions (access groups) from the role/action matrix in
 // docs/specs/PERMISSION-MATRIX-SEED.md. One group per staff role; demo staff without a group are assigned to the group of

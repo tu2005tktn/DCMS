@@ -25,7 +25,7 @@ namespace DCMS.Infrastructure.Features.Reception;
 
 public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUser> users,
     IAppointmentQueryService appointments, IAvailabilityService availability,
-    TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess) : IReceptionService
+    TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess) : IReceptionService
 {
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.FamilyMembers;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Patients;

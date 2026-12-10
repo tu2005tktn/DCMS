@@ -1,6 +1,6 @@
 using DCMS.Domain.Features.Accounts;
 
-namespace DCMS.Application.Features.Settings;
+namespace DCMS.Application.Features.SystemSettings;
 
 public static class SettingsGrants
 {

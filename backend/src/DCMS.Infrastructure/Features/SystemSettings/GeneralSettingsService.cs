@@ -35,7 +35,7 @@ internal static class ClinicSettingsStore
     public static GeneralSettings Read(string json) => JsonSerializer.Deserialize<GeneralSettings>(json, Json) ?? GeneralSettings.Default;
 }
 
-public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IGeneralSettingsService
+public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IGeneralSettingsService
 {
     private static readonly Guid Resource = new("00000000-0000-4000-8000-000000000058");
     private static readonly int[] IdleChoices = [5, 10, 20, 30, 60, 90, 120];

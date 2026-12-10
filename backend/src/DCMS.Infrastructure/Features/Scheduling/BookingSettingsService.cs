@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Scheduling;
 
-public sealed class BookingSettingsService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.Settings.ISettingsAccess access) : IBookingSettingsService
+public sealed class BookingSettingsService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IBookingSettingsService
 {
     private static BusinessException Error(string code, int status) => new(status, SystemMessages.Get(code));
     public async Task<BranchOption[]> OptionsAsync(int actorId, CancellationToken ct)

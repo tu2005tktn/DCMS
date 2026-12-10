@@ -20,7 +20,7 @@ namespace DCMS.Infrastructure.Features.Appointments;
 
 public sealed class SupportRequestService(DcmsDbContext db, UserManager<ApplicationUser> users,
     IAppointmentChangeService changes, IRealtimeNotifier realtime,
-    ILogger<SupportRequestService> logger, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess) : ISupportRequestService
+    ILogger<SupportRequestService> logger, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess) : ISupportRequestService
 {
     private static BusinessException Error(string code, int status = 409) => new(status, SystemMessages.Get(code));
     private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(

@@ -1,14 +1,14 @@
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace DCMS.Infrastructure.Features.Settings;
+namespace DCMS.Infrastructure.Features.SystemSettings;
 
 public sealed class SettingsAccess(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock) : ISettingsAccess
 {

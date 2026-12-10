@@ -1,6 +1,6 @@
 using System.Text.Json;
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;

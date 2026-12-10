@@ -1,4 +1,4 @@
-namespace DCMS.Domain.Features.Settings;
+namespace DCMS.Domain.Features.SystemSettings;
 
 // Structure and rows of a retired /api/settings table (SETTINGS_VERSION, OPERATIONAL_REFERENCE_ENTRY), kept so a rollback
 // can rebuild it (docs/specs/SETTINGS-CATALOG-STORAGE.vi.md). BeforeJson holds { table, columns, constraints, indexes, rows }.

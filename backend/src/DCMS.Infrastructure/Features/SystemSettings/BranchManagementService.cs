@@ -3,10 +3,10 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Domain.Features.Visits;
 using DCMS.Infrastructure.Features.SystemSettings;
@@ -14,7 +14,7 @@ using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
-namespace DCMS.Infrastructure.Features.Settings;
+namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // docs/specs/S58-BRANCHES-AND-CHAIRS.md §1.5 & docs/specs/SCHEDULING-BRANCH-TABLE-SIMPLIFICATION.vi.md.
 public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsAccess access,

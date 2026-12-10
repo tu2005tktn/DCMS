@@ -66,7 +66,7 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
     public DbSet<DCMS.Domain.Features.Finance.PayOsOrder> PayOsOrders => Set<DCMS.Domain.Features.Finance.PayOsOrder>();
     public IQueryable<CareContactAttempt> CareContactAttempts => CareTasks.AsNoTracking().SelectMany(x => x.ContactAttempts);
 
-    public new IQueryable<IdentityRole<int>> Roles => Set<DCMS.Domain.Features.Settings.AccessGroup>()
+    public new IQueryable<IdentityRole<int>> Roles => Set<DCMS.Domain.Features.SystemSettings.AccessGroup>()
         .IgnoreQueryFilters().Where(x => x.RecordKind == "IdentityRole")
         .Select(x => new IdentityRole<int> { Id = x.IdentityRoleId!.Value, Name = x.Name,
             NormalizedName = x.Name.ToUpper(), ConcurrencyStamp = x.Version.ToString() });
@@ -86,7 +86,7 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
         {
             var xmin = Entry(fresh).Property<uint>("xmin").CurrentValue;
             foreach (var sibling in ChangeTracker.Entries<EmployeeProfile>().Where(x => x.Entity.AccountId == id).Cast<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry>()
-                .Concat(ChangeTracker.Entries<DCMS.Domain.Features.Settings.StaffAccessAssignment>().Where(x => x.Entity.AccountId == id)))
+                .Concat(ChangeTracker.Entries<DCMS.Domain.Features.SystemSettings.StaffAccessAssignment>().Where(x => x.Entity.AccountId == id)))
             {
                 sibling.Property("xmin").OriginalValue = xmin;
                 sibling.Property("xmin").CurrentValue = xmin;
@@ -101,7 +101,7 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
         await PrepareExaminationChangesAsync(cancellationToken);
         PrepareTreatmentChanges();
         var employees = ChangeTracker.Entries<EmployeeProfile>().ToArray();
-        var assignments = ChangeTracker.Entries<DCMS.Domain.Features.Settings.StaffAccessAssignment>().ToArray();
+        var assignments = ChangeTracker.Entries<DCMS.Domain.Features.SystemSettings.StaffAccessAssignment>().ToArray();
         foreach (var id in employees.Where(x => x.State is EntityState.Added or EntityState.Modified).Select(x => x.Entity.AccountId)
             .Concat(assignments.Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).Select(x => x.Entity.AccountId)).Distinct())
             _ = await Users.FindAsync([id], cancellationToken);
@@ -146,7 +146,7 @@ public sealed partial class DcmsDbContext(DbContextOptions<DcmsDbContext> option
         {
             var siblingEntries = ChangeTracker.Entries<EmployeeProfile>().Where(x => x.Entity.AccountId == owner.Entity.Id)
                 .Cast<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry>()
-                .Concat(ChangeTracker.Entries<DCMS.Domain.Features.Settings.StaffAccessAssignment>().Where(x => x.Entity.AccountId == owner.Entity.Id))
+                .Concat(ChangeTracker.Entries<DCMS.Domain.Features.SystemSettings.StaffAccessAssignment>().Where(x => x.Entity.AccountId == owner.Entity.Id))
                 .ToArray();
             var latestXmin = new[] { (Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry)owner }
                 .Concat(siblingEntries)

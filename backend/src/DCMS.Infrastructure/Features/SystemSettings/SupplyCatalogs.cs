@@ -68,7 +68,7 @@ internal static partial class SupplyCatalogSupport
         ? "Mục sẽ được chọn lại cho giao dịch mới."
         : "Mục sẽ không còn được chọn cho giao dịch mới; dữ liệu đã ghi giữ nguyên.";
 
-    public static async Task<TDto> CommandAsync<TDto>(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access,
+    public static async Task<TDto> CommandAsync<TDto>(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access,
         string resource, int actorId, Guid key, string command, object request,
         Func<DateTimeOffset, Task<(Guid Id, string? Reason, TDto? Before, TDto Result)>> apply, CancellationToken ct) where TDto : class
     {
@@ -127,7 +127,7 @@ internal static partial class SupplyCatalogSupport
 }
 
     // S58 đợt 4 (docs/specs/S58-SUPPLY-CATALOGS.md): shared command/audit/version flow; each catalog only validates and maps its own fields.
-public abstract class SupplyCatalog<TEntity, TInput, TDto>(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access)
+public abstract class SupplyCatalog<TEntity, TInput, TDto>(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access)
     : ISupplyCatalog<TInput, TDto> where TEntity : SupplyEntity where TInput : class where TDto : class
 {
     protected DcmsDbContext Db => db;
@@ -262,7 +262,7 @@ public abstract class SupplyCatalog<TEntity, TInput, TDto>(DcmsDbContext db, Tim
     protected Task<TDto[]> DtosAsync(IReadOnlyList<TEntity> rows, CancellationToken ct) => MapAsync(rows, ct);
 }
 
-public sealed partial class ProviderCatalog(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access)
+public sealed partial class ProviderCatalog(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access)
     : SupplyCatalog<CatalogProvider, ProviderInput, ProviderDto>(db, clock, access)
 {
     protected override string Resource => "providers";
@@ -316,7 +316,7 @@ public sealed partial class ProviderCatalog(DcmsDbContext db, TimeProvider clock
     private static partial Regex PhonePattern();
 }
 
-public sealed class LabWorkTypeCatalog(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access)
+public sealed class LabWorkTypeCatalog(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access)
     : SupplyCatalog<LabWorkType, LabWorkTypeInput, LabWorkTypeDto>(db, clock, access)
 {
     protected override string Resource => "lab-work-types";
@@ -359,7 +359,7 @@ public sealed class LabWorkTypeCatalog(DcmsDbContext db, TimeProvider clock, DCM
     }
 }
 
-public sealed class MedicineCatalog(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IMedicineCatalog
+public sealed class MedicineCatalog(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IMedicineCatalog
 {
     private const string Resource = "medicines";
     private const int NameMax = 200;

@@ -14,7 +14,7 @@ using static DCMS.Infrastructure.Features.PatientLinks.PatientLinkSupport;
 namespace DCMS.Infrastructure.Features.Patients;
 
 // S05/S06 (UC-08, UC-09, UC-38). Search never creates, merges or changes a record; shared phones never merge identities.
-public sealed class PatientService(DcmsDbContext db, DCMS.Application.Features.Settings.ISettingsAccess access) : IPatientService
+public sealed class PatientService(DcmsDbContext db, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IPatientService
 {
     private const string Entity = "bệnh nhân";
 

@@ -45,8 +45,8 @@ public sealed class AccountServiceTests
         var pg = await CreateTestKit.NewPostgresDbAsync();
         var tag = CreateTestKit.NextId();
         foreach (var role in AccountRoles.All)
-            if (!await pg.Db.Set<DCMS.Domain.Features.Settings.AccessGroup>().IgnoreQueryFilters().AnyAsync(x => x.RecordKind == "IdentityRole" && x.Name == role))
-                pg.Db.Set<DCMS.Domain.Features.Settings.AccessGroup>().Add(new() { RecordKind = "IdentityRole", IdentityRoleId = Array.IndexOf(AccountRoles.Staff, role) >= 0 ? 100 + Array.IndexOf(AccountRoles.Staff, role) : 200 + Array.IndexOf(AccountRoles.All, role), Code = role, Name = role, BaseRole = role });
+            if (!await pg.Db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>().IgnoreQueryFilters().AnyAsync(x => x.RecordKind == "IdentityRole" && x.Name == role))
+                pg.Db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>().Add(new() { RecordKind = "IdentityRole", IdentityRoleId = Array.IndexOf(AccountRoles.Staff, role) >= 0 ? 100 + Array.IndexOf(AccountRoles.Staff, role) : 200 + Array.IndexOf(AccountRoles.All, role), Code = role, Name = role, BaseRole = role });
         await pg.Db.SaveChangesAsync();
         var users = CreateTestKit.NewRoleUserManager(pg.Db);
         async Task<int> Staff(string name, string role)

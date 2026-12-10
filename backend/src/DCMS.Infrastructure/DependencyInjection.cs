@@ -57,11 +57,11 @@ public static class DependencyInjection
         services.AddScoped<IAuthenticationService, AuthenticationService>();
         services.AddScoped<StaffIdleService>();
         services.AddScoped<IStaffIdleService>(sp => sp.GetRequiredService<StaffIdleService>());
-        services.AddScoped<DCMS.Application.Features.Settings.ISettingsAccess, Features.Settings.SettingsAccess>();
-        services.AddScoped<DCMS.Application.Features.Settings.ISettingsService, Features.Settings.SettingsService>();
-        services.AddScoped<DCMS.Application.Features.Settings.IBranchManagementService, Features.Settings.BranchManagementService>();
-        services.AddScoped<DCMS.Application.Features.Settings.IBranchScopeLookup, Features.Settings.BranchScopeLookup>();
-        services.AddScoped<DCMS.Application.Features.Settings.IBranchLabObligationPort, Features.Settings.BranchLabObligationPort>();
+        services.AddScoped<DCMS.Application.Features.SystemSettings.ISettingsAccess, Features.SystemSettings.SettingsAccess>();
+        services.AddScoped<DCMS.Application.Features.SystemSettings.ISettingsService, Features.SystemSettings.SettingsService>();
+        services.AddScoped<DCMS.Application.Features.SystemSettings.IBranchManagementService, Features.SystemSettings.BranchManagementService>();
+        services.AddScoped<DCMS.Application.Features.SystemSettings.IBranchScopeLookup, Features.SystemSettings.BranchScopeLookup>();
+        services.AddScoped<DCMS.Application.Features.SystemSettings.IBranchLabObligationPort, Features.SystemSettings.BranchLabObligationPort>();
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddHttpClient();
         services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
@@ -106,7 +106,7 @@ public static class DependencyInjection
         services.AddScoped<Features.SystemSettings.DevelopmentLabSeeder>();
         services.AddScoped<Features.SystemSettings.DevelopmentMedicineSeeder>();
         services.AddScoped<Features.Prescriptions.DevelopmentPrescriptionSeeder>();
-        services.AddScoped<Features.Settings.DevelopmentAccessGroupSeeder>();
+        services.AddScoped<Features.SystemSettings.DevelopmentAccessGroupSeeder>();
         services.AddScoped<IAppointmentNotificationDispatcher, AppointmentNotificationDispatcher>();
         services.AddScoped<IExternalNotificationAdapter, FirebasePushAdapter>();
         services.AddScoped<IPushDeviceService, PushDeviceService>();

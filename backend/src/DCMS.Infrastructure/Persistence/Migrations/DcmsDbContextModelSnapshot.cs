@@ -1504,7 +1504,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.UseTphMappingStrategy();
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.AccessGroup", b =>
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.AccessGroup", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -1559,7 +1559,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.ToTable("ACCESS_GROUP", (string)null);
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.StaffAccessAssignment", b =>
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", b =>
                 {
                     b.Property<int>("AccountId")
                         .HasColumnType("integer")
@@ -3248,7 +3248,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasDiscriminator().HasValue("PrescriptionAudit");
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.SettingsAudit", b =>
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.SettingsAudit", b =>
                 {
                     b.HasBaseType("DCMS.Domain.Common.AuditRecord");
 
@@ -3326,7 +3326,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasDiscriminator().HasValue("SettingsAudit");
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.SettingsLegacyArchive", b =>
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.SettingsLegacyArchive", b =>
                 {
                     b.HasBaseType("DCMS.Domain.Common.AuditRecord");
 
@@ -3752,7 +3752,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasDiscriminator().HasValue("ScheduleReceipt");
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.SettingsReceipt", b =>
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.SettingsReceipt", b =>
                 {
                     b.HasBaseType("DCMS.Domain.Common.CommandReceiptRecord");
 
@@ -4489,15 +4489,15 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.StaffAccessAssignment", b =>
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", b =>
                 {
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
                         .WithOne()
-                        .HasForeignKey("DCMS.Domain.Features.Settings.StaffAccessAssignment", "AccountId")
+                        .HasForeignKey("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", "AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("DCMS.Domain.Features.Settings.AccessGroup", null)
+                    b.HasOne("DCMS.Domain.Features.SystemSettings.AccessGroup", null)
                         .WithMany()
                         .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -4725,7 +4725,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.SettingsReceipt", b =>
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.SettingsReceipt", b =>
                 {
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
                         .WithMany()

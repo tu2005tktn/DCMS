@@ -399,11 +399,11 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
             null, null, "Mão sứ", null, null, null, [], false, ["36"], new(), null, null, 1, 1_000_000, 0, null, null));
         Assert.True(save.IsSuccessStatusCode, await save.Content.ReadAsStringAsync());
 
-        var currentBranch = (await owner.GetFromJsonAsync<DCMS.Application.Features.Settings.BranchDetailDto>($"/api/settings/branches/{setup.Branch}"))!;
-        var command = new DCMS.Application.Features.Settings.BranchStateCommand(Guid.NewGuid(), currentBranch.Version, false, "Thử ngừng");
+        var currentBranch = (await owner.GetFromJsonAsync<DCMS.Application.Features.SystemSettings.BranchDetailDto>($"/api/settings/branches/{setup.Branch}"))!;
+        var command = new DCMS.Application.Features.SystemSettings.BranchStateCommand(Guid.NewGuid(), currentBranch.Version, false, "Thử ngừng");
         var preview = await owner.PostAsJsonAsync($"/api/settings/branches/{setup.Branch}/state-preview", command);
         Assert.True(preview.IsSuccessStatusCode, await preview.Content.ReadAsStringAsync());
-        var result = (await preview.Content.ReadFromJsonAsync<DCMS.Application.Features.Settings.ImpactPreviewResult>())!;
+        var result = (await preview.Content.ReadFromJsonAsync<DCMS.Application.Features.SystemSettings.ImpactPreviewResult>())!;
         Assert.False(result.Allowed);
         Assert.Contains(result.Blockers, b => b.Kind == "TreatmentDossiers" && b.Count == 1);
         Assert.Contains(result.Blockers, b => b.Kind == "LabOrders" && b.Count == 1 && b.NavigationUrl == "/lab-orders");
@@ -413,7 +413,7 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         foreach (var (target, version) in new[] { ("Sent", 1), ("Received", 2), ("Delivered", 3) })
             Assert.True((await dentist.PutAsJsonAsync($"/api/lab-orders/{order.Id}/status", new ChangeLabStatusRequest(target, version, null))).IsSuccessStatusCode);
         var after = (await (await owner.PostAsJsonAsync($"/api/settings/branches/{setup.Branch}/state-preview", command with { RequestKey = Guid.NewGuid() }))
-            .Content.ReadFromJsonAsync<DCMS.Application.Features.Settings.ImpactPreviewResult>())!;
+            .Content.ReadFromJsonAsync<DCMS.Application.Features.SystemSettings.ImpactPreviewResult>())!;
         Assert.DoesNotContain(after.Blockers, b => b.Kind == "LabOrders");
         Assert.Contains(after.Blockers, b => b.Kind == "TreatmentDossiers");
     }

@@ -5,7 +5,7 @@ using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Finance;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Common;
 using DCMS.Domain.Features.Accounts;

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace DCMS.Application.Features.Settings;
+namespace DCMS.Application.Features.SystemSettings;
 
 public sealed record BranchDto(
     int Id,

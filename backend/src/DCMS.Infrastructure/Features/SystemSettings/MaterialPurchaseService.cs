@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // Docs: docs/specs/MATERIAL-PURCHASES.md. Same command envelope as SystemCatalogService (advisory lock, request key receipts).
-public sealed class MaterialPurchaseService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IMaterialPurchaseService
+public sealed class MaterialPurchaseService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IMaterialPurchaseService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const long MaxVnd = 1_000_000_000_000;

@@ -1,6 +1,6 @@
 using DCMS.Application.Common;
 using DCMS.Application.Features.FamilyMembers;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.FamilyMembers;
