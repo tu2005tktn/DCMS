@@ -16,8 +16,8 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Method-level tests of TreatmentNextVisit.cs: NextVisitCandidatesAsync, PlannedDatePreviewAsync, ApplyPlannedDatesAsync and helpers
-/// (RoundVisitMinutes, PerformedItemIdsAsync / TreatmentBookingQueries, TreatmentItemRules.BookingWindow through the DTO).
+/// Method-level tests of TreatmentDossierService.NextVisit.cs: NextVisitCandidatesAsync, PlannedDatePreviewAsync, ApplyPlannedDatesAsync and helpers
+/// (RoundVisitMinutes, PerformedItemIdsAsync / TreatmentActivitySnapshotReader, TreatmentItemRules.BookingWindow through the DTO).
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class TreatmentNextVisitTests

@@ -1,8 +1,8 @@
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
+using DCMS.Application.Features.Notifications;
 using DCMS.Application.Features.Scheduling;
 using DCMS.Application.Features.Settings;
-using DCMS.Application.Features.SupportRequests;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;

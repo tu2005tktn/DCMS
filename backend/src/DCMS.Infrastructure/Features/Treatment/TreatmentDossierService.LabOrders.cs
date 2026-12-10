@@ -9,17 +9,9 @@ namespace DCMS.Infrastructure.Features.Treatment;
 // Lab order per treatment-sheet activity. See docs/specs/LAB-ORDER.md.
 public sealed partial class TreatmentDossierService
 {
-    private static readonly string[] LabMargins = ["Vai", "Vát", "Lưỡi dao", "Mỏng dần"];
-    private static readonly string[] LabBridgeShapes = ["saddle", "semi-saddle", "ovoid", "t-ridge"];
-    private static readonly HashSet<string> AdultTeeth = BuildTeeth([1, 2, 3, 4], 8), ChildTeeth = BuildTeeth([5, 6, 7, 8], 5);
-    private static HashSet<string> BuildTeeth(int[] quadrants, int count) =>
-        quadrants.SelectMany(q => Enumerable.Range(1, count).Select(n => $"{q}{n}")).ToHashSet();
-
     private static LabOrderDto ToDto(LabOrder x) => new(x.Id, x.ActivityId, x.Code, x.OrderedOn, x.DueOn, x.DeliveredOn, x.DentistId, x.LabProviderId,
         x.LabWorkTypeId, x.WorkName, x.Spec.MarginOuter, x.Spec.MarginInner, x.Spec.MarginSide, x.Spec.BridgeShapes, x.Spec.IsChild, x.Spec.Teeth, x.Spec.Shade, x.Note, x.Spec.Material,
         x.Quantity, x.TotalFeeVnd, x.PaidVnd, x.Spec.Warranty, x.Version, x.Status, x.Spec.SentOn, x.Spec.ReceivedOn);
-
-    private static bool IsLab(CatalogProvider p) => p.Type == "Lab" || p.Type == "Both";
 
     public async Task<IReadOnlyList<LabOrderSummary>> LabOrdersAsync(int actorId, Guid dossierId, CancellationToken ct)
     {
@@ -42,8 +34,8 @@ public sealed partial class TreatmentDossierService
         var activity = await LabActivityAsync(dossierId, activityId, ct);
         var order = await db.LabOrders.AsNoTracking().SingleOrDefaultAsync(x => x.ActivityId == activityId, ct);
         var patient = await db.Patients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == dossier.PatientId, ct) ?? throw Error("MSG42", 404);
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
-        int? age = patient.BirthDate is { } b ? Math.Max(0, today.Year - b.Year - (today < b.AddYears(today.Year - b.Year) ? 1 : 0)) : null;
+        var today = DCMS.Domain.Common.ClinicTime.DateOf(clock.GetUtcNow());
+        var age = DCMS.Domain.Features.Patients.PatientRules.AgeOn(patient.BirthDate, today);
         var labs = await db.Set<CatalogProvider>().AsNoTracking().Where(x => x.IsActive && (x.Type == "Lab" || x.Type == "Both"))
             .OrderBy(x => x.Name).Select(x => new LabOrderLab(x.Id, x.Name)).ToListAsync(ct);
         var types = await db.LabWorkTypes.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name)
@@ -67,14 +59,9 @@ public sealed partial class TreatmentDossierService
         var code = Clean(r.Code); var work = Clean(r.WorkName); var note = Clean(r.Note); var material = Clean(r.Material); var warranty = Clean(r.Warranty);
         var teeth = (r.Teeth ?? []).Select(x => x.Trim()).ToArray(); var shapes = (r.BridgeShapes ?? []).Select(x => x.Trim()).ToArray();
         var shade = (r.Shade ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key.Trim(), x => x.Value.Trim());
-        var allowedTeeth = r.IsChild ? ChildTeeth : AdultTeeth;
-        if (code?.Length > 40 || work is null || work.Length > 160 || note?.Length > 1000 || material?.Length > 100 || warranty?.Length > 100
-            || r.OrderedOn.Year < 2000 || r.DueOn < r.OrderedOn || r.DeliveredOn < r.OrderedOn
-            || new[] { r.MarginOuter, r.MarginInner, r.MarginSide }.Any(m => !string.IsNullOrEmpty(m) && !LabMargins.Contains(m))
-            || shapes.Any(s => !LabBridgeShapes.Contains(s)) || shapes.Distinct().Count() != shapes.Length
-            || teeth.Length > 32 || teeth.Any(t => !allowedTeeth.Contains(t)) || teeth.Distinct().Count() != teeth.Length
-            || shade.Any(s => !(s.Key is "1" or "2" or "3" or "4" or "5" or "6") || s.Value.Length > 20)
-            || r.Quantity is < 1 or > 999 || r.TotalFeeVnd < 0 || r.PaidVnd < 0 || r.PaidVnd > r.TotalFeeVnd || r.TotalFeeVnd > 9_000_000_000_000_000L)
+        if (!LabOrderRules.OrderValid(code, work, note, material, warranty, r.OrderedOn, r.DueOn, r.DeliveredOn,
+                r.Quantity, r.TotalFeeVnd, r.PaidVnd)
+            || !LabOrderRules.SpecValid(r.MarginOuter, r.MarginInner, r.MarginSide, shapes, r.IsChild, teeth, shade))
             throw Error("MSG04");
         if (!(await DentistOptionsAsync(dossier.BranchId, ct)).Any(d => d.Id == r.DentistId)) throw Error("MSG04");
         if (r.LabProviderId is { } lab && !await db.Set<CatalogProvider>().AnyAsync(x => x.Id == lab && x.IsActive && (x.Type == "Lab" || x.Type == "Both"), ct)) throw Error("MSG04");

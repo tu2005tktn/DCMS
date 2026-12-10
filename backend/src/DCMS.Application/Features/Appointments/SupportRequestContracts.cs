@@ -1,4 +1,4 @@
-namespace DCMS.Application.Features.SupportRequests;
+namespace DCMS.Application.Features.Appointments;
 
 public sealed record StaffPermission(bool CanResolve, bool CanEdit, bool BranchMatch, bool OwnershipMatch);
 public sealed record SupportRequester(int? AccountId, string Name, string? Phone, bool IsAnonymous);

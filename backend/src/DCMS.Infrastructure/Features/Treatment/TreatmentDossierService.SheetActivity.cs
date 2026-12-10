@@ -10,7 +10,7 @@ namespace DCMS.Infrastructure.Features.Treatment;
 public sealed partial class TreatmentDossierService
 {
     private Task<Dictionary<Guid, ActivityDto>> SheetActivityOverridesAsync(Guid dossierId, CancellationToken ct)
-        => TreatmentBookingQueries.ActivityOverridesAsync(db, dossierId, ct);
+        => TreatmentActivitySnapshotReader.ReadOverridesAsync(db, dossierId, ct);
 
     private async Task<(ClinicalActivity Source, ActivityDto Current)> EditableSheetActivityAsync(int actorId,
         TreatmentDossier dossier, Guid id, int expectedVersion, int expectedActivityVersion, int expectedSheetVersion, CancellationToken ct)
@@ -42,21 +42,20 @@ public sealed partial class TreatmentDossierService
             var service = await db.Set<SchedulingService>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == row.ServiceId && s.BranchId == dossier.BranchId && (s.Active || s.Id == before.ServiceId), ct) ?? throw Error("MSG04");
             if (!TreatmentSheetRules.ValidQuantity(row.Quantity, service.Unit)) throw Error("MSG04");
             if (row.AssistantId.HasValue && !await db.SchedulingMembers.AnyAsync(m => m.EmployeeId == row.AssistantId && m.BranchId == dossier.BranchId && m.Active && !m.CanDentist, ct)) throw Error("MSG04");
-            var price = row.UnitPriceVnd ?? checked((long)(row.CostVnd / row.Quantity));
+            var price = row.UnitPriceVnd ?? TreatmentPlanRules.UnitPriceFromCost(row.CostVnd, row.Quantity);
             if (TreatmentPlanRules.Gross(row.Quantity, price) != row.CostVnd) throw Error("MSG04");
-            var type = row.DiscountType == "VND" ? "Fixed" : row.DiscountType;
-            long discount;
-            if (row.DiscountValue < 0 || row.DiscountValue > 0 && type is not ("Fixed" or "Percent")) throw Error("MSG59");
-            try { discount = row.DiscountValue > 0 ? TreatmentPlanRules.Discount(row.CostVnd, type!, row.DiscountValue) : 0; }
-            catch (ArgumentOutOfRangeException) { throw Error("MSG59"); }
+            var type = TreatmentPlanRules.DiscountKind(row.DiscountType);
+            var discount = TreatmentPlanRules.CheckedDiscount(row.CostVnd, type, row.DiscountValue) ?? throw Error("MSG59");
             var moneyChanged = before.SheetDeleted || before.ServiceId != row.ServiceId || before.PriceSnapshotVnd != price || before.DiscountSnapshotVnd != discount;
+            // Unlike a new row, an edit asks for the discount reason only when the money changes, so correcting the
+            // teeth or the note of an old row with a discount but no recorded reason stays possible.
             if (moneyChanged && discount > 0 && Clean(row.DiscountNote) == null) throw Error("MSG59");
             var after = before with { ServiceId = service.Id, ServiceNameSnapshot = service.Id == before.ServiceId ? before.ServiceNameSnapshot ?? service.Name : service.Name, Unit = service.Unit,
-                Region = Clean(string.Join(", ", row.Regions ?? [])), Outcome = Clean(row.Note) ?? "", PerformerId = row.DentistId,
+                Region = Clean(TreatmentSheetRules.JoinRegions(row.Regions)), Outcome = Clean(row.Note) ?? "", PerformerId = row.DentistId,
                 AssistantId = row.AssistantId, LabWorkSnapshot = Clean(row.LabWork), PriceSnapshotVnd = price,
                 DiscountSnapshotVnd = discount, SheetDiscountType = type, SheetDiscountValue = row.DiscountValue, SheetDiscountReason = Clean(row.DiscountNote),
-                PerformedAt = row.Date.HasValue ? new DateTimeOffset(row.Date.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime() : before.PerformedAt,
-                SheetVersion = before.SheetVersion + 1, SheetDeleted = false, FeeStatus = moneyChanged ? "NeedsAdjustment" : before.FeeStatus };
+                PerformedAt = row.Date.HasValue ? DCMS.Domain.Common.ClinicTime.StartOfDay(row.Date.Value) : before.PerformedAt,
+                SheetVersion = before.SheetVersion + 1, SheetDeleted = false, FeeStatus = moneyChanged ? ClinicalFeeStatuses.NeedsAdjustment : before.FeeStatus };
             dossier.Version++; dossier.UpdatedAt = clock.GetUtcNow();
             Event(dossier, actorId, "SheetActivityEdited", new { activityId = source.Id, after.SheetVersion, activity = after, before });
             if (moneyChanged) {
@@ -109,11 +108,8 @@ public sealed partial class TreatmentDossierService
         foreach (var item in dossier.Items)
         {
             if (item.Id == deletingItem.Id) continue;
-            var gross = TreatmentPlanRules.Gross(item.Quantity, item.AgreedUnitPriceVnd);
-            var discount = item.DiscountType is "Fixed" or "Percent" && item.DiscountValue is > 0
-                ? TreatmentPlanRules.Discount(gross, item.DiscountType, item.DiscountValue.Value)
-                : 0L;
-            remainingPlanTotal = checked(remainingPlanTotal + Math.Max(0, gross - discount));
+            remainingPlanTotal = checked(remainingPlanTotal
+                + Math.Max(0, TreatmentPlanRules.ItemGross(item) - TreatmentPlanRules.ItemDiscount(item)));
         }
         return remainingPlanTotal < advanceBalance;
     }

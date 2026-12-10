@@ -1,14 +1,11 @@
-using DCMS.Application.Features.Accounts;
-using DCMS.Domain.Features.Scheduling;
-using DCMS.Infrastructure.Persistence;
+using DCMS.Application.Features.Notifications;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Api.Features.Realtime;
 
 /// <summary>
-/// Staff branch resolver — truy vấn membership đang hoạt động để hub chỉ join đúng
-/// các group chi nhánh mà account staff hiện được phân công.
+/// Staff branch resolver — hỏi <see cref="IStaffBranchQuery"/> các chi nhánh mà account staff đang được phân công,
+/// để hub chỉ join đúng các group chi nhánh. Lỗi bất kỳ thì không join group nào (kết nối vẫn được giữ).
 /// </summary>
 internal static class StaffBranchResolver
 {
@@ -17,14 +14,8 @@ internal static class StaffBranchResolver
         try
         {
             using var scope = services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == accountId);
-            if (user is null || !user.IsActive || user.AccountType != "Staff") return Array.Empty<int>();
-            return await (from member in db.SchedulingMembers.AsNoTracking()
-                          join employee in db.Employees.AsNoTracking() on member.EmployeeId equals employee.Id
-                          join branch in db.Set<SchedulingBranch>().AsNoTracking() on member.BranchId equals branch.Id
-                          where employee.AccountId == accountId && member.Active && branch.Active
-                          select member.BranchId).Distinct().ToArrayAsync(context.ConnectionAborted);
+            var branches = scope.ServiceProvider.GetRequiredService<IStaffBranchQuery>();
+            return await branches.ActiveBranchIdsAsync(accountId, context.ConnectionAborted);
         }
         catch
         {

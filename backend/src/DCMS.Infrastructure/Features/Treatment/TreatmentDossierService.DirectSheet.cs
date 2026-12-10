@@ -64,24 +64,23 @@ public sealed partial class TreatmentDossierService
         => SheetCommandAsync(actorId, dossierId, request.RequestKey, "SheetItemEdit", new { dossierId, itemId, request }, async dossier =>
         {
             var item = await EditableSheetItemAsync(actorId, dossier, itemId, request.ExpectedVersion, ct);
-            if (dossier.State != "Open") throw Error("MSG54", 409);
+            if (!TreatmentDossierRules.IsOpen(dossier.State)) throw Error("MSG54", 409);
             var row = ReadRow(request.Row);
             if (row.Quantity != item.Quantity || row.DentistId != dossier.DentistId) throw Error("MSG04");
             var service = await db.Set<SchedulingService>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.ServiceId && x.BranchId == dossier.BranchId && x.Active, ct)
                 ?? throw Error("MSG04");
             if (!TreatmentSheetRules.ValidQuantity(row.Quantity, service.Unit)) throw Error("MSG04");
             if (row.AssistantId.HasValue && !await db.SchedulingMembers.AnyAsync(x => x.EmployeeId == row.AssistantId && x.BranchId == dossier.BranchId && x.Active && !x.CanDentist, ct)) throw Error("MSG04");
-            var unitPrice = row.UnitPriceVnd ?? checked((long)(row.CostVnd / row.Quantity));
+            var unitPrice = row.UnitPriceVnd ?? TreatmentPlanRules.UnitPriceFromCost(row.CostVnd, row.Quantity);
             if (unitPrice != item.AgreedUnitPriceVnd || row.DiscountValue != (item.DiscountValue ?? 0))
                 await access.RequireAsync(actorId, "treatment.items.price", ct);
             if (TreatmentPlanRules.Gross(row.Quantity, unitPrice) != row.CostVnd) throw Error("MSG04");
-            var type = row.DiscountType == "VND" ? "Fixed" : row.DiscountType;
-            if (row.DiscountValue < 0 || row.DiscountValue > 0 && (type is not ("Fixed" or "Percent") || Clean(row.DiscountNote) == null)) throw Error("MSG59");
-            try { if (row.DiscountValue > 0) _ = TreatmentPlanRules.Discount(row.CostVnd, type!, row.DiscountValue); }
-            catch (ArgumentOutOfRangeException) { throw Error("MSG59"); }
+            var type = TreatmentPlanRules.DiscountKind(row.DiscountType);
+            if (TreatmentPlanRules.CheckedDiscount(row.CostVnd, type, row.DiscountValue) == null
+                || TreatmentPlanRules.DiscountNeedsReason(row.DiscountValue, row.DiscountNote)) throw Error("MSG59");
             var before = ItemDto(item);
             item.ServiceId = service.Id; item.ServiceName = service.Name; item.Unit = service.Unit;
-            item.Region = Clean(string.Join(", ", row.Regions ?? [])); item.Note = Clean(row.Note);
+            item.Region = Clean(TreatmentSheetRules.JoinRegions(row.Regions)); item.Note = Clean(row.Note);
             item.EstimatedStart = row.Date; item.EstimatedMinutes = row.EstimatedMinutes;
             item.ResponsibleDentistId = row.DentistId; item.AssistantId = row.AssistantId; item.AgreedUnitPriceVnd = unitPrice;
             item.DiscountType = row.DiscountValue > 0 ? type : null;
@@ -99,7 +98,7 @@ public sealed partial class TreatmentDossierService
         => SheetCommandAsync(actorId, dossierId, request.RequestKey, "SheetItemPerform", new { dossierId, itemId, request }, async dossier =>
         {
             var item = await EditableSheetItemAsync(actorId, dossier, itemId, request.ExpectedVersion, ct);
-            if (dossier.State != "Open") throw Error("MSG54", 409);
+            if (!TreatmentDossierRules.IsOpen(dossier.State)) throw Error("MSG54", 409);
             var old = await db.ClinicalActivities.SingleOrDefaultAsync(x => x.ItemId == itemId && x.IsPlanTransfer, ct);
             ActivityDto activity;
             var input = request.Row.HasValue ? ReadRow(request.Row.Value) : null;
@@ -138,16 +137,15 @@ public sealed partial class TreatmentDossierService
             ?? throw Error("MSG04");
         var qty = input?.Quantity ?? item!.Quantity;
         var unit = service?.Unit ?? item!.Unit;
-        var price = input?.UnitPriceVnd ?? (input != null ? checked((long)(input.CostVnd / qty)) : item!.AgreedUnitPriceVnd);
+        var price = input?.UnitPriceVnd ?? (input != null ? TreatmentPlanRules.UnitPriceFromCost(input.CostVnd, qty) : item!.AgreedUnitPriceVnd);
         if (input != null && (input.DentistId != employee || item != null && qty != item.Quantity || !TreatmentSheetRules.ValidQuantity(qty, unit) || GrossInput(qty, price) != input.CostVnd))
             throw Error("MSG04");
-        var discountType = input == null ? item!.DiscountType : input.DiscountType == "VND" ? "Fixed" : input.DiscountType;
+        var discountType = input == null ? item!.DiscountType : TreatmentPlanRules.DiscountKind(input.DiscountType);
         var discountValue = input?.DiscountValue ?? item?.DiscountValue ?? 0;
         var discountReason = input?.DiscountNote ?? item?.DiscountReason;
-        if (discountValue < 0 || discountValue > 0 && (discountType is not ("Fixed" or "Percent") || Clean(discountReason) == null)) throw Error("MSG59");
-        long reduction;
-        try { reduction = discountValue > 0 ? TreatmentPlanRules.Discount(GrossInput(qty, price), discountType!, discountValue) : 0; }
-        catch (ArgumentOutOfRangeException) { throw Error("MSG59"); }
+        var reduction = TreatmentPlanRules.CheckedDiscount(GrossInput(qty, price), discountType, discountValue)
+            ?? throw Error("MSG59");
+        if (TreatmentPlanRules.DiscountNeedsReason(discountValue, discountReason)) throw Error("MSG59");
         var assistant = input == null ? item!.AssistantId : input.AssistantId;
         if (assistant.HasValue && !await db.SchedulingMembers.AnyAsync(x => x.BranchId == dossier.BranchId && x.EmployeeId == assistant && x.Active && !x.CanDentist, ct)) throw Error("MSG04");
         var planVersion = item == null ? (int?)null : await CurrentPlanVersionAsync(dossier.Id, true, ct);
@@ -163,15 +161,15 @@ public sealed partial class TreatmentDossierService
             ServiceId = service?.Id ?? item!.ServiceId,
             Unit = unit,
             Quantity = qty,
-            Region = input == null ? item!.Region : Clean(string.Join(", ", input.Regions ?? [])),
+            Region = input == null ? item!.Region : Clean(TreatmentSheetRules.JoinRegions(input.Regions)),
             PerformerId = employee,
             AssistantId = assistant,
             Outcome = Clean(note) ?? "",
             PriceSnapshotVnd = price,
             DiscountSnapshotVnd = reduction,
-            PerformedAt = date.HasValue ? new DateTimeOffset(date.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime() : clock.GetUtcNow(),
+            PerformedAt = date.HasValue ? DCMS.Domain.Common.ClinicTime.StartOfDay(date.Value) : clock.GetUtcNow(),
             CreatedAt = clock.GetUtcNow(),
-            FeeStatus = "NotRequested"
+            FeeStatus = ClinicalFeeStatuses.NotRequested
         };
         db.ClinicalActivities.Add(activity);
         await db.SaveChangesAsync(ct);

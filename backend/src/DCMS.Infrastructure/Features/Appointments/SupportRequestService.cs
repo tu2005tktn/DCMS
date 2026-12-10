@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
-using DCMS.Application.Features.SupportRequests;
+using DCMS.Application.Features.Notifications;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;

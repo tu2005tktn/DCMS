@@ -15,9 +15,7 @@ public sealed partial class TreatmentDossierService
 
     private static LabWorkItem WithPatientPayment(LabWorkItem item, IReadOnlyDictionary<Guid, long> amounts)
     {
-        var paid = Math.Clamp(amounts.GetValueOrDefault(item.Id), 0, item.TotalFeeVnd);
-        var status = item.TotalFeeVnd <= 0 ? "NoFee" : paid >= item.TotalFeeVnd ? "Paid" :
-            paid > 0 ? "Partial" : "Unpaid";
+        var (paid, status) = LabOrderRules.PatientPayment(item.TotalFeeVnd, amounts.GetValueOrDefault(item.Id));
         return item with { PatientPaidVnd = paid, PatientPaymentStatus = status };
     }
 
@@ -26,9 +24,9 @@ public sealed partial class TreatmentDossierService
         WithPatientPayment(new(x.Id, x.Code, dossierId, dossierCode, x.ActivityId, patientId, patientCode,
             patientName, x.WorkName, x.LabProviderId, labName, x.DentistId, dentistName, x.OrderedOn, x.DueOn, x.Spec.SentOn,
             x.Spec.ReceivedOn, x.DeliveredOn, x.Quantity, x.Spec.Material, x.Spec.Teeth, x.Note, x.TotalFeeVnd, x.PaidVnd, x.Status,
-            IsOverdue(x.Status, x.DueOn, today), x.Version), amounts);
+            LabOrderStatus.IsOverdue(x.Status, x.DueOn, today), x.Version), amounts);
 
-    private DateOnly VnToday() => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+    private DateOnly VnToday() => DCMS.Domain.Common.ClinicTime.DateOf(clock.GetUtcNow());
 
     // BranchIds is already limited to the actor's own active branches (owner: all active; others: membership ∩ access-group branches).
     private IQueryable<LabOrder> LabScope(Application.Features.Settings.PermissionState scope, int? branchId = null) =>
@@ -37,9 +35,6 @@ public sealed partial class TreatmentDossierService
         join d in db.TreatmentDossiers on a.DossierId equals d.Id
         where scope.BranchIds.Contains(d.BranchId) && (!branchId.HasValue || d.BranchId == branchId.Value)
         select x;
-
-    private static bool IsOverdue(string status, DateOnly? due, DateOnly today) =>
-        due is { } d && d < today && status is LabOrderStatus.NotSent or LabOrderStatus.Sent or LabOrderStatus.Rework;
 
     public async Task<LabWorkPage> LabWorkAsync(int actorId, string? status, int? branchId, Guid? labProviderId, int? dentistId,
         DateOnly? from, DateOnly? to, string? q, int page, int pageSize, CancellationToken ct)
@@ -107,26 +102,7 @@ public sealed partial class TreatmentDossierService
         var order = await ScopedLabOrderAsync(scope, id, true, ct);
         if (order.Version != r.ExpectedVersion) throw Error("MSG41", 409);
         if (!LabOrderStatus.CanMove(order.Status, r.Status)) throw Error("MSG04");
-        var today = VnToday(); var now = clock.GetUtcNow();
-        order.StatusLogs.Add(new LabOrderStatusLog { LabOrderId = id, FromStatus = order.Status, ToStatus = r.Status, ChangedAt = now, ChangedBy = actorId, Note = note });
-        var spec = order.Spec;
-        var (sentOn, receivedOn) = r.Status switch
-        {
-            LabOrderStatus.Sent => (today, (DateOnly?)null),
-            LabOrderStatus.Received => (spec.SentOn, today),
-            LabOrderStatus.Rework => (spec.SentOn, (DateOnly?)null),
-            _ => (spec.SentOn, spec.ReceivedOn)
-        };
-        if (r.Status == LabOrderStatus.Sent || r.Status == LabOrderStatus.Rework) order.DeliveredOn = null;
-        else if (r.Status == LabOrderStatus.Delivered) order.DeliveredOn ??= today;
-        if (sentOn != spec.SentOn || receivedOn != spec.ReceivedOn)
-            order.Spec = new LabOrderSpec
-            {
-                MarginOuter = spec.MarginOuter, MarginInner = spec.MarginInner, MarginSide = spec.MarginSide,
-                BridgeShapes = spec.BridgeShapes, IsChild = spec.IsChild, Teeth = spec.Teeth, Shade = spec.Shade,
-                Material = spec.Material, Warranty = spec.Warranty, SentOn = sentOn, ReceivedOn = receivedOn
-            };
-        order.Status = r.Status; order.Version++;
+        order.MoveTo(r.Status, VnToday(), clock.GetUtcNow(), actorId, note);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw Error("MSG41", 409); }
         return await SingleLabItemAsync(id, ct);

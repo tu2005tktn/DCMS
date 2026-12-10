@@ -16,12 +16,6 @@ public interface IAppointmentNotificationDispatcher
     Task<int> ProcessPendingAsync(CancellationToken ct);
 }
 
-public sealed record ExternalDeliveryResult(bool Delivered, string? ProviderMessageId, string? Error);
-public interface IExternalNotificationAdapter
-{
-    Task<ExternalDeliveryResult> SendAsync(NotificationChannel channel, NotificationDto notification, CancellationToken ct);
-}
-
 /// <summary>
 /// Consumes appointment outbox events only after their booking transaction commits.
 /// Reprocessing is safe through notification/reminder unique dedupe keys.

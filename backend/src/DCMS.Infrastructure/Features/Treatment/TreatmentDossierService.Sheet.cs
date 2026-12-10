@@ -2,6 +2,7 @@ using System.Data;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Examinations;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
@@ -22,15 +23,8 @@ public sealed partial class TreatmentDossierService
         SheetRow row;
         try { row = json.Deserialize<SheetRow>(Json) ?? throw Error("MSG04"); }
         catch (JsonException) { throw Error("MSG04"); }
-        if (row.LabWork?.Length > 1000 || row.EstimatedMinutes is < 1 or > 480) throw Error("MSG04");
-        if (row.ServiceId < 1 || row.DentistId < 1 || row.CostVnd < 0 || row.CostVnd > 9_000_000_000_000_000L || row.Quantity <= 0
-            || row.Quantity > 999999 || decimal.Round(row.Quantity, 3) != row.Quantity
-            || row.UnitPriceVnd is < 0 or > 1_000_000_000_000L || row.Note?.Length > 1000 || row.Region?.Length > 80
-            || (row.Regions?.Length ?? 0) > 32 || row.Regions?.Any(x => !int.TryParse(x, out var n)
-                || !TreatmentSheetRules.IsFdi(n)) == true
-            || string.Join(", ", row.Regions ?? []).Length > 80) throw Error("MSG04");
-        if (row.UnitPriceVnd == null && row.CostVnd / row.Quantity != decimal.Truncate(row.CostVnd / row.Quantity))
-            throw Error("MSG04");
+        if (!TreatmentSheetRules.RowWithinLimits(row.ServiceId, row.DentistId, row.Quantity, row.CostVnd, row.UnitPriceVnd,
+            row.Note, row.Region, row.Regions, row.EstimatedMinutes, row.LabWork)) throw Error("MSG04");
         return row;
     }
 
@@ -68,7 +62,7 @@ public sealed partial class TreatmentDossierService
         if (draft.ActorId != actorId) throw Error("MSG05", 403);
         if (draft.Version != draftVersion || draft.Kind != kind)
             throw Error("MSG41", 409);
-        if (dossier.State != "Open") throw Error("MSG54", 409);
+        if (!TreatmentDossierRules.IsOpen(dossier.State)) throw Error("MSG54", 409);
         return draft;
     }
 
@@ -83,20 +77,14 @@ public sealed partial class TreatmentDossierService
         if (!TreatmentSheetRules.ValidQuantity(row.Quantity, service.Unit)) throw Error("MSG04");
         if (row.AssistantId.HasValue && !await db.SchedulingMembers.AnyAsync(x => x.BranchId == dossier.BranchId
             && x.EmployeeId == row.AssistantId && x.Active && !x.CanDentist, ct)) throw Error("MSG04");
-        var unitPrice = row.UnitPriceVnd ?? checked((long)(row.CostVnd / row.Quantity));
+        var unitPrice = row.UnitPriceVnd ?? TreatmentPlanRules.UnitPriceFromCost(row.CostVnd, row.Quantity);
         var gross = TreatmentPlanRules.Gross(row.Quantity, unitPrice);
         if (gross != row.CostVnd) throw Error("MSG04");
-        var discountType = row.DiscountType == "VND" ? "Fixed" : row.DiscountType;
-        if (row.DiscountValue > 0 && (discountType is not ("Fixed" or "Percent") || Clean(row.DiscountNote) == null))
-            throw Error("MSG59");
-        if (row.DiscountValue < 0) throw Error("MSG59");
-        if (row.DiscountValue > 0)
-        {
-            try { _ = TreatmentPlanRules.Discount(gross, discountType!, row.DiscountValue); }
-            catch (ArgumentOutOfRangeException) { throw Error("MSG59"); }
-        }
+        var discountType = TreatmentPlanRules.DiscountKind(row.DiscountType);
+        if (TreatmentPlanRules.CheckedDiscount(gross, discountType, row.DiscountValue) == null
+            || TreatmentPlanRules.DiscountNeedsReason(row.DiscountValue, row.DiscountNote)) throw Error("MSG59");
         var item = new TreatmentItem { Id = itemId, DossierId = dossier.Id, ServiceId = service.Id,
-            ServiceName = service.Name, Unit = service.Unit, Region = Clean(row.Region) ?? Clean(string.Join(", ", row.Regions ?? [])),
+            ServiceName = service.Name, Unit = service.Unit, Region = Clean(row.Region) ?? Clean(TreatmentSheetRules.JoinRegions(row.Regions)),
             Note = Clean(row.Note), ResponsibleDentistId = row.DentistId, AssistantId = row.AssistantId,
             Quantity = row.Quantity, AgreedUnitPriceVnd = unitPrice,
             EstimatedStart = row.Date, EstimatedMinutes = row.EstimatedMinutes,
@@ -126,7 +114,7 @@ public sealed partial class TreatmentDossierService
         SheetCommandAsync(actorId, dossierId, request.RequestKey, "SheetImportItemPlan", new { dossierId, request }, async dossier =>
         {
             if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
-            if (dossier.State != "Open") throw Error("MSG57", 409);
+            if (!TreatmentDossierRules.IsOpen(dossier.State)) throw Error("MSG57", 409);
             var source = await db.TreatmentTemplates.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.ItemPlanId && x.DeletedAt == null, ct) ?? throw Error("MSG42", 404);
             if (source.BranchId != dossier.BranchId) throw Error("MSG05", 403);
             if (source.Version != request.ExpectedItemPlanVersion) throw Error("MSG41", 409);
@@ -176,7 +164,7 @@ public sealed partial class TreatmentDossierService
             {
                 directItem = dossier.Items.SingleOrDefault(x => x.Id == row.SourceItemId) ?? throw Error("MSG42", 404);
                 if (row.ServiceId != directItem.ServiceId || row.Quantity != directItem.Quantity
-                    || row.CostVnd != Gross(directItem) || !TreatmentSheetRules.RegionWithinScope(directItem.Region, Clean(string.Join(", ", row.Regions ?? []))))
+                    || row.CostVnd != Gross(directItem) || !TreatmentSheetRules.RegionWithinScope(directItem.Region, Clean(TreatmentSheetRules.JoinRegions(row.Regions))))
                     throw Error("MSG04");
             }
             var recorded = await RecordDossierActivityAsync(actorId, dossier, directItem, rowId,
@@ -203,14 +191,7 @@ public sealed partial class TreatmentDossierService
             && (x.Status == "InProgress" || x.Status == "Queued" && x.Purpose == "TreatmentContinuation") && x.DentistId == employee)
             .OrderByDescending(x => x.ArrivalAt)
             .Select(x => new SheetVisit(x.Id, x.Version, x.ArrivalAt, x.DentistId)).ToListAsync(ct);
-        var actions = new List<string>();
-        if (dossier.State == "Open") {
-            if (permissions.Any(x => x is "treatment.items.create" or "treatment.items.update" or "treatment.actuals.create" or "treatment.actuals.update" or "treatment.dossiers.update" or "treatment.plan.manage")) actions.Add("Draft");
-            if (permissions.Contains("treatment.items.update")) actions.Add("Decide");
-            if (permissions.Contains("treatment.actuals.create")) actions.Add("Perform");
-            if (permissions.Contains("treatment.dossiers.update")) actions.Add("Close");
-        } else if (dossier.State != "Cancelled" && permissions.Contains("treatment.dossiers.update")) actions.Add("Reopen");
-        return new(services, members, visits, actions.ToArray());
+        return new(services, members, visits, TreatmentDossierRules.SheetActions(dossier.State, permissions));
     }
 
     public async Task<TreatmentActivityPage> ActivitiesAsync(int actorId, Guid dossierId, Guid? visitId,
@@ -219,8 +200,8 @@ public sealed partial class TreatmentDossierService
         var dossier = await DossierAsync(actorId, dossierId, ct);
         if (page < 1 || page > int.MaxValue / 100 || pageSize is not (20 or 50 or 100) || from > to) throw Error("MSG04");
         var query = db.ClinicalActivities.AsNoTracking().Where(x => x.DossierId == dossierId);
-        if (from.HasValue) { var start = new DateTimeOffset(from.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime(); query = query.Where(x => x.PerformedAt >= start); }
-        if (to.HasValue) { var end = new DateTimeOffset(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime(); query = query.Where(x => x.PerformedAt < end); }
+        if (from.HasValue) { var start = ClinicTime.StartOfDay(from.Value); query = query.Where(x => x.PerformedAt >= start); }
+        if (to.HasValue) { var end = ClinicTime.StartOfDay(to.Value.AddDays(1)); query = query.Where(x => x.PerformedAt < end); }
         var overrides = await SheetActivityOverridesAsync(dossierId, ct);
         var deletedIds = overrides.Where(x => x.Value.SheetDeleted).Select(x => x.Key).ToArray();
         query = query.Where(x => !deletedIds.Contains(x.Id));

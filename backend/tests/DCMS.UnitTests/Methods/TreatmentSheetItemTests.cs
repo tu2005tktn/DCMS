@@ -16,7 +16,7 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Method-level tests of the treatment-sheet item commands of TreatmentDossierService (TreatmentDirectSheetService.cs):
+/// Method-level tests of the treatment-sheet item commands of TreatmentDossierService (TreatmentDossierService.DirectSheet.cs):
 /// MarkSheetItemAsync, DeleteSheetItemAsync, EditSheetItemAsync and their private helpers (EditableSheetItemAsync, SheetCommandAsync,
 /// DossierAsync, DentistAsync, ReadRow). PerformSheetItemAsync needs the clinical posting port and is not covered here.
 /// </summary>

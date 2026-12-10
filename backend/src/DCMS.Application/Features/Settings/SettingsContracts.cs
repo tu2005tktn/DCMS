@@ -65,3 +65,18 @@ public interface ISettingsService
     Task<StaffAccessDto[]> StaffAsync(int actor, CancellationToken ct);
     Task<StaffAccessDto> AssignAsync(int actor, int employeeId, AssignGroup command, CancellationToken ct);
 }
+
+// Tra chi nhánh sở hữu bản ghi mà một request trỏ tới, để kiểm tra request có nằm trong phạm vi chi nhánh
+// được cấp quyền hay không. Không tìm thấy bản ghi -> null.
+public interface IBranchScopeLookup
+{
+    Task<int?> VisitBranchAsync(Guid visitId, CancellationToken ct);
+    Task<int?> DossierBranchAsync(Guid dossierId, CancellationToken ct);
+    Task<int?> AppointmentBranchAsync(Guid appointmentId, CancellationToken ct);
+    Task<int?> AppointmentBranchByCodeAsync(string code, Guid appointmentId, CancellationToken ct);
+    Task<int?> TreatmentTemplateBranchAsync(Guid templateId, CancellationToken ct);
+    Task<int?> CareTaskBranchAsync(Guid careTaskId, CancellationToken ct);
+    Task<int?> ServiceBranchAsync(int serviceId, CancellationToken ct);
+    // Loại dòng nháp trên phiếu điều trị ("actual" hoặc kế hoạch), để biết cần quyền xóa nào.
+    Task<string?> SheetDraftKindAsync(Guid rowId, CancellationToken ct);
+}

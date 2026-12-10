@@ -16,8 +16,7 @@ public sealed class CareTaskIngestionService(DcmsDbContext db, TimeProvider cloc
         await db.Database.ExecuteSqlRawAsync(
             $"SELECT pg_advisory_xact_lock({DCMS.Infrastructure.Features.Scheduling.WorkingScheduleService.TransactionLock})", ct);
         var now = clock.GetUtcNow();
-        var offset = TimeSpan.FromHours(7);
-        var today = new DateTimeOffset(now.ToOffset(offset).Date, offset).ToUniversalTime();
+        var today = DCMS.Domain.Common.ClinicTime.StartOfDay(DCMS.Domain.Common.ClinicTime.DateOf(now));
         var missed = await db.Appointments.AsNoTracking()
             .Where(a => a.Status == "NoShow" && a.StartAt < today
                 && !db.AppointmentChanges.Any(c => c.AppointmentId == a.Id && c.Action == "NO_SHOW" && c.OccurredAt >= today)

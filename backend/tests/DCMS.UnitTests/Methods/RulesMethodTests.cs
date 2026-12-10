@@ -151,4 +151,287 @@ public sealed class RulesMethodTests
         var window = TreatmentItemRules.BookingWindow(new TreatmentItem { EstimatedStart = Today.AddDays(plannedOffset) }, Today);
         Assert.Equal((Today.AddDays(fromOffset), Today.AddDays(targetOffset), Today.AddDays(toOffset)), window);
     }
+
+    // ---------- ClinicTime (UTC+7) ----------
+    [Theory]
+    [InlineData("UT-RUL-73 16:59 UTC vẫn là ngày hôm đó ở phòng khám", 16, 59, 10)]
+    [InlineData("UT-RUL-74 17:00 UTC đã sang ngày hôm sau (biên)", 17, 0, 11)]
+    public void ClinicTime_DateOf(string caseName, int hour, int minute, int expectedDay) =>
+        Assert.Equal(new DateOnly(2030, 1, expectedDay), DCMS.Domain.Common.ClinicTime.DateOf(new DateTimeOffset(2030, 1, 10, hour, minute, 0, TimeSpan.Zero)));
+
+    [Fact]
+    public void ClinicTime_UT_RUL_75_StartOfDay_is_17h_utc_the_previous_day() =>
+        Assert.Equal(new DateTimeOffset(2030, 1, 9, 17, 0, 0, TimeSpan.Zero), DCMS.Domain.Common.ClinicTime.StartOfDay(new DateOnly(2030, 1, 10)));
+
+    // ---------- TreatmentPlanRules: giảm giá trên dòng phiếu ----------
+    [Theory]
+    [InlineData("UT-RUL-76 VND là giảm số tiền cố định", "VND", "Fixed")]
+    [InlineData("UT-RUL-77 Percent giữ nguyên", "Percent", "Percent")]
+    [InlineData("UT-RUL-78 Không có loại", null, null)]
+    public void DiscountKind(string caseName, string? type, string? expected) =>
+        Assert.Equal(expected, TreatmentPlanRules.DiscountKind(type));
+
+    [Theory]
+    [InlineData("UT-RUL-79 Giá trị 0 là không giảm, kể cả loại lạ", 100000, "Abc", "0", 0L)]
+    [InlineData("UT-RUL-80 Giảm cố định hợp lệ", 100000, "Fixed", "20000", 20000L)]
+    [InlineData("UT-RUL-81 Giảm phần trăm hợp lệ", 100000, "Percent", "12.5", 12500L)]
+    [InlineData("UT-RUL-82 Giảm đúng bằng thành tiền (biên)", 100000, "Fixed", "100000", 100000L)]
+    [InlineData("UT-RUL-83 Giá trị âm", 100000, "Fixed", "-1", null)]
+    [InlineData("UT-RUL-84 Loại không hỗ trợ", 100000, "Abc", "10", null)]
+    [InlineData("UT-RUL-85 Thiếu loại", 100000, null, "10", null)]
+    [InlineData("UT-RUL-86 Số tiền cố định có phần lẻ", 100000, "Fixed", "10.5", null)]
+    [InlineData("UT-RUL-87 Trên 100 %", 100000, "Percent", "100.01", null)]
+    [InlineData("UT-RUL-88 Lớn hơn thành tiền", 100000, "Fixed", "100001", null)]
+    public void CheckedDiscount(string caseName, long gross, string? type, string value, long? expected) =>
+        Assert.Equal(expected, TreatmentPlanRules.CheckedDiscount(gross, type, decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Theory]
+    [InlineData("UT-RUL-89 Có giảm giá mà không có lý do", 10, null, true)]
+    [InlineData("UT-RUL-90 Lý do chỉ toàn khoảng trắng", 10, "   ", true)]
+    [InlineData("UT-RUL-91 Có giảm giá và có lý do", 10, "Khách quen", false)]
+    [InlineData("UT-RUL-92 Không giảm giá thì không cần lý do", 0, null, false)]
+    public void DiscountNeedsReason(string caseName, int value, string? reason, bool expected) =>
+        Assert.Equal(expected, TreatmentPlanRules.DiscountNeedsReason(value, reason));
+
+    [Fact]
+    public void UnitPriceFromCost_UT_RUL_93_divides_the_total_by_the_quantity() =>
+        Assert.Equal(150000, TreatmentPlanRules.UnitPriceFromCost(300000, 2));
+
+    [Fact]
+    public void ItemDiscount_UT_RUL_94_uses_the_stored_discount_or_zero()
+    {
+        var item = new TreatmentItem { Quantity = 2, AgreedUnitPriceVnd = 100000 };
+        Assert.Equal((200000, 0), (TreatmentPlanRules.ItemGross(item), TreatmentPlanRules.ItemDiscount(item)));
+        item.DiscountType = "Percent"; item.DiscountValue = 10;
+        Assert.Equal(20000, TreatmentPlanRules.ItemDiscount(item));
+        item.DiscountType = "VND"; // only stored kinds count
+        Assert.Equal(0, TreatmentPlanRules.ItemDiscount(item));
+    }
+
+    // ---------- TreatmentSheetRules.RowWithinLimits / JoinRegions ----------
+    private static bool Row(int serviceId = 1, int dentistId = 1, string quantity = "1", long cost = 100000, long? unitPrice = null,
+        string? note = null, string? region = null, string[]? regions = null, int? minutes = null, string? labWork = null) =>
+        TreatmentSheetRules.RowWithinLimits(serviceId, dentistId, decimal.Parse(quantity, System.Globalization.CultureInfo.InvariantCulture),
+            cost, unitPrice, note, region, regions, minutes, labWork);
+
+    [Fact]
+    public void RowWithinLimits_UT_RUL_95_accepts_a_normal_row() =>
+        Assert.True(Row(quantity: "2", cost: 200000, regions: ["11", "12"], minutes: 30, note: "ghi chú"));
+
+    [Fact]
+    public void RowWithinLimits_UT_RUL_96_rejects_each_limit()
+    {
+        Assert.False(Row(serviceId: 0));
+        Assert.False(Row(dentistId: 0));
+        Assert.False(Row(quantity: "0"));
+        Assert.False(Row(quantity: "1.0001"));                 // more than 3 decimals
+        Assert.False(Row(cost: -1));
+        Assert.False(Row(unitPrice: 1_000_000_000_001L));
+        Assert.False(Row(minutes: 0));
+        Assert.False(Row(minutes: 481));
+        Assert.False(Row(note: new string('a', 1001)));
+        Assert.False(Row(labWork: new string('a', 1001)));
+        Assert.False(Row(region: new string('a', 81)));
+        Assert.False(Row(regions: ["19"]));                     // not an FDI tooth
+        Assert.False(Row(regions: ["abc"]));
+        Assert.False(Row(regions: Enumerable.Repeat("11", 33).ToArray()));
+        Assert.False(Row(quantity: "3", cost: 100000));         // 100000 / 3 is not a whole unit price
+        Assert.True(Row(quantity: "3", cost: 100000, unitPrice: 33333)); // an explicit unit price lifts that check
+    }
+
+    [Fact]
+    public void JoinRegions_UT_RUL_97_joins_with_comma_space() =>
+        Assert.Equal(("11, 12", ""), (TreatmentSheetRules.JoinRegions(["11", "12"]), TreatmentSheetRules.JoinRegions(null)));
+
+    // ---------- TreatmentDossierRules ----------
+    [Theory]
+    [InlineData("UT-RUL-98 Hoàn thành đúng thỏa thuận, không cần lý do", "CompletedAsAgreed", null, true)]
+    [InlineData("UT-RUL-99 Hoàn thành phạm vi đã sửa cần lý do", "CompletedRevisedScope", null, false)]
+    [InlineData("UT-RUL-100 Dừng giữa chừng có lý do", "StoppedIncomplete", "Khách chuyển nơi khác", true)]
+    [InlineData("UT-RUL-101 Lý do quá 1000 ký tự", "CompletedAsAgreed", "LONG", false)]
+    public void CloseReasonValid(string caseName, string outcome, string? reason, bool expected) =>
+        Assert.Equal(expected, TreatmentDossierRules.CloseReasonValid(outcome, reason == "LONG" ? new string('a', 1001) : reason));
+
+    [Fact]
+    public void Close_UT_RUL_102_outcomes_and_resulting_state()
+    {
+        Assert.True(TreatmentDossierRules.IsCloseOutcome("CompletedRevisedScope"));
+        Assert.False(TreatmentDossierRules.IsCloseOutcome("Completed"));
+        Assert.False(TreatmentDossierRules.IsCloseOutcome(null));
+        Assert.Equal("Stopped", TreatmentDossierRules.StateAfterClose("StoppedIncomplete"));
+        Assert.Equal("Completed", TreatmentDossierRules.StateAfterClose("CompletedAsAgreed"));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-103 Hồ sơ đã hoàn thành được mở lại", "Completed", true)]
+    [InlineData("UT-RUL-104 Hồ sơ đã dừng được mở lại", "Stopped", true)]
+    [InlineData("UT-RUL-105 Hồ sơ đang mở", "Open", false)]
+    [InlineData("UT-RUL-106 Hồ sơ đã hủy", "Cancelled", false)]
+    public void CanReopen(string caseName, string state, bool expected) =>
+        Assert.Equal(expected, TreatmentDossierRules.CanReopen(state));
+
+    [Fact]
+    public void ReopenReasonValid_UT_RUL_107_requires_1_to_1000_characters() =>
+        Assert.Equal((false, true, false), (TreatmentDossierRules.ReopenReasonValid(null), TreatmentDossierRules.ReopenReasonValid("Bổ sung"),
+            TreatmentDossierRules.ReopenReasonValid(new string('a', 1001))));
+
+    [Fact]
+    public void SheetActions_UT_RUL_108_depend_on_state_and_permissions()
+    {
+        string[] all = ["treatment.items.update", "treatment.actuals.create", "treatment.dossiers.update"];
+        Assert.Equal(["Draft", "Decide", "Perform", "Close"], TreatmentDossierRules.SheetActions("Open", all));
+        Assert.Equal(["Draft"], TreatmentDossierRules.SheetActions("Open", ["treatment.plan.manage"]));
+        Assert.Empty(TreatmentDossierRules.SheetActions("Open", ["treatment.read"]));
+        Assert.Equal(["Reopen"], TreatmentDossierRules.SheetActions("Completed", all));
+        Assert.Empty(TreatmentDossierRules.SheetActions("Cancelled", all));
+        Assert.Empty(TreatmentDossierRules.SheetActions("Completed", ["treatment.items.update"]));
+    }
+
+    // ---------- CareTaskStatuses ----------
+    [Theory]
+    [InlineData("UT-RUL-109 Đang mở", "Open", false)]
+    [InlineData("UT-RUL-110 Đang xử lý", "InProgress", false)]
+    [InlineData("UT-RUL-111 Đã xong", "Done", true)]
+    [InlineData("UT-RUL-112 Đã hủy", "Cancelled", true)]
+    public void CareTaskIsFinished(string caseName, string status, bool expected) =>
+        Assert.Equal(expected, CareTaskStatuses.IsFinished(status));
+
+    // ---------- LabOrderRules ----------
+    private static readonly DateOnly Ordered = new(2030, 1, 10);
+    private static bool LabOrder(string? work = "Mão sứ", DateOnly? due = null, DateOnly? delivered = null, int quantity = 1,
+        long total = 500000, long paid = 0, string? code = null) =>
+        LabOrderRules.OrderValid(code, work, null, null, null, Ordered, due, delivered, quantity, total, paid);
+
+    [Fact]
+    public void LabOrderValid_UT_RUL_113_checks_header_limits()
+    {
+        Assert.True(LabOrder(due: Ordered.AddDays(7), delivered: Ordered));
+        Assert.False(LabOrder(work: null));
+        Assert.False(LabOrder(work: new string('a', 161)));
+        Assert.False(LabOrder(code: new string('a', 41)));
+        Assert.False(LabOrder(due: Ordered.AddDays(-1)));        // due before ordered
+        Assert.False(LabOrder(delivered: Ordered.AddDays(-1)));
+        Assert.False(LabOrder(quantity: 0));
+        Assert.False(LabOrder(quantity: 1000));
+        Assert.False(LabOrder(paid: 500001));                    // paid more than the fee
+        Assert.False(LabOrder(total: -1));
+        Assert.False(LabOrderRules.OrderValid(null, "Mão", null, null, null, new DateOnly(1999, 12, 31), null, null, 1, 0, 0));
+    }
+
+    private static bool LabSpec(string? margin = null, string[]? shapes = null, bool child = false, string[]? teeth = null,
+        Dictionary<string, string>? shade = null) =>
+        LabOrderRules.SpecValid(margin, null, null, shapes ?? [], child, teeth ?? [], shade ?? []);
+
+    [Fact]
+    public void LabSpecValid_UT_RUL_114_checks_margins_teeth_shapes_and_shade()
+    {
+        Assert.True(LabSpec(margin: "Vai", shapes: ["ovoid"], teeth: ["11", "48"], shade: new() { ["1"] = "A2" }));
+        Assert.True(LabSpec(margin: ""));                      // a blank margin means none
+        Assert.False(LabSpec(margin: " Vai"));                 // margins are checked as typed
+        Assert.False(LabSpec(shapes: ["ovoid", "ovoid"]));
+        Assert.False(LabSpec(shapes: ["round"]));
+        Assert.False(LabSpec(teeth: ["11", "11"]));
+        Assert.False(LabSpec(teeth: ["51"]));                  // primary tooth on an adult order
+        Assert.True(LabSpec(child: true, teeth: ["51", "85"]));
+        Assert.False(LabSpec(child: true, teeth: ["11"]));
+        Assert.False(LabSpec(shade: new() { ["7"] = "A2" }));
+        Assert.False(LabSpec(shade: new() { ["1"] = new string('a', 21) }));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-115 Không có phí labo", 0, 100, 0, "NoFee")]
+    [InlineData("UT-RUL-116 Chưa trả", 500000, 0, 0, "Unpaid")]
+    [InlineData("UT-RUL-117 Trả một phần", 500000, 200000, 200000, "Partial")]
+    [InlineData("UT-RUL-118 Trả đủ", 500000, 500000, 500000, "Paid")]
+    [InlineData("UT-RUL-119 Trả dư bị giới hạn bằng phí", 500000, 600000, 500000, "Paid")]
+    public void LabPatientPayment(string caseName, long total, long paid, long expectedPaid, string expectedStatus) =>
+        Assert.Equal((expectedPaid, expectedStatus), LabOrderRules.PatientPayment(total, paid));
+
+    [Theory]
+    [InlineData("UT-RUL-120 Đã quá hạn, còn ở labo", "Sent", -1, true)]
+    [InlineData("UT-RUL-121 Đúng hạn hôm nay (biên)", "Sent", 0, false)]
+    [InlineData("UT-RUL-122 Quá hạn nhưng đã nhận về", "Received", -1, false)]
+    [InlineData("UT-RUL-123 Quá hạn, đang làm lại", "Rework", -1, true)]
+    public void LabIsOverdue(string caseName, string status, int dueOffset, bool expected) =>
+        Assert.Equal(expected, LabOrderStatus.IsOverdue(status, Ordered.AddDays(dueOffset), Ordered));
+
+    [Fact]
+    public void LabMoveTo_UT_RUL_124_keeps_the_dates_in_step_with_the_status()
+    {
+        var at = new DateTimeOffset(2030, 1, 10, 3, 0, 0, TimeSpan.Zero);
+        var order = new LabOrder { DeliveredOn = Ordered.AddDays(-3), Spec = new LabOrderSpec { Teeth = ["11"] } };
+        order.MoveTo(LabOrderStatus.Sent, Ordered, at, 9, "gửi");
+        Assert.Equal((LabOrderStatus.Sent, 2, (DateOnly?)Ordered, (DateOnly?)null, (DateOnly?)null),
+            (order.Status, order.Version, order.Spec.SentOn, order.Spec.ReceivedOn, order.DeliveredOn));
+        Assert.Equal(["11"], order.Spec.Teeth);                // the rest of the spec is kept
+        order.MoveTo(LabOrderStatus.Received, Ordered.AddDays(5), at, 9, null);
+        Assert.Equal(((DateOnly?)Ordered, (DateOnly?)Ordered.AddDays(5)), (order.Spec.SentOn, order.Spec.ReceivedOn));
+        order.MoveTo(LabOrderStatus.Delivered, Ordered.AddDays(6), at, 9, null);
+        Assert.Equal(Ordered.AddDays(6), order.DeliveredOn);
+        order.MoveTo(LabOrderStatus.Rework, Ordered.AddDays(7), at, 9, null);
+        Assert.Equal(((DateOnly?)Ordered, (DateOnly?)null, (DateOnly?)null), (order.Spec.SentOn, order.Spec.ReceivedOn, order.DeliveredOn));
+        Assert.Equal(["NotSent", "Sent", "Received", "Delivered"], order.StatusLogs.Select(x => x.FromStatus));
+        Assert.Equal(("gửi", 9), (order.StatusLogs[0].Note, order.StatusLogs[0].ChangedBy));
+    }
+
+    [Fact]
+    public void LabMoveTo_UT_RUL_125_delivery_keeps_a_typed_delivery_date()
+    {
+        var order = new LabOrder { Status = LabOrderStatus.Received, DeliveredOn = Ordered.AddDays(2) };
+        order.MoveTo(LabOrderStatus.Delivered, Ordered.AddDays(4), DateTimeOffset.UnixEpoch, 1, null);
+        Assert.Equal(Ordered.AddDays(2), order.DeliveredOn);
+    }
+
+    // ---------- TreatmentTemplateRules ----------
+    [Fact]
+    public void TemplateName_UT_RUL_126_trims_and_limits_to_160() =>
+        Assert.Equal(("Niềng răng", null, null), (TreatmentTemplateRules.CleanName("  Niềng răng "), TreatmentTemplateRules.CleanName("   "),
+            TreatmentTemplateRules.CleanName(new string('a', 161))));
+
+    [Theory]
+    [InlineData("UT-RUL-127 Dòng hợp lệ", 30, null, "500000", null)]
+    [InlineData("UT-RUL-128 Thời lượng 0 phút", 0, null, "500000", "estimatedMinutes")]
+    [InlineData("UT-RUL-129 Thời lượng quá 480 phút", 481, null, "500000", "estimatedMinutes")]
+    [InlineData("UT-RUL-130 Ghi chú quá 1000 ký tự", 30, "LONG", "500000", "note")]
+    [InlineData("UT-RUL-131 Chi phí có phần lẻ", 30, null, "1000.5", "costVnd")]
+    [InlineData("UT-RUL-132 Chi phí âm", 30, null, "-1", "costVnd")]
+    [InlineData("UT-RUL-133 Chi phí vượt trần", 30, null, "1000000000000", "costVnd")]
+    public void TemplateRowError(string caseName, int minutes, string? note, string cost, string? expected) =>
+        Assert.Equal(expected, TreatmentTemplateRules.RowError(minutes, note == "LONG" ? new string('a', 1001) : note,
+            decimal.Parse(cost, System.Globalization.CultureInfo.InvariantCulture)));
+
+    // ---------- ClinicalFeeRules ----------
+    [Theory]
+    [InlineData("UT-RUL-134 Miễn phí", "0", "lần", "NotRequested")]
+    [InlineData("UT-RUL-135 Tính theo gói", "100000", "gói", "NeedsRule")]
+    [InlineData("UT-RUL-136 Có giá, đơn vị thường: phải tạo phí", "100000", "răng", null)]
+    public void FeeStatusWithoutCharge(string caseName, string price, string unit, string? expected) =>
+        Assert.Equal(expected, ClinicalFeeRules.StatusWithoutCharge(decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture), unit));
+
+    [Theory]
+    // Item of 3 teeth with an approved discount of 100 000.
+    [InlineData("UT-RUL-137 Lần đầu làm 1/3: chia theo tỉ lệ", 0, 0, 1, 300000, 33333)]
+    [InlineData("UT-RUL-138 Lần cuối nhận phần còn lại", 66666, 2, 1, 300000, 33334)]
+    [InlineData("UT-RUL-139 Làm cả 3 một lần: nhận hết", 0, 0, 3, 900000, 100000)]
+    [InlineData("UT-RUL-140 Không vượt thành tiền của lần này", 0, 0, 3, 50000, 50000)]
+    [InlineData("UT-RUL-141 Đã dùng hết thì không còn", 100000, 1, 1, 300000, 0)]
+    public void DiscountShare(string caseName, long used, int performedBefore, int quantity, long gross, long expected) =>
+        Assert.Equal(expected, ClinicalFeeRules.DiscountShare(100000, used, 3, performedBefore, quantity, gross));
+
+    [Fact]
+    public void ClampDiscount_UT_RUL_142_stays_between_zero_and_gross() =>
+        Assert.Equal((0L, 500L, 1000L), (ClinicalFeeRules.ClampDiscount(1000, -5), ClinicalFeeRules.ClampDiscount(1000, 500), ClinicalFeeRules.ClampDiscount(1000, 2000)));
+
+    // ---------- PatientRules.AgeOn ----------
+    [Theory]
+    [InlineData("UT-RUL-143 Sinh nhật đúng hôm nay (biên)", "2000-01-10", 30)]
+    [InlineData("UT-RUL-144 Ngày mai mới sinh nhật", "2000-01-11", 29)]
+    [InlineData("UT-RUL-145 Sinh 29/2, xét ngày 1/3 năm thường: đã qua sinh nhật", "2000-02-29", 30, "2030-03-01")]
+    public void AgeOn(string caseName, string birth, int expected, string? today = null) =>
+        Assert.Equal(expected, DCMS.Domain.Features.Patients.PatientRules.AgeOn(DateOnly.Parse(birth),
+            today == null ? Ordered : DateOnly.Parse(today)));
+
+    [Fact]
+    public void AgeOn_UT_RUL_146_without_birth_date_is_null() =>
+        Assert.Null(DCMS.Domain.Features.Patients.PatientRules.AgeOn(null, Ordered));
 }

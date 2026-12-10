@@ -35,7 +35,7 @@ public sealed partial class TreatmentDossierService
             if (scope.Assigned) branches = branches.Where(scope.BranchIds.Contains).ToList();
         }
         var dossiers = await db.TreatmentDossiers.AsNoTracking().Include(x => x.Items).Where(x => x.PatientId == patientId
-            && x.State == "Open" && x.Items.Any() && branches.Contains(x.BranchId)).ToListAsync(ct);
+            && x.State == TreatmentDossierStates.Open && x.Items.Any() && branches.Contains(x.BranchId)).ToListAsync(ct);
         if (dossiers.Count == 0) return new([]);
 
         var dossierIds = dossiers.Select(x => x.Id).ToArray();
@@ -48,7 +48,7 @@ public sealed partial class TreatmentDossierService
             && (x.Status == "Confirmed" || x.Status == "CheckedIn" || x.Status == "InProgress")).OrderBy(x => x.StartAt).ToListAsync(ct))
             .GroupBy(x => x.DossierId!.Value).ToDictionary(x => x.Key, x => x.First());
 
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+        var today = DCMS.Domain.Common.ClinicTime.DateOf(clock.GetUtcNow());
         // One suggestion per dossier: its nearest pending plan item, which only prefills the booking.
         var rows = new List<(TreatmentDossier Dossier, TreatmentItem Item, int DentistId)>();
         foreach (var dossier in dossiers)
@@ -74,7 +74,7 @@ public sealed partial class TreatmentDossierService
     }
 
     private Task<HashSet<Guid>> PerformedItemIdsAsync(Guid dossierId, CancellationToken ct)
-        => TreatmentBookingQueries.PerformedItemIdsAsync(db, dossierId, ct);
+        => TreatmentActivitySnapshotReader.PerformedItemIdsAsync(db, dossierId, ct);
 
     // Proposes the planned-date changes that follow from booking `itemId` on `plannedOn`. See docs/specs/TREATMENT-NEXT-VISIT-BOOKING.md.
     public async Task<PlannedDatePreview> PlannedDatePreviewAsync(int actorId, Guid dossierId, Guid itemId, DateOnly plannedOn, CancellationToken ct)
@@ -83,7 +83,7 @@ public sealed partial class TreatmentDossierService
         var item = dossier.Items.SingleOrDefault(x => x.Id == itemId) ?? throw Error("MSG42", 404);
         var changes = new List<PlannedDateChange>();
         var target = TreatmentItemRules.PlannedTarget(item);
-        if (dossier.State != "Open" || target == plannedOn) return new(dossier.Version, changes);
+        if (!TreatmentDossierRules.IsOpen(dossier.State) || target == plannedOn) return new(dossier.Version, changes);
         changes.Add(new(item.Id, item.ServiceName, item.Region, target, plannedOn, true));
         // Booking later than planned pushes the items behind it by the same number of days; booking earlier moves only this item.
         var shift = target.HasValue ? plannedOn.DayNumber - target.Value.DayNumber : 0;
@@ -102,7 +102,7 @@ public sealed partial class TreatmentDossierService
         SheetCommandAsync(actorId, dossierId, request.RequestKey, "PlannedDatesApply", new { dossierId, request }, async dossier =>
         {
             if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
-            if (dossier.State != "Open" || request.Changes is not { Count: > 0 and <= 50 }
+            if (!TreatmentDossierRules.IsOpen(dossier.State) || request.Changes is not { Count: > 0 and <= 50 }
                 || request.Changes.Select(x => x.ItemId).Distinct().Count() != request.Changes.Count
                 || request.Changes.Any(x => x.PlannedOn.Year < 2000)) throw Error("MSG04");
             var performed = await PerformedItemIdsAsync(dossier.Id, ct);

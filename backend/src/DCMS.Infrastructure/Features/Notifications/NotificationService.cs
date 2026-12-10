@@ -169,14 +169,3 @@ public sealed class NotificationService(
         return dto;
     }
 }
-
-/// <summary>
-/// Abstraction cho realtime push. <see cref="SignalRRealtimeNotifier"/> (phase 2 infra/api) sẽ
-/// wrap SignalR IHubContext. Tách interface để unit test được mà không cần SignalR runtime.
-/// </summary>
-public interface IRealtimeNotifier
-{
-    Task SendToAccountAsync(int accountId, string method, object payload, CancellationToken ct = default);
-    Task SendToStaffBranchAsync(int branchId, string method, object payload, CancellationToken ct = default);
-    Task SendToAllAsync(string method, object payload, CancellationToken ct = default);
-}

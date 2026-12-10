@@ -16,7 +16,7 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Method-level tests of the treatment-sheet part of TreatmentDossierService (TreatmentSheetService.cs): ConfirmSheetPlanAsync (+AddSheetItemAsync),
+/// Method-level tests of the treatment-sheet part of TreatmentDossierService (TreatmentDossierService.Sheet.cs): ConfirmSheetPlanAsync (+AddSheetItemAsync),
 /// ImportItemPlanAsync, SheetContextAsync, ActivitiesAsync (+ActivitySourceNamesAsync).
 /// ConfirmSheetActualAsync needs the clinical posting port and is not covered.
 /// </summary>
@@ -393,5 +393,20 @@ public sealed class TreatmentSheetServiceTests
         await env.Db.SaveChangesAsync();
         var names = (await Activities(env)).Items.ToDictionary(x => x.Id, x => x.ServiceNameSnapshot);
         Assert.Equal(("Trám răng", "Tên trong kế hoạch", "Tên trước khi sửa", "Dịch vụ đã lưu"), (names[fromItem.Id], names[fromPlan.Id], names[fromBefore.Id], names[unknown.Id]));
+    }
+
+    // ================= BranchScopeLookup.SheetDraftKindAsync =================
+    // Drafts live inside the dossier row (JSON), so this lookup needs PostgreSQL; the Api uses the kind to pick
+    // treatment.actuals.delete or treatment.items.delete before a draft row is deleted.
+    [Fact]
+    public async Task SheetDraftKind_UT_TSS_BSL_returns_the_draft_kind_or_null()
+    {
+        await using var env = await NewEnv();
+        var plan = await env.Draft();
+        var lookup = new DCMS.Infrastructure.Features.Settings.BranchScopeLookup(env.Db);
+
+        Assert.Equal("Plan", await lookup.SheetDraftKindAsync(plan, default));
+        Assert.Null(await lookup.SheetDraftKindAsync(Guid.NewGuid(), default));
+        Assert.Equal(env.N, await lookup.DossierBranchAsync(env.DossierId, default));
     }
 }

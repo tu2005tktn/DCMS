@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Identity;
 using DCMS.Application.Features.Accounts;
 using DCMS.Application.Features.Authentication;
+using DCMS.Application.Features.Notifications;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Features.Authentication;
 using DCMS.Application.Features.PatientLinks;
@@ -16,7 +17,6 @@ using DCMS.Application.Features.Appointments;
 using DCMS.Infrastructure.Features.Appointments;
 using Microsoft.Extensions.Hosting;
 using DCMS.Infrastructure.Features.Notifications;
-using DCMS.Application.Features.SupportRequests;
 using DCMS.Application.Features.Treatment;
 using DCMS.Infrastructure.Features.Treatment;
 using DCMS.Application.Features.Finance;
@@ -60,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<DCMS.Application.Features.Settings.ISettingsAccess, Features.Settings.SettingsAccess>();
         services.AddScoped<DCMS.Application.Features.Settings.ISettingsService, Features.Settings.SettingsService>();
         services.AddScoped<DCMS.Application.Features.Settings.IBranchManagementService, Features.Settings.BranchManagementService>();
+        services.AddScoped<DCMS.Application.Features.Settings.IBranchScopeLookup, Features.Settings.BranchScopeLookup>();
         services.AddScoped<DCMS.Application.Features.Settings.IBranchLabObligationPort, Features.Settings.BranchLabObligationPort>();
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddHttpClient();
@@ -108,6 +109,8 @@ public static class DependencyInjection
         services.AddScoped<Features.Settings.DevelopmentAccessGroupSeeder>();
         services.AddScoped<IAppointmentNotificationDispatcher, AppointmentNotificationDispatcher>();
         services.AddScoped<IExternalNotificationAdapter, FirebasePushAdapter>();
+        services.AddScoped<IPushDeviceService, PushDeviceService>();
+        services.AddScoped<IStaffBranchQuery, StaffBranchQuery>();
         // S03 recovery delivery: a configured SMTP server sends real email in any environment; otherwise
         // only Development gets the logged-only adapter, so no environment can claim a message was sent.
         var smtp = configuration.GetSection("Smtp").Get<SmtpSettings>() ?? new SmtpSettings();

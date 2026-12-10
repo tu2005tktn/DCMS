@@ -17,7 +17,7 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Method-level tests of the lab-order part of TreatmentDossierService (TreatmentLabOrders.cs, TreatmentLabWork.cs):
+/// Method-level tests of the lab-order part of TreatmentDossierService (TreatmentDossierService.LabOrders.cs, TreatmentDossierService.LabWork.cs):
 /// LabOrdersAsync, LabOrderContextAsync, SaveLabOrderAsync, DeleteLabOrderAsync, LabWorkAsync, ChangeLabStatusAsync
 /// and helpers (IsOverdue, WithPatientPayment, LabPatientPaymentsAsync, PatientPaidLabAsync).
 /// </summary>

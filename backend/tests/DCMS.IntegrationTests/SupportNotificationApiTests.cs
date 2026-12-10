@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Notifications;
-using DCMS.Application.Features.SupportRequests;
+using DCMS.Application.Features.Appointments;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Features.Notifications;

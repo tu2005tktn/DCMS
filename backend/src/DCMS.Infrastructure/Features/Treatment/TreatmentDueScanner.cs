@@ -26,7 +26,7 @@ public sealed class TreatmentDueScanWorker(IServiceScopeFactory scopes, TimeProv
     // Hourly, and right after the clinic day (UTC+7) changes, when the previous day's missed bookings become due.
     private static TimeSpan NextDelay(DateTimeOffset now)
     {
-        var local = now.ToOffset(TimeSpan.FromHours(7));
+        var local = now.ToOffset(DCMS.Domain.Common.ClinicTime.Offset);
         var untilTomorrow = local.Date.AddDays(1) - local.DateTime + TimeSpan.FromSeconds(5);
         return untilTomorrow < TimeSpan.FromHours(1) ? untilTomorrow : TimeSpan.FromHours(1);
     }

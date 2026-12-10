@@ -57,33 +57,31 @@ public sealed class ClinicalWorkService(DcmsDbContext db, UserManager<Applicatio
         TreatmentItem? item = null;
         if (row.ItemId.HasValue)
             item = dossier.Items.SingleOrDefault(x => x.Id == row.ItemId.Value) ?? throw Error("MSG42", 404);
-        if (employee != dossier.DentistId || row.PerformerId != employee || dossier.State != "Open" || row.Version != request.ExpectedVersion)
+        if (employee != dossier.DentistId || row.PerformerId != employee || !TreatmentDossierRules.IsOpen(dossier.State) || row.Version != request.ExpectedVersion)
             throw Error("MSG41", 409);
-        if (row.PriceSnapshotVnd == 0) row.FeeStatus = "NotRequested";
-        else if (row.Unit == "gói") row.FeeStatus = "NeedsRule";
+        if (ClinicalFeeRules.StatusWithoutCharge(row.PriceSnapshotVnd, row.Unit) is { } uncharged) row.FeeStatus = uncharged;
         else
         {
             var gross = TreatmentPlanRules.Gross(row.Quantity, checked((long)row.PriceSnapshotVnd));
             if (item != null)
             {
-                var approved = item.DiscountType is "Fixed" or "Percent" && item.DiscountValue is > 0
-                    ? TreatmentPlanRules.Discount(TreatmentPlanRules.Gross(item.Quantity, item.AgreedUnitPriceVnd), item.DiscountType, item.DiscountValue.Value) : 0;
                 var earlier = db.ClinicalActivities.Where(x => x.ItemId == item.Id && x.Id != row.Id);
                 var used = await earlier.SumAsync(x => x.DiscountSnapshotVnd, ct);
-                var share = checked((long)decimal.Round(approved * row.Quantity / item.Quantity, 0, MidpointRounding.AwayFromZero));
-                if (await earlier.SumAsync(x => x.Quantity, ct) + row.Quantity == item.Quantity) share = approved - used;
-                row.DiscountSnapshotVnd = feeSnapshot?.ApprovedDiscountVnd ?? Math.Min(gross, Math.Max(0, Math.Min(approved - used, share)));
+                var performedBefore = await earlier.SumAsync(x => x.Quantity, ct);
+                var share = ClinicalFeeRules.DiscountShare(TreatmentPlanRules.ItemDiscount(item), used, item.Quantity,
+                    performedBefore, row.Quantity, gross);
+                row.DiscountSnapshotVnd = feeSnapshot?.ApprovedDiscountVnd ?? share;
             }
             else
             {
-                row.DiscountSnapshotVnd = Math.Min(gross, Math.Max(0, feeSnapshot?.ApprovedDiscountVnd ?? row.DiscountSnapshotVnd));
+                row.DiscountSnapshotVnd = ClinicalFeeRules.ClampDiscount(gross, feeSnapshot?.ApprovedDiscountVnd ?? row.DiscountSnapshotVnd);
             }
             var fee = await charges.PostInTransactionAsync(feeSnapshot ?? new ClinicalFeeRequest($"clinical-fee:{row.Id}", row.Id, row.Version + 1,
                 dossier.PatientId, dossier.BranchId, row.DossierId, row.ItemId, row.PlanVersion, "Separate",
                 row.Quantity, row.Unit, checked((long)row.PriceSnapshotVnd), gross, row.DiscountSnapshotVnd,
                 item?.DiscountType, item?.DiscountValue, item?.DiscountReason, null,
                 row.DiscountSnapshotVnd > 0 ? actorId : null, row.DiscountSnapshotVnd > 0 ? clock.GetUtcNow() : null, actorId), ct);
-            if (fee.Status is not ("Pending" or "Posted")) throw Error("MSG49", 503);
+            if (fee.Status is not (ClinicalFeeStatuses.Pending or ClinicalFeeStatuses.Posted)) throw Error("MSG49", 503);
             row.FeeStatus = fee.Status;
         }
         row.Version++;
