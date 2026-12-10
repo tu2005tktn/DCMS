@@ -48,14 +48,16 @@ Cross-cutting patterns you need to know before editing services:
 
 **Mobile** (`mobile/src`): Expo Router; customer flows plus a few staff screens (support requests, schedule impact); push via Firebase.
 
-**AI service** (`ai-service/`): optional FastAPI + YOLO dental X-ray caries detection (`POST /v1/xray/analyze`, port 8090). The API calls it when `DENTAL_AI_BASE_URL` is set in `.env`; model weights are not in Git (`AI_CARIES_WEIGHTS`). Spec: `docs/specs/AI-CARIES-DETECTION.vi.md`.
+**AI service** (`ai-service/`): optional FastAPI + YOLO dental X-ray caries detection (`POST /v1/xray/analyze`, port 8090). The API calls it when `DENTAL_AI_BASE_URL` is set in `.env`; model weights are not in Git (`AI_CARIES_WEIGHTS`). Spec: `../DMCS-docs/docs/specs/AI-CARIES-DETECTION.vi.md`.
 
 **CI/deploy** (`.github/workflows`): every push to `main` builds `dcms-api`/`dcms-web` images to ghcr.io and deploys them to the production server (`infrastructure/docker/compose.prod.yaml`, self-hosted runner); `mobile-apk.yml` builds the Android APK.
 
 ## Specs and conventions
 
-- Business source of truth: `docs/specs/README.md` (DCMS v2.5 specs: UC/GBR/MSG) and per-feature specs in `docs/specs/`; evidence in `docs/implementation/`. Code can be newer than older docs; when they disagree, trust the code. `AI_HANDOFF.md` summarizes the treatment/payment screens.
-- Update `docs/` when changing a feature, API, data or UI. Keep React + Ant Design and Clean Architecture/feature folders.
+- Docs, specs, reports and test evidence live outside this repo in the sibling folder `../DMCS-docs` (`docs/`, `outputs/`, `artifacts/`, `work/`, `test-results/`, `AI_HANDOFF.md`, `HANDOFF-unit-tests.vi.md`, and `tools-archive/` for old scripts/logs/baselines that used to sit in `.tools/`). `.tools/` keeps only local runtimes (`dotnet`, `ef`, `node-runtime`, `npm-cache`, `ci-tools`). Do not recreate `docs/` or `outputs/` inside the repo; write new docs there. `docs/...` paths in code comments mean `../DMCS-docs/docs/...`.
+
+- Business source of truth: `../DMCS-docs/docs/specs/README.md` (DCMS v2.5 specs: UC/GBR/MSG) and per-feature specs in `../DMCS-docs/docs/specs/`; evidence in `../DMCS-docs/docs/implementation/`. Code can be newer than older docs; when they disagree, trust the code. `../DMCS-docs/AI_HANDOFF.md` summarizes the treatment/payment screens.
+- Update `../DMCS-docs/docs/` when changing a feature, API, data or UI. Keep React + Ant Design and Clean Architecture/feature folders.
 - Do not commit, push, or run migrations/seeding against `dcms_dev` unless the user explicitly asks; assume the working tree contains the user's uncommitted changes (e.g. staged deletions under `backend/tests/DCMS.IntegrationTests`).
 - Run only the tests relevant to the change, not the full suite.
-- `docs/specs/USE-CASE-SPECIFICATIONS.md` and `SRS-FIX-GUIDE.md` are the capstone SRS work (code-derived); keep them consistent with code if features change.
+- `../DMCS-docs/docs/specs/USE-CASE-SPECIFICATIONS.md` and `SRS-FIX-GUIDE.md` are the capstone SRS work (code-derived); keep them consistent with code if features change.

@@ -1,6 +1,6 @@
 # DCMS Mobile
 
-Bộ khung React Native + Expo SDK 55 + TypeScript + Expo Router để team phát triển chung. S02 triển khai đăng ký Guest với họ tên, số di động Việt Nam, email và mật khẩu theo [đặc tả UC-33 hiện hành](../docs/specs/UC33-S02-MOBILE.md). Email được lưu nhưng chưa xác minh; số điện thoại vẫn dùng để đăng nhập. Mobile hiện có đăng nhập/khôi phục/liên kết hồ sơ, hồ sơ y tế và danh sách/chi tiết đơn thuốc đã hoàn tất cho tài khoản Public đã liên kết hồ sơ Verified. S01/S03/S07 không còn là placeholder ở các luồng này.
+Bộ khung React Native + Expo SDK 55 + TypeScript + Expo Router để team phát triển chung. S02 triển khai đăng ký Guest với họ tên, số di động Việt Nam, email và mật khẩu theo đặc tả UC-33 hiện hành. Email được lưu nhưng chưa xác minh; số điện thoại vẫn dùng để đăng nhập. Mobile hiện có đăng nhập/khôi phục/liên kết hồ sơ, hồ sơ y tế và danh sách/chi tiết đơn thuốc đã hoàn tất cho tài khoản Public đã liên kết hồ sơ Verified. S01/S03/S07 không còn là placeholder ở các luồng này.
 
 ## Chạy trên Windows / PowerShell
 
@@ -42,7 +42,7 @@ Trong mỗi feature, dùng `screens` cho màn hình, `components` cho UI riêng,
 
 ## Quy trình cho team
 
-1. Đọc [đặc tả màn hình](../docs/specs/DCMS_Screen_Specifications_v2.4.docx) và [phạm vi bộ khung](../docs/specs/MOBILE-SCAFFOLD.md).
+1. Đọc đặc tả màn hình và phạm vi bộ khung.
 2. Tạo branch riêng cho task, ví dụ `mobile/s01-sign-in`. Cập nhật tài liệu trong `docs/` trước khi triển khai theo `AGENTS.md`.
 3. Viết code trong feature phụ trách; thống nhất thay đổi shared components, session và API với team.
 4. Chạy các lệnh kiểm tra ở trên, kiểm tra trên thiết bị khi có UI/logic, rồi tạo pull request ghi rõ phần đã làm và phần chưa làm.

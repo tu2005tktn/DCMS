@@ -1,14 +1,14 @@
 # DCMS
 
-**Đặc tả hiện hành:** [DCMS v2.5 ngày 26/10/2026](docs/specs/README.md), gồm tài liệu màn hình và UC/GBR/MSG. Các báo cáo triển khai bên dưới giữ mốc kiểm chứng ban đầu.
+**Đặc tả hiện hành:** DCMS v2.5 ngày 26/10/2026, gồm tài liệu màn hình và UC/GBR/MSG. Các báo cáo triển khai bên dưới giữ mốc kiểm chứng ban đầu.
 
-**S04 / DCMS-75:** [Đặc tả quản lý tài khoản Web](docs/specs/S04-UC31.md) và [hướng dẫn chạy, migration, bằng chứng nghiệm thu](docs/implementation/S04-DCMS-75.md). Đăng nhập Admin dùng API/phiên chung S01; recovery S03 vẫn hoãn.
+**S04 / DCMS-75:** Đặc tả quản lý tài khoản Web và hướng dẫn chạy, migration, bằng chứng nghiệm thu. Đăng nhập Admin dùng API/phiên chung S01; recovery S03 vẫn hoãn.
 
-**Team setup (Tiếng Việt): [Hướng dẫn cài đặt và chạy dự án](docs/SETUP.vi.md).** Includes required tools, first-run commands, daily startup, verification, and troubleshooting for Windows/PowerShell.
+**Team setup (Tiếng Việt): Hướng dẫn cài đặt và chạy dự án.** Includes required tools, first-run commands, daily startup, verification, and troubleshooting for Windows/PowerShell.
 
 This repository contains the .NET 10 API, PostgreSQL development container and React web app. UC-01 (Identity/JWT sign in/out) and core UC-31 (staff account management, current roles, lock/unlock, concurrency and audit) are implemented. The [mobile team scaffold](mobile/README.md) provides Expo routes and placeholder screens; mobile business workflows, AI, patient workflows and verified credential recovery remain future work.
 
-The [37-table logical ERD](docs/architecture/DCMS_Logical_ERD_37_Tables.mmd) is a design reference; only account/employee/authentication tables have been migrated. Read the [UC/GBR/MSG implementation matrix](docs/implementation/UC01-UC31.md) and [Vietnamese account demo/test guide](docs/implementation/RUN-ACCOUNTS.vi.md).
+The 37-table logical ERD is a design reference; only account/employee/authentication tables have been migrated. Read the UC/GBR/MSG implementation matrix and Vietnamese account demo/test guide.
 
 ## Requirements on Windows
 
@@ -85,7 +85,7 @@ If .NET 10 is already installed globally, use `$dotnet = 'dotnet'` instead. The 
    Start-Process http://localhost:5173/sign-in
    ```
 
-Sign in with `admin.demo`; its password is `DEV_SEED_PASSWORD` in your local `.env`. Other demo roles and step-by-step scenarios are in the [demo guide](docs/implementation/RUN-ACCOUNTS.vi.md). No password is stored in tracked files. JWTs are kept in browser memory; reloading requires sign-in.
+Sign in with `admin.demo`; its password is `DEV_SEED_PASSWORD` in your local `.env`. Other demo roles and step-by-step scenarios are in the demo guide. No password is stored in tracked files. JWTs are kept in browser memory; reloading requires sign-in.
 
 `/health` returns HTTP 200 with `{ "api": "healthy", "database": "healthy" }` when PostgreSQL is reachable, or HTTP 503 with `database: "unavailable"` otherwise. The existing web status page is at `http://localhost:5173/health`. Development OpenAPI JSON is at `http://localhost:5080/openapi/v1.json`. CORS allows local Vite at port 5173.
 
@@ -109,4 +109,4 @@ try {
 The helper sets `ConnectionStrings__DefaultConnection` without displaying credentials. Never commit `.env`, private keys, patient files, database dumps, or model weights. Recovery is intentionally unavailable until a verified channel/proof policy is configured; account administration cannot verify a patient link.
 
 
-Luồng mới: [Cận lâm sàng → dịch vụ → thực hiện → thanh toán](docs/implementation/INVESTIGATION-BILLING.vi.md).
+Luồng mới: Cận lâm sàng → dịch vụ → thực hiện → thanh toán.

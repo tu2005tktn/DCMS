@@ -1,7 +1,7 @@
 # DCMS AI service
 
 FastAPI service that runs YOLO dental X-ray detection for DCMS. Specification and contract:
-[docs/specs/AI-CARIES-DETECTION.vi.md](../docs/specs/AI-CARIES-DETECTION.vi.md).
+`AI-CARIES-DETECTION.vi.md` (in the DMCS-docs folder, outside the repo).
 
 - `GET /health`: model and device status.
 - `POST /v1/xray/analyze`: multipart `file` (JPEG/PNG ≤ 20 MiB), optional `X-Api-Key` header. Returns lesion boxes in original image pixels.
