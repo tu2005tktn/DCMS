@@ -121,11 +121,10 @@ public sealed class BranchIsolationTests(ApiFixture fixture) : IClassFixture<Api
         var create = await dentistB.PostAsJsonAsync($"/api/patients/{w.PatientA}/dossiers", new CreateDossierRequest(w.BranchA, w.DentistA, "SYNTHETIC lén", null, null, Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
 
-        // Quản lý công việc labo: danh sách không chứa phiếu chi nhánh A; đổi trạng thái/lịch sử phiếu A bị coi như không tồn tại.
+        // Quản lý công việc labo: danh sách không chứa phiếu chi nhánh A; đổi trạng thái phiếu A bị coi như không tồn tại.
         var listB = (await dentistB.GetFromJsonAsync<LabWorkPage>("/api/lab-orders?pageSize=100"))!;
         Assert.DoesNotContain(listB.Items, x => x.Id == w.LabOrderA);
         Assert.Equal(HttpStatusCode.Forbidden, (await dentistB.GetAsync($"/api/lab-orders?branchId={w.BranchA}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await dentistB.GetAsync($"/api/lab-orders/{w.LabOrderA}/history")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await dentistB.PutAsJsonAsync($"/api/lab-orders/{w.LabOrderA}/status", new ChangeLabStatusRequest("Sent", 1, null))).StatusCode);
 
         // Thống kê công việc không lộ việc của chi nhánh A cho nha sĩ B.

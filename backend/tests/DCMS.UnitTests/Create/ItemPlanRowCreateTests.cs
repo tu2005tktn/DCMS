@@ -65,7 +65,8 @@ public sealed class ItemPlanRowCreateTests
             entity.Items.Add(new TreatmentTemplateItem { TemplateId = plan.Id, Position = i, ServiceId = 1, ServiceName = "Cạo vôi răng" });
         await pg.Db.SaveChangesAsync();
 
-        var error = await CreateTestKit.ErrorOf(() => service.SaveRowAsync(dentist, plan.Id, null, Row(plan.Version), default));
+        // Saving the rows bumps the plan version, so the request carries the current one (else 409 stale version).
+        var error = await CreateTestKit.ErrorOf(() => service.SaveRowAsync(dentist, plan.Id, null, Row(entity.Version), default));
 
         Assert.Equal(400, error.Status);
         Assert.Equal(Invalid, error.Message);

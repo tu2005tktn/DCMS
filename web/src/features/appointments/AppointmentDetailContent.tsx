@@ -38,7 +38,6 @@ export default function AppointmentDetailContent({ id, revision, onChanged }: { 
         { label: 'Người đặt', children: `${detail.bookerName} · ${detail.bookerPhoneMasked ?? detail.bookerEmailMasked ?? '—'}` },
         { label: 'Loại / nguồn', children: `${kindLabels[a.kind] ?? a.kind} · ${sourceLabels[a.source] ?? a.source}` },
         ...(detail.exceptionReason ? [{ label: 'Lý do ngoại lệ', children: detail.exceptionReason }] : []),
-        { label: 'Phiên bản', children: a.version },
       ]} />
     </>}
   </>;

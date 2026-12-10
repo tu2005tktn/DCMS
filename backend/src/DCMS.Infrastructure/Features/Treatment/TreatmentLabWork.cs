@@ -99,18 +99,6 @@ public sealed partial class TreatmentDossierService
                 where a.Id == x.ActivityId && scope.BranchIds.Contains(d.BranchId)
                 select d.Id).Any(), ct) ?? throw Error("MSG42", 404);
 
-    public async Task<IReadOnlyList<LabStatusLogItem>> LabWorkHistoryAsync(int actorId, Guid id, CancellationToken ct)
-    {
-        var scope = await access.RequireAsync(actorId, "treatment.lab.read", ct);
-        await ScopedLabOrderAsync(scope, id, false, ct);
-        var logs = (await db.LabOrders.AsNoTracking().SingleAsync(x => x.Id == id, ct)).StatusLogs;
-        var actorIds = logs.Select(x => x.ChangedBy).Distinct().ToArray();
-        var names = await db.Employees.AsNoTracking().Where(x => actorIds.Contains(x.AccountId))
-            .ToDictionaryAsync(x => x.AccountId, x => x.FullName, ct);
-        return logs.OrderByDescending(x => x.ChangedAt).ThenBy(x => x.Id)
-            .Select(x => new LabStatusLogItem(x.FromStatus, x.ToStatus, x.ChangedAt, names.GetValueOrDefault(x.ChangedBy, ""), x.Note)).ToList();
-    }
-
     public async Task<LabWorkItem> ChangeLabStatusAsync(int actorId, Guid id, ChangeLabStatusRequest r, CancellationToken ct)
     {
         var scope = await access.RequireAsync(actorId, "treatment.lab.track", ct);

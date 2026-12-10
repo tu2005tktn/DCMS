@@ -150,17 +150,17 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
             : null;
         if ((q.ServiceId.HasValue && service == null) || (isPublic && (service == null || !service.PublicBookable || service.PublicDurationMinutes != q.DurationMinutes))) throw Error("MSG40");
     }
-    private async Task<AvailabilityResult> Query(AvailabilityQuery q, bool isPublic, CancellationToken ct, RecurringCommand? recurringDraft = null)
+    private async Task<AvailabilityResult> Query(AvailabilityQuery q, bool isPublic, CancellationToken ct)
     {
         await ValidateQuery(q, isPublic, ct);
         var slots = new List<AvailabilitySlot>();
         // Load resources once per query; candidate starts all share the same resource snapshot.
-        var data = await Load(q, ct, recurringDraft);
+        var data = await Load(q, ct);
         var now = clock.GetUtcNow();
         foreach (var minute in CandidateMinutes(q, data))
         {
             var start = Local(q.Date, minute);
-            if (recurringDraft == null && start <= now) continue; // never offer slots that already passed
+            if (start <= now) continue; // never offer slots that already passed
             var slot = Evaluate(q, isPublic, start, null, null, null, data);
             if (slot != null) slots.Add(slot);
         }

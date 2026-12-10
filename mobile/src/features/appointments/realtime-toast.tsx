@@ -66,11 +66,7 @@ export function RealtimeToast() {
 
   const handlePress = () => {
     hide();
-    if (item.deepLink) {
-      router.push(item.deepLink as never);
-    } else {
-      router.push('/(home)/notifications');
-    }
+    router.push(deepLink as never);
   };
 
   return (

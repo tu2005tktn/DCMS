@@ -218,7 +218,7 @@ function BookingForm() {
       action={authExpired ? <Link to="/customer/sign-in">Đăng nhập</Link> : undefined} />}
     {optionsBusy ? <Spin tip="Đang tải dữ liệu đặt lịch"><div className="customer-loading" /></Spin> : <Card className="customer-booking-card">
       {step === 0 && <div className="customer-booking-section">
-        <h2>Bạn đặt lịch cho ai?</h2><p>Chúng tôi sẽ dùng lựa chọn này để hiển thị đúng thông tin người khám.</p>
+        <h2>Bạn đặt lịch cho ai?</h2>
         <div className="customer-relation-options" role="group" aria-label="Người khám">
           <Button className="customer-relation-option" aria-pressed={relation === 'Self'} onClick={() => {
             if (relation !== 'Self') { familySelection.current++; setFamilyLoading(false); setFamilyError(''); setRelation('Self'); setSelectedMember(null); setAttendeeBirthDate(''); if (account) setAttendeeName(account.fullName); }

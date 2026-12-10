@@ -165,7 +165,7 @@ public sealed class PatientServiceTests
         var fresh = await env.Seed("Mới " + env.Tag);
         var page = await env.Svc(owner: false).SearchAsync(env.Actor, env.Tag, null, false, 1, 20, null, CancellationToken.None);
         Assert.Equal([fresh.Id], page.Items.Select(x => x.Id));
-        await Rejects(() => env.Svc(owner: false).SearchAsync(env.Actor, null, null, false, 1, 20, env.N + 99999, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc(owner: false).SearchAsync(env.Actor, null, null, false, 1, 20, env.N + 99999, CancellationToken.None), 403, "MSG05");
         var branchPage = await env.Svc(owner: false).SearchAsync(env.Actor, env.Tag, null, false, 1, 20, env.N, CancellationToken.None);
         Assert.Equal(0, branchPage.Total);
         var ownerBranch = await env.Svc(owner: true).SearchAsync(env.Actor, env.Tag, null, false, 1, 20, env.N + 12345, CancellationToken.None);
@@ -200,7 +200,7 @@ public sealed class PatientServiceTests
         var detail = await env.Svc().GetAsync(env.Actor, p.Id, CancellationToken.None);
         Assert.Equal((p.PatientCode, p.FullName, false), (detail.PatientCode, detail.FullName, detail.IsArchived));
         Assert.Null(detail.Link.VerifiedAccountUserName);
-        await Rejects(() => env.Svc().GetAsync(env.Actor, int.MaxValue - 3, CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Svc().GetAsync(env.Actor, int.MaxValue - 3, CancellationToken.None), 404, "MSG42");
     }
 
     // ================= CreateAsync =================
@@ -212,7 +212,7 @@ public sealed class PatientServiceTests
         var p = result.Patient;
         Assert.StartsWith("BN", p.PatientCode);
         Assert.Equal(("Nguyễn Văn " + env.Tag, "MALE", "0912345678", 1, false), (p.FullName, p.Gender, p.Phone, p.Version, p.IsArchived));
-        Assert.Equal("MSG222", result.Notification.Code);
+        Assert.Equal("MSG53", result.Notification.Code);
         var audit = await env.Svc().AuditAsync(env.Actor, p.Id, CancellationToken.None);
         var entry = Assert.Single(audit);
         Assert.Equal(("CREATE", "ow" + env.N), (entry.Action, entry.ActorName));
@@ -297,7 +297,7 @@ public sealed class PatientServiceTests
         var code = "kh" + env.N + "x";
         var first = await env.Create(r => r with { PatientCode = code });
         Assert.Equal(code.ToUpperInvariant(), first.Patient.PatientCode);
-        await Rejects(() => env.Create(r => r with { FullName = "Người khác " + env.Tag, PatientCode = code }), 409, "MSG201");
+        await Rejects(() => env.Create(r => r with { FullName = "Người khác " + env.Tag, PatientCode = code }), 409, "MSG50");
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public sealed class PatientServiceTests
         var first = await env.Create(r => r with { RequestKey = key });
         var again = await env.Create(r => r with { RequestKey = key });
         Assert.Equal((first.Patient.Id, first.Patient.PatientCode), (again.Patient.Id, again.Patient.PatientCode));
-        await Rejects(() => env.Create(r => r with { RequestKey = key, Address = "Địa chỉ khác" }), 409, "MSG111");
+        await Rejects(() => env.Create(r => r with { RequestKey = key, Address = "Địa chỉ khác" }), 409, "MSG41");
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public sealed class PatientServiceTests
         var p = result.Patient;
         Assert.Equal(source.Name, p.Source!.Name);
         Assert.Equal((group.Name, job.Name, "Dị ứng penicillin"), (p.CustomerGroup!.Name, p.Occupation!.Name, p.IntakeHistoryOther));
-        Assert.Equal([history.Id], p.IntakeHistory.Select(x => x.Id));
+        Assert.Equal([history.Id], p.IntakeHistory!.Select(x => x.Id));
         Assert.Equal("ow" + env.N, p.IntakeRecordedByName);
         var audit = (await env.Svc().AuditAsync(env.Actor, p.Id, CancellationToken.None)).Single();
         Assert.Contains(audit.Changes, c => c.Field == "Nguồn" && c.After == source.Name);
@@ -390,12 +390,12 @@ public sealed class PatientServiceTests
     {
         await using var env = await NewEnv();
         var created = (await env.Create()).Patient;
-        await Rejects(() => env.Update(created, r => r with { Version = 9 }), 409, "MSG111");
-        await Rejects(() => env.Svc().UpdateAsync(env.Actor, int.MaxValue - 3, new(1, "A", null, null, null, null, null, null, null, null, true), CancellationToken.None), 404, "MSG113");
-        await Rejects(() => env.Update(created, r => r with { PolicyVersion = 55, Address = "x" }), 409, "MSG111");
+        await Rejects(() => env.Update(created, r => r with { Version = 9 }), 409, "MSG41");
+        await Rejects(() => env.Svc().UpdateAsync(env.Actor, int.MaxValue - 3, new(1, "A", null, null, null, null, null, null, null, null, true), CancellationToken.None), 404, "MSG42");
+        await Rejects(() => env.Update(created, r => r with { PolicyVersion = 55, Address = "x" }), 409, "MSG41");
         await Rejects(() => env.Update(created, r => r with { FullName = "" }), 400, "MSG02");
         var archived = await env.Svc().ArchiveAsync(env.Actor, created.Id, new(1, "Ngừng"), true, CancellationToken.None);
-        await Rejects(() => env.Update(archived.Patient, r => r with { Address = "y" }), 409, "MSG202");
+        await Rejects(() => env.Update(archived.Patient, r => r with { Address = "y" }), 409, "MSG51");
     }
 
     // ================= ArchiveAsync =================
@@ -418,9 +418,9 @@ public sealed class PatientServiceTests
     {
         { "UT-PAT-39 Thiếu lý do", "noReason", 400, "MSG02" },
         { "UT-PAT-40 Lý do 501 ký tự", "reason501", 400, "MSG03" },
-        { "UT-PAT-41 Phiên bản cũ", "stale", 409, "MSG111" },
-        { "UT-PAT-42 Khôi phục hồ sơ đang dùng", "restoreActive", 409, "MSG111" },
-        { "UT-PAT-43 Không tìm thấy", "missing", 404, "MSG113" },
+        { "UT-PAT-41 Phiên bản cũ", "stale", 409, "MSG41" },
+        { "UT-PAT-42 Khôi phục hồ sơ đang dùng", "restoreActive", 409, "MSG41" },
+        { "UT-PAT-43 Không tìm thấy", "missing", 404, "MSG42" },
     };
 
     [Theory, MemberData(nameof(BadArchives))]
@@ -444,7 +444,7 @@ public sealed class PatientServiceTests
     public async Task UT_PAT_44_AuditAsync_khong_co_ho_so_la_404()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().AuditAsync(env.Actor, int.MaxValue - 3, CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Svc().AuditAsync(env.Actor, int.MaxValue - 3, CancellationToken.None), 404, "MSG42");
     }
 
     // ================= OwnAsync / UpdateOwnAsync =================
@@ -460,9 +460,9 @@ public sealed class PatientServiceTests
     public async Task UT_PAT_45_OwnAsync_can_lien_ket_da_xac_minh_va_ghi_nhat_ky_doc()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().OwnAsync(env.Customer, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().OwnAsync(env.Customer, CancellationToken.None), 403, "MSG05");
         var (p, link) = await Link(env, PatientLinkStatus.Pending);
-        await Rejects(() => env.Svc().OwnAsync(env.Customer, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().OwnAsync(env.Customer, CancellationToken.None), 403, "MSG05");
         var verified = await env.Db.PatientAccountLinks.SingleAsync(x => x.Id == link.Id);
         verified.Status = PatientLinkStatus.Verified; await env.Db.SaveChangesAsync(); env.Db.ChangeTracker.Clear();
         var record = await env.Svc().OwnAsync(env.Customer, CancellationToken.None);
@@ -478,7 +478,7 @@ public sealed class PatientServiceTests
         var request = new UpdateOwnPatientRequest(p.Version, p.FullName, p.BirthDate, p.Gender, "0933 444 555", "Địa chỉ mới", null, null, null);
         var result = await env.Svc().UpdateOwnAsync(env.Customer, request, CancellationToken.None);
         Assert.Equal(("0933444555", "Địa chỉ mới", p.Version + 1), (result.Record.Phone, result.Record.Address, result.Record.Version));
-        Assert.Equal("MSG116", result.Notification.Code);
+        Assert.Equal("MSG44", result.Notification.Code);
         var audit = await env.Svc().AuditAsync(env.Actor, p.Id, CancellationToken.None);
         Assert.Contains(audit, a => a.Reason == "Bệnh nhân tự cập nhật qua ứng dụng");
         var unchanged = await env.Svc().UpdateOwnAsync(env.Customer, request with { Version = result.Record.Version }, CancellationToken.None);
@@ -491,13 +491,13 @@ public sealed class PatientServiceTests
         await using var env = await NewEnv();
         var (p, _) = await Link(env);
         var ok = new UpdateOwnPatientRequest(p.Version, p.FullName, p.BirthDate, p.Gender, p.Phone, p.Address, null, null, null);
-        await Rejects(() => env.Svc().UpdateOwnAsync(env.Customer, ok with { Version = 99 }, CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Svc().UpdateOwnAsync(env.Customer, ok with { Version = 99 }, CancellationToken.None), 409, "MSG41");
         await Rejects(() => env.Svc().UpdateOwnAsync(env.Customer, ok with { FullName = " " }, CancellationToken.None), 400, "MSG02");
         await Rejects(() => env.Svc().UpdateOwnAsync(env.Customer, ok with { Gender = "x" }, CancellationToken.None), 400, "MSG04");
-        await Rejects(() => env.Svc().UpdateOwnAsync(env.Actor, ok, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().UpdateOwnAsync(env.Actor, ok, CancellationToken.None), 403, "MSG05");
         var row = await env.Db.Patients.SingleAsync(x => x.Id == p.Id);
         row.IsArchived = true; await env.Db.SaveChangesAsync(); env.Db.ChangeTracker.Clear();
-        await Rejects(() => env.Svc().UpdateOwnAsync(env.Customer, ok, CancellationToken.None), 409, "MSG202");
+        await Rejects(() => env.Svc().UpdateOwnAsync(env.Customer, ok, CancellationToken.None), 409, "MSG51");
     }
 
     // ================= FormPolicyAsync =================

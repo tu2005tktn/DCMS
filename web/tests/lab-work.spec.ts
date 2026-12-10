@@ -19,16 +19,14 @@ const item = (over: Record<string, unknown> = {}) => ({ id: 'a1', code: 'LB-001'
 const counts = { notSent: 1, sent: 0, received: 0, delivered: 0, rework: 0, overdue: 1 };
 
 test('lab work screen filters, opens the drawer and changes status', async ({ page }) => {
-  const queries: string[] = []; let current = item(); const log = [{ fromStatus: null, toStatus: 'NotSent', changedAt: '2026-11-01T03:00:00Z', changedByName: 'BS Minh', note: null }];
+  const queries: string[] = []; let current = item();
   await page.route('**/api/lab-orders?**', route => {
     queries.push(new URL(route.request().url()).search);
     return route.fulfill({ json: { items: [current], total: 1, page: 1, pageSize: 20, counts, labs: [{ id: 'l1', name: 'Xưởng Hoa Mai' }], dentists: [{ id: 3, name: 'BS Minh' }] } });
   });
-  await page.route('**/api/lab-orders/a1/history', route => route.fulfill({ json: log }));
   await page.route('**/api/lab-orders/a1/status', async route => {
     const body = route.request().postDataJSON() as { status: string; note: string | null };
     current = item({ status: body.status, sentOn: '2026-11-08', overdue: true, version: 2 });
-    log.unshift({ fromStatus: 'NotSent', toStatus: body.status, changedAt: '2026-11-08T03:00:00Z', changedByName: 'BS Minh', note: body.note });
     await route.fulfill({ json: current });
   });
   await login(page, 'dentist.demo');
@@ -46,10 +44,8 @@ test('lab work screen filters, opens the drawer and changes status', async ({ pa
 
   await page.getByRole('button', { name: /Mở phiếu labo Mão sứ Zirconia/ }).click();
   const drawer = page.getByRole('dialog');
-  await expect(drawer.getByText('Nhật ký trạng thái')).toBeVisible();
   await drawer.getByLabel('Ghi chú đổi trạng thái').fill('Gửi xưởng Hoa Mai');
   await drawer.getByRole('button', { name: 'Gửi xưởng', exact: true }).click();
-  await expect(drawer.getByText('Gửi xưởng Hoa Mai')).toBeVisible();
   await expect(drawer.getByRole('button', { name: 'Đã nhận về', exact: true })).toBeVisible();
   await expect(drawer.getByRole('button', { name: 'Yêu cầu làm lại', exact: true })).toBeVisible();
 });

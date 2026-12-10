@@ -251,7 +251,6 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
                 { label: 'Mã yêu cầu', children: <Typography.Text strong>{detail.id}</Typography.Text> },
                 { label: 'Loại', children: kindLabels[detail.kind] },
                 { label: 'Trạng thái', children: <Tag color={statusColors[detail.status]}>{statusLabels[detail.status]}</Tag> },
-                { label: 'Phiên bản', children: `v${detail.expectedVersion}` },
                 { label: 'Người yêu cầu', children: <>{detail.requester.name}{detail.requester.isAnonymous && ' (vãng lai)'}</> },
                 { label: 'SĐT liên hệ', children: detail.requester.phone ?? '—' },
                 { label: 'Gửi lúc', children: formatDateTime(detail.createdAt) },

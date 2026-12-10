@@ -73,7 +73,7 @@ export default function DocumentList({ patientId, contexts, filters, onFiltersCh
         {canUpload && <Button type="primary" onClick={() => setUploading(true)}>Tải tài liệu lên</Button>}
       </Space>
     </div>
-    {error ? <Alert type="error" showIcon message={error} description="Chưa tải được danh sách — đây không phải là danh sách trống."
+    {error ? <Alert type="error" showIcon message={error}
       action={<Button size="small" onClick={reload}>Thử lại</Button>} />
       : <Table<DocumentItem> rowKey="documentId" loading={loading} dataSource={data?.items ?? []} scroll={{ x: 900 }}
         rowClassName={() => 'link-row'} onRow={item => ({ onClick: () => setSelected(item.documentId) })}

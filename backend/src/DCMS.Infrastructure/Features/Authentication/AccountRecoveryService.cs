@@ -26,8 +26,7 @@ public sealed class AccountRecoveryService(
     IContactDeliveryAdapter delivery,
     IOptions<RecoverySettings> options,
     IMemoryCache cache,
-    ILogger<AccountRecoveryService> logger,
-    DCMS.Application.Features.Settings.ISettingsAccess access) : IAccountRecoveryService
+    ILogger<AccountRecoveryService> logger) : IAccountRecoveryService
 {
     private readonly RecoverySettings settings = options.Value;
 

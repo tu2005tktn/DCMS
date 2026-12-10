@@ -35,7 +35,7 @@ public sealed class TreatmentSourceVisitTests
         public int[] Branches { get; set; } = [];
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, false, [], [], Branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
+            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
         public int[] Unused => branches;
     }
@@ -133,10 +133,10 @@ public sealed class TreatmentSourceVisitTests
     public async Task ActivityMaterials_UT_SRC_02_guards()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc("treatment.actuals.update").ActivityMaterialsAsync(env.Dentist, env.DossierId, env.ActivityId, default), 403, "MSG06");
-        await Rejects(() => env.Svc().ActivityMaterialsAsync(env.Dentist, Guid.NewGuid(), env.ActivityId, default), 404, "MSG113");
-        await Rejects(() => env.Svc().ActivityMaterialsAsync(env.Assistant, env.DossierId, env.ActivityId, default), 403, "MSG06");
-        await Rejects(() => env.Svc().ActivityMaterialsAsync(env.Dentist, env.DossierId, Guid.NewGuid(), default), 404, "MSG113");
+        await Rejects(() => env.Svc("treatment.actuals.update").ActivityMaterialsAsync(env.Dentist, env.DossierId, env.ActivityId, default), 403, "MSG05");
+        await Rejects(() => env.Svc().ActivityMaterialsAsync(env.Dentist, Guid.NewGuid(), env.ActivityId, default), 404, "MSG42");
+        await Rejects(() => env.Svc().ActivityMaterialsAsync(env.Assistant, env.DossierId, env.ActivityId, default), 403, "MSG05");
+        await Rejects(() => env.Svc().ActivityMaterialsAsync(env.Dentist, env.DossierId, Guid.NewGuid(), default), 404, "MSG42");
     }
 
     // The failing command leaves its half-built dossier tracked in this shared test context; a real request has its own scoped context.
@@ -172,17 +172,17 @@ public sealed class TreatmentSourceVisitTests
     {
         await using var env = await NewEnv();
         var good = await env.NewVisit();
-        await R(env, () => env.Create(Guid.NewGuid(), 4), 404, "MSG113");                                   // unknown visit
+        await R(env, () => env.Create(Guid.NewGuid(), 4), 404, "MSG42");                                   // unknown visit
         var otherPatient = new PatientProfile { PatientCode = "BX" + env.N, FullName = "Khác", NormalizedName = "KHAC", CreatedAt = Now, UpdatedAt = Now };
         env.Db.Patients.Add(otherPatient); await env.Db.SaveChangesAsync();
         var foreign = await env.NewVisit(patient: otherPatient.Id);
-        await R(env, () => env.Create(foreign.Id, foreign.Version), 404, "MSG113");                         // visit of another patient
-        await R(env, () => env.Create(good.Id, good.Version + 1), 409, "MSG111");                           // stale visit version
-        await R(env, () => env.Create(good.Id, null), 409, "MSG111");                                       // version required
+        await R(env, () => env.Create(foreign.Id, foreign.Version), 404, "MSG42");                         // visit of another patient
+        await R(env, () => env.Create(good.Id, good.Version + 1), 409, "MSG41");                           // stale visit version
+        await R(env, () => env.Create(good.Id, null), 409, "MSG41");                                       // version required
         var queued = await env.NewVisit(VisitStatuses.Queued);
-        await R(env, () => env.Create(queued.Id, queued.Version), 409, "MSG240");                           // examination not confirmed yet
+        await R(env, () => env.Create(queued.Id, queued.Version), 409, "MSG57");                           // examination not confirmed yet
         var noExam = await env.NewVisit(examination: false);
-        await R(env, () => env.Create(noExam.Id, noExam.Version), 409, "MSG240");                           // no examination row
+        await R(env, () => env.Create(noExam.Id, noExam.Version), 409, "MSG57");                           // no examination row
         await R(env, () => env.Create(null, 4), 400, "MSG04");                                              // version without a visit
         var leaked = await env.Db.TreatmentDossiers.Where(x => x.PatientId == env.PatientId && x.SourceExaminationVisitId != null).Select(x => x.SourceExaminationVisitId).ToListAsync();
         Assert.True(leaked.Count == 0, $"good={good.Id} queued={queued.Id} noExam={noExam.Id} leaked={string.Join(",", leaked)}");

@@ -108,7 +108,7 @@ public sealed class ServicePriceServiceTests
             return;
         }
         var error = await CreateTestKit.ErrorOf(call);
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
         Assert.Equal("Bạn không có quyền thực hiện thao tác này.", error.Message);
     }
 
@@ -117,7 +117,7 @@ public sealed class ServicePriceServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc().GetAsync(env.Actor("admin"), 987654321, CancellationToken.None));
-        Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+        Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
     }
 
     // ================= ListAsync =================
@@ -131,7 +131,7 @@ public sealed class ServicePriceServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc().ListAsync(env.Actor(actor), CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     // Input: actor + scope -> Expected: names (of this test's two branches) in branch/name order; inactive services are never listed.
@@ -144,7 +144,7 @@ public sealed class ServicePriceServiceTests
         { "UT-SPL-10 Bác sĩ không được khám: danh sách rỗng", "dentistNoFlag", false, false, 0, "" },
         { "UT-SPL-11 Chủ phòng khám dù không được khám vẫn thấy", "ownerNoFlag", false, false, 0, "A-alpha,B-bravo" },
         { "UT-SPL-12 Quản trị viên bị giới hạn theo phạm vi được giao", "admin", false, true, 0, "A-alpha,B-bravo" },
-        { "UT-SPL-13 Phạm vi được giao là chi nhánh khác", "dentist", false, true, 1, "" },
+        { "UT-SPL-13 Nhóm quyền giao chi nhánh khác: thấy dịch vụ chi nhánh đó, không theo nơi làm việc", "dentist", false, true, 1, "A-other" },
         { "UT-SPL-14 Owner bỏ qua phạm vi được giao", "admin", true, true, 1, "A-alpha,B-bravo,A-other" }
     };
 
@@ -184,7 +184,7 @@ public sealed class ServicePriceServiceTests
         var call = () => env.Svc().SaveAsync(env.Actor(actor), env.Alpha, Req(), CancellationToken.None);
         if (allowed) { Assert.Equal(250000L, (await call()).ReferenceUnitPriceVnd); return; }
         var error = await CreateTestKit.ErrorOf(call);
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
         Assert.Equal(1, (await env.Db.Set<SchedulingService>().AsNoTracking().SingleAsync(x => x.Id == env.Alpha)).PriceVersion);
     }
 
@@ -193,7 +193,7 @@ public sealed class ServicePriceServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc(new Scope(false, true, env.Other)).SaveAsync(env.Actor("dentist"), env.Alpha, Req(), CancellationToken.None));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class ServicePriceServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc().SaveAsync(env.Actor("admin"), 987654321, Req(), CancellationToken.None));
-        Assert.Equal((404, "MSG113"), (error.Status, error.Response.Code));
+        Assert.Equal((404, "MSG42"), (error.Status, error.Response.Code));
     }
 
     // Input: request values -> Expected: BusinessException (checked before any data is read).
@@ -271,7 +271,7 @@ public sealed class ServicePriceServiceTests
     {
         await using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Svc().SaveAsync(env.Actor("admin"), env.Alpha, Req(version: 2), CancellationToken.None));
-        Assert.Equal((409, "MSG111"), (error.Status, error.Response.Code));
+        Assert.Equal((409, "MSG41"), (error.Status, error.Response.Code));
         Assert.Equal(1, (await env.Db.Set<SchedulingService>().AsNoTracking().SingleAsync(x => x.Id == env.Alpha)).PriceVersion);
     }
 
@@ -294,6 +294,6 @@ public sealed class ServicePriceServiceTests
         await env.Svc().SaveAsync(env.Actor("admin"), env.Alpha, request, CancellationToken.None);
         var otherRequest = await CreateTestKit.ErrorOf(() => env.Svc().SaveAsync(env.Actor("admin"), env.Alpha, request with { ReferenceUnitPriceVnd = 1 }, CancellationToken.None));
         var otherActor = await CreateTestKit.ErrorOf(() => env.Svc().SaveAsync(env.Actor("owner"), env.Alpha, request, CancellationToken.None));
-        Assert.Equal([(409, "MSG111"), (409, "MSG111")], [(otherRequest.Status, otherRequest.Response.Code), (otherActor.Status, otherActor.Response.Code)]);
+        Assert.Equal([(409, "MSG41"), (409, "MSG41")], [(otherRequest.Status, otherRequest.Response.Code), (otherActor.Status, otherActor.Response.Code)]);
     }
 }

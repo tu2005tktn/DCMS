@@ -293,14 +293,4 @@ public sealed partial class WorkingScheduleService
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return result;
     }
-    public async Task<RecurringAvailabilityResult> PreviewRecurringAvailabilityAsync(int actorId, RecurringPreviewRequest request, CancellationToken ct)
-    {
-        await ValidateRecurring(actorId, request.Schedule, ct);
-        await Authorize(actorId, request.BranchId, request.Schedule.DentistId, ct);
-        if (request.From.Year < 2000 || request.To.Year > 2100 || request.To < request.From || request.To.DayNumber - request.From.DayNumber > 30) throw Error("MSG40");
-        var result = new List<AvailabilityResult>();
-        for (var date = request.From; date <= request.To; date = date.AddDays(1))
-            result.Add(await Query(new(request.BranchId, request.Schedule.DentistId, request.ServiceId, date, request.DurationMinutes, request.AssistantId), false, ct, request.Schedule));
-        return new(result.ToArray());
-    }
 }

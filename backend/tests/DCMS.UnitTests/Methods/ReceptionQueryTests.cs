@@ -172,24 +172,24 @@ public sealed class ReceptionQueryTests
     public async Task Scope_UT_RCQ_12_unknown_inactive_or_locked_accounts_get_401_MSG07()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service().AppointmentsAsync(987654, env.Q(), default), 401, "MSG07");
+        await Rejects(() => env.Service().AppointmentsAsync(987654, env.Q(), default), 401, "MSG06");
         var user = await env.Db.Users.SingleAsync(x => x.Id == env.Assistant);
         user.LockoutEnabled = true; user.LockoutEnd = Now.AddMinutes(5); await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(), default), 401, "MSG07");
+        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(), default), 401, "MSG06");
         user.LockoutEnd = Now.AddMinutes(-1); await env.Db.SaveChangesAsync(); // lock expired
         Assert.NotNull(await env.Service().AppointmentsAsync(env.Assistant, env.Q(), default));
         user.IsActive = false; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(), default), 401, "MSG07");
+        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(), default), 401, "MSG06");
     }
 
     [Fact]
     public async Task Scope_UT_RCQ_13_customer_account_staff_without_employee_and_other_branch_get_403()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service().AppointmentsAsync(env.Customer, env.Q(), default), 403, "MSG06");
-        await Rejects(() => env.Service().AppointmentsAsync(env.NoEmployee, env.Q(), default), 403, "MSG06");
-        await Rejects(() => env.Service().AppointmentsAsync(env.ElsewhereAssistant, env.Q(), default), 403, "MSG06");
-        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(branch: env.OtherBranch), default), 403, "MSG06");
+        await Rejects(() => env.Service().AppointmentsAsync(env.Customer, env.Q(), default), 403, "MSG05");
+        await Rejects(() => env.Service().AppointmentsAsync(env.NoEmployee, env.Q(), default), 403, "MSG05");
+        await Rejects(() => env.Service().AppointmentsAsync(env.ElsewhereAssistant, env.Q(), default), 403, "MSG05");
+        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(branch: env.OtherBranch), default), 403, "MSG05");
         Assert.NotNull(await env.Service().AppointmentsAsync(env.Dentist, env.Q(), default)); // a dentist member may read
     }
 
@@ -200,10 +200,10 @@ public sealed class ReceptionQueryTests
         var branch = await env.Db.Set<SchedulingBranch>().SingleAsync(x => x.Id == env.Branch);
         branch.Members.Single(m => m.EmployeeId == env.DentistEmp).CanDentist = false;
         await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service().AppointmentsAsync(env.Dentist, env.Q(), default), 403, "MSG06");
+        await Rejects(() => env.Service().AppointmentsAsync(env.Dentist, env.Q(), default), 403, "MSG05");
         Assert.NotNull(await env.Service().AppointmentsAsync(env.Assistant, env.Q(), default)); // an assistant needs no CanDentist
         branch.Active = false; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(), default), 403, "MSG06");
+        await Rejects(() => env.Service().AppointmentsAsync(env.Assistant, env.Q(), default), 403, "MSG05");
     }
 
     [Fact]
@@ -215,9 +215,9 @@ public sealed class ReceptionQueryTests
         env.Db.ChangeTracker.Clear();
         Assert.NotNull(await env.Service(owner: true).AppointmentsAsync(env.Assistant, env.Q(branch: env.OtherBranch), default));
         Assert.Equal(["reception.read"], env.Access.Asked);
-        await Rejects(() => env.Service(owner: true).AppointmentsAsync(env.Assistant, env.Q(branch: 88888888), default), 403, "MSG06");
+        await Rejects(() => env.Service(owner: true).AppointmentsAsync(env.Assistant, env.Q(branch: 88888888), default), 403, "MSG05");
         await env.Db.Set<SchedulingBranch>().Where(x => x.Id == env.OtherBranch).ExecuteUpdateAsync(s => s.SetProperty(x => x.Active, false));
-        await Rejects(() => env.Service(owner: true).AppointmentsAsync(env.Assistant, env.Q(branch: env.OtherBranch), default), 403, "MSG06");
+        await Rejects(() => env.Service(owner: true).AppointmentsAsync(env.Assistant, env.Q(branch: env.OtherBranch), default), 403, "MSG05");
     }
 
     // ================= AppointmentsAsync =================
@@ -310,11 +310,11 @@ public sealed class ReceptionQueryTests
     public async Task Detail_UT_RCQ_21_unknown_appointment_and_foreign_dentist()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service().DetailAsync(env.Assistant, Guid.NewGuid(), default), 404, "MSG113");
+        await Rejects(() => env.Service().DetailAsync(env.Assistant, Guid.NewGuid(), default), 404, "MSG42");
         var theirs = await env.Appt(Now.AddHours(1), dentist: env.Dentist2Emp);
-        await Rejects(() => env.Service().DetailAsync(env.Dentist, theirs.Id, default), 403, "MSG06");   // Own()
+        await Rejects(() => env.Service().DetailAsync(env.Dentist, theirs.Id, default), 403, "MSG05");   // Own()
         Assert.Equal(theirs.Id, (await env.Service().DetailAsync(env.Assistant, theirs.Id, default)).Appointment.AppointmentId);
-        await Rejects(() => env.Service().DetailAsync(env.ElsewhereAssistant, theirs.Id, default), 403, "MSG06");
+        await Rejects(() => env.Service().DetailAsync(env.ElsewhereAssistant, theirs.Id, default), 403, "MSG05");
     }
 
     [Fact]
@@ -339,8 +339,12 @@ public sealed class ReceptionQueryTests
     public async Task Detail_and_Queue_route_TreatmentContinuation_directly_to_treatment_sheet()
     {
         using var env = await NewEnv();
-        var dossierId = Guid.NewGuid();
         var followUp = await env.Appt(Now.AddHours(1), "CheckedIn", patient: env.Mai.Id);
+        // APPOINTMENT.DossierId is a foreign key, so the follow-up needs a real dossier.
+        var dossier = new DCMS.Domain.Features.Treatment.TreatmentDossier { Code = "HQ" + followUp.BranchId, PatientId = env.Mai.Id, BranchId = followUp.BranchId,
+            DentistId = followUp.DentistId, StartedOn = DateOnly.FromDateTime(Now.UtcDateTime), Diagnosis = "d", State = "Open", CreatedAt = Now, UpdatedAt = Now };
+        env.Db.TreatmentDossiers.Add(dossier);
+        var dossierId = dossier.Id;
         followUp.Kind = "FollowUp";
         followUp.DossierId = dossierId;
         await env.Db.SaveChangesAsync();
@@ -394,9 +398,9 @@ public sealed class ReceptionQueryTests
     public async Task Visit_UT_RCQ_25_unknown_visit_and_own_scope()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service().VisitAsync(env.Assistant, Guid.NewGuid(), default), 404, "MSG113");
+        await Rejects(() => env.Service().VisitAsync(env.Assistant, Guid.NewGuid(), default), 404, "MSG42");
         var theirs = await env.VisitFor(await env.Appt(Now.AddHours(1), dentist: env.Dentist2Emp));
-        await Rejects(() => env.Service().VisitAsync(env.Dentist, theirs.Id, default), 403, "MSG06");
+        await Rejects(() => env.Service().VisitAsync(env.Dentist, theirs.Id, default), 403, "MSG05");
         var result = await env.Service().VisitAsync(env.Assistant, theirs.Id, default);
         Assert.Equal((theirs.Id, env.Mai.PatientCode, false, "InitialExamination", "Người đặt".Length > 0), (result.VisitId, result.PatientCode, result.Replayed, result.Purpose, true));
         Assert.Equal(["reception.read"], env.Access.Asked);
@@ -452,8 +456,8 @@ public sealed class ReceptionQueryTests
     public async Task Options_UT_RCQ_32_rejects_unknown_customer_and_employee_less_accounts()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service().OptionsAsync(987654, default), 401, "MSG07");
-        await Rejects(() => env.Service().OptionsAsync(env.Customer, default), 403, "MSG06");
-        await Rejects(() => env.Service().OptionsAsync(env.NoEmployee, default), 403, "MSG06");
+        await Rejects(() => env.Service().OptionsAsync(987654, default), 401, "MSG06");
+        await Rejects(() => env.Service().OptionsAsync(env.Customer, default), 403, "MSG05");
+        await Rejects(() => env.Service().OptionsAsync(env.NoEmployee, default), 403, "MSG05");
     }
 }

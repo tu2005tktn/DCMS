@@ -163,7 +163,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Availability_UT_AVL_06_unknown_actor_is_MSG07()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.AvailabilityAsync(9999, Code, new DateOnly(2030, 1, 12), null, default), 401, "MSG07");
+        await Rejects(() => env.Service.AvailabilityAsync(9999, Code, new DateOnly(2030, 1, 12), null, default), 401, "MSG06");
     }
 
     [Theory]
@@ -173,7 +173,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Availability_rejects_appointment_that_cannot_be_changed(string caseName, string status, int startHours)
     {
         using var env = await NewEnv(a => { a.Status = status; a.StartAt = Now.AddHours(startHours); a.EndAt = a.StartAt.AddMinutes(30); });
-        await Rejects(() => env.Service.AvailabilityAsync(env.Assistant, Code, new DateOnly(2030, 1, 12), null, default), 409, "MSG31");
+        await Rejects(() => env.Service.AvailabilityAsync(env.Assistant, Code, new DateOnly(2030, 1, 12), null, default), 409, "MSG26");
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Authorize_UT_AUT_01_unknown_user_is_MSG07()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CancelAsync(9999, Code, Cancel(), default), 401, "MSG07",
+        await Rejects(() => env.Service.CancelAsync(9999, Code, Cancel(), default), 401, "MSG06",
             "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
     }
 
@@ -224,7 +224,7 @@ public sealed class AppointmentChangeServiceTests
         using var env = await NewEnv();
         (await env.Db.Users.FindAsync(env.Customer))!.IsActive = false;
         await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 401, "MSG07");
+        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 401, "MSG06");
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class AppointmentChangeServiceTests
         var user = (await env.Db.Users.FindAsync(env.Customer))!;
         user.LockoutEnabled = true; user.LockoutEnd = Now.AddHours(1);
         await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 401, "MSG07");
+        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 401, "MSG06");
     }
 
     [Fact]
@@ -253,35 +253,35 @@ public sealed class AppointmentChangeServiceTests
         using var env = await NewEnv();
         (await env.Db.Users.FindAsync(env.Customer))!.AccountType = "Admin";
         await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 403, "MSG06");
+        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task Authorize_UT_AUT_06_staff_without_assistant_role_cannot_do_a_customer_requested_change()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CancelAsync(env.Dentist, Code, Cancel(verification: "CCCD"), default), 403, "MSG06");
+        await Rejects(() => env.Service.CancelAsync(env.Dentist, Code, Cancel(verification: "CCCD"), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task Authorize_UT_AUT_07_unknown_appointment_code_is_MSG102()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CancelAsync(env.Customer, "LH-9999", Cancel(), default), 404, "MSG102");
+        await Rejects(() => env.Service.CancelAsync(env.Customer, "LH-9999", Cancel(), default), 404, "MSG37");
     }
 
     [Fact]
     public async Task Authorize_UT_AUT_08_staff_outside_the_appointment_branch_is_MSG102()
     {
         using var env = await NewEnv(branches: [2]);
-        await Rejects(() => env.Service.CancelAsync(env.Assistant, Code, Cancel(verification: "CCCD"), default), 404, "MSG102");
+        await Rejects(() => env.Service.CancelAsync(env.Assistant, Code, Cancel(verification: "CCCD"), default), 404, "MSG37");
     }
 
     [Fact]
     public async Task Authorize_UT_AUT_09_public_user_who_is_not_the_booker_and_has_no_link_is_MSG102()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CancelAsync(env.Stranger, Code, Cancel(), default), 404, "MSG102");
+        await Rejects(() => env.Service.CancelAsync(env.Stranger, Code, Cancel(), default), 404, "MSG37");
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class AppointmentChangeServiceTests
         env.Db.PatientAccountLinks.Add(new PatientAccountLink { AccountId = env.Stranger, PatientId = 7, Status = PatientLinkStatus.Verified, RequestCode = "LK-1" });
         await env.Db.SaveChangesAsync();
         var result = await env.Service.CancelAsync(env.Stranger, Code, Cancel(), default);
-        Assert.Equal("MSG37", result.Notification.Code);
+        Assert.Equal("MSG31", result.Notification.Code);
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public sealed class AppointmentChangeServiceTests
         using var env = await NewEnv(a => a.PatientId = 7);
         env.Db.PatientAccountLinks.Add(new PatientAccountLink { AccountId = env.Stranger, PatientId = 7, Status = PatientLinkStatus.Pending, RequestCode = "LK-1" });
         await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.CancelAsync(env.Stranger, Code, Cancel(), default), 404, "MSG102");
+        await Rejects(() => env.Service.CancelAsync(env.Stranger, Code, Cancel(), default), 404, "MSG37");
     }
 
     // =====================================================================================
@@ -349,14 +349,14 @@ public sealed class AppointmentChangeServiceTests
     public async Task Cancel_UT_CAN_11_public_user_cannot_use_the_clinic_initiated_flag()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(clinic: true), default), 403, "MSG06");
+        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(clinic: true), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task Cancel_UT_CAN_12_version_mismatch_is_MSG111()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(version: 5), default), 409, "MSG111",
+        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(version: 5), default), 409, "MSG41",
             "Dữ liệu đã được cập nhật bởi thao tác khác. Vui lòng tải lại và kiểm tra trước khi xác nhận.");
     }
 
@@ -367,7 +367,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Cancel_public_user_is_rejected_when_not_self_service_eligible(string caseName, string status, int startHours)
     {
         using var env = await NewEnv(a => { a.Status = status; a.StartAt = Now.AddHours(startHours); a.EndAt = a.StartAt.AddMinutes(30); });
-        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 409, "MSG31",
+        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(), default), 409, "MSG26",
             "Không thể tự đổi hoặc hủy lịch này. Vui lòng liên hệ phòng khám để được hỗ trợ.");
     }
 
@@ -376,7 +376,7 @@ public sealed class AppointmentChangeServiceTests
     {
         using var env = await NewEnv(a => { a.StartAt = Now.AddHours(12); a.EndAt = a.StartAt.AddMinutes(30); });
         var result = await env.Service.CancelAsync(env.Customer, Code, Cancel(), default);
-        Assert.Equal("MSG37", result.Notification.Code);
+        Assert.Equal("MSG31", result.Notification.Code);
     }
 
     [Fact]
@@ -394,7 +394,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Cancel_staff_is_rejected_when_appointment_is_not_a_future_confirmed_one(string caseName, string status, int startHours)
     {
         using var env = await NewEnv(a => { a.Status = status; a.StartAt = Now.AddHours(startHours); a.EndAt = a.StartAt.AddMinutes(30); });
-        await Rejects(() => env.Service.CancelAsync(env.Assistant, Code, Cancel(verification: "CCCD"), default), 409, "MSG31");
+        await Rejects(() => env.Service.CancelAsync(env.Assistant, Code, Cancel(verification: "CCCD"), default), 409, "MSG26");
     }
 
     [Fact]
@@ -414,7 +414,7 @@ public sealed class AppointmentChangeServiceTests
         var appointment = env.Appointment();
         Assert.Equal("Cancelled", appointment.Status);
         Assert.Equal(2, appointment.Version);
-        Assert.Equal("MSG37", result.Notification.Code);
+        Assert.Equal("MSG31", result.Notification.Code);
         Assert.Equal("Đã hủy lịch hẹn LH-0001.", result.Notification.Message);
         var change = env.Db.AppointmentChanges.Single();
         Assert.Equal("CANCEL", change.Action);
@@ -442,7 +442,7 @@ public sealed class AppointmentChangeServiceTests
     {
         using var env = await NewEnv();
         await env.Service.CancelAsync(env.Customer, Code, Cancel(reason: "Lý do A"), default);
-        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(reason: "Lý do B"), default), 409, "MSG111");
+        await Rejects(() => env.Service.CancelAsync(env.Customer, Code, Cancel(reason: "Lý do B"), default), 409, "MSG41");
     }
 
     // =====================================================================================
@@ -472,14 +472,14 @@ public sealed class AppointmentChangeServiceTests
     public async Task Reschedule_UT_RES_06_clinic_initiated_to_a_dentist_outside_the_branch_is_MSG06()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.RescheduleAsync(env.Assistant, Code, Move(dentistId: 99, clinic: true), default), 403, "MSG06");
+        await Rejects(() => env.Service.RescheduleAsync(env.Assistant, Code, Move(dentistId: 99, clinic: true), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task Reschedule_UT_RES_07_dentist_id_zero_is_MSG34()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(dentistId: 0), default), 409, "MSG34",
+        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(dentistId: 0), default), 409, "MSG29",
             "Không thể đổi sang khung giờ đã chọn. Lịch hẹn cũ của bạn vẫn được giữ nguyên.");
     }
 
@@ -489,7 +489,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Reschedule_rejects_a_new_start_inside_the_lead_time(string caseName, int minutesFromNow)
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(start: Now.AddMinutes(minutesFromNow)), default), 409, "MSG34");
+        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(start: Now.AddMinutes(minutesFromNow)), default), 409, "MSG29");
     }
 
     [Fact]
@@ -504,7 +504,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Reschedule_UT_RES_11_same_time_chair_and_dentist_is_MSG34()
     {
         using var env = await NewEnv();
-        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(start: Now.AddHours(48), chair: 1), default), 409, "MSG34");
+        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(start: Now.AddHours(48), chair: 1), default), 409, "MSG29");
     }
 
     [Theory]
@@ -515,7 +515,7 @@ public sealed class AppointmentChangeServiceTests
     {
         using var env = await NewEnv();
         var result = await env.Service.RescheduleAsync(env.Customer, Code, Move(start: Now.AddHours(hours), chair: chair, dentistId: dentist), default);
-        Assert.Equal("MSG35", result.Notification.Code);
+        Assert.Equal("MSG30", result.Notification.Code);
     }
 
     [Fact]
@@ -523,7 +523,7 @@ public sealed class AppointmentChangeServiceTests
     {
         using var env = await NewEnv();
         env.Availability.OnCheck = _ => throw new BusinessException(409, SystemMessages.Get("MSG25"));
-        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(), default), 409, "MSG34");
+        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(), default), 409, "MSG29");
         Assert.Equal(1, env.Appointment().Version);
         Assert.Equal(0, await env.Count<AppointmentChange>());
     }
@@ -532,8 +532,8 @@ public sealed class AppointmentChangeServiceTests
     public async Task Reschedule_UT_RES_16_schedule_version_conflict_MSG111_is_passed_through()
     {
         using var env = await NewEnv();
-        env.Availability.OnCheck = _ => throw new BusinessException(409, SystemMessages.Get("MSG111"));
-        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(), default), 409, "MSG111");
+        env.Availability.OnCheck = _ => throw new BusinessException(409, SystemMessages.Get("MSG41"));
+        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(), default), 409, "MSG41");
     }
 
     [Fact]
@@ -549,7 +549,7 @@ public sealed class AppointmentChangeServiceTests
         Assert.Equal(2, appointment.ChairId);
         Assert.Equal(2, appointment.DentistId);
         Assert.Equal(2, appointment.Version);
-        Assert.Equal("MSG35", result.Notification.Code);
+        Assert.Equal("MSG30", result.Notification.Code);
         Assert.Equal("Đã đổi lịch hẹn sang 09:00 13/01/2030. Mọi thông báo nhắc lịch sẽ theo giờ hẹn mới.", result.Notification.Message);
         var change = env.Db.AppointmentChanges.Single();
         Assert.Equal("RESCHEDULE", change.Action);
@@ -585,9 +585,9 @@ public sealed class AppointmentChangeServiceTests
         using var env = await NewEnv();
         await env.Service.RescheduleAsync(env.Customer, Code, Move(chair: 2), default);
         var again = await env.Service.RescheduleAsync(env.Customer, Code, Move(chair: 2), default);
-        Assert.Equal("MSG35", again.Notification.Code);
+        Assert.Equal("MSG30", again.Notification.Code);
         Assert.Equal(1, await env.Count<AppointmentChange>());
-        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(chair: 3), default), 409, "MSG111");
+        await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(chair: 3), default), 409, "MSG41");
     }
 
     // =====================================================================================
@@ -617,21 +617,21 @@ public sealed class AppointmentChangeServiceTests
     public async Task NoShow_UT_NSH_07_public_booker_cannot_mark_no_show()
     {
         using var env = await NewEnv(Started);
-        await Rejects(() => env.Service.MarkNoShowAsync(env.Customer, Code, new(1, Key, "Khách không đến"), default), 403, "MSG06");
+        await Rejects(() => env.Service.MarkNoShowAsync(env.Customer, Code, new(1, Key, "Khách không đến"), default), 403, "MSG05");
     }
 
     [Fact]
     public async Task NoShow_UT_NSH_08_staff_of_another_branch_is_MSG102()
     {
         using var env = await NewEnv(Started, branches: [2]);
-        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default), 404, "MSG102");
+        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default), 404, "MSG37");
     }
 
     [Fact]
     public async Task NoShow_UT_NSH_09_version_mismatch_is_MSG111()
     {
         using var env = await NewEnv(Started);
-        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(9, Key, "Khách không đến"), default), 409, "MSG111");
+        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(9, Key, "Khách không đến"), default), 409, "MSG41");
     }
 
     [Theory]
@@ -641,7 +641,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task NoShow_rejects_appointment_that_is_not_a_started_confirmed_one(string caseName, string status, int startHours)
     {
         using var env = await NewEnv(a => { a.Status = status; a.StartAt = Now.AddHours(startHours); a.EndAt = a.StartAt.AddMinutes(30); });
-        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default), 409, "MSG31");
+        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default), 409, "MSG26");
     }
 
     [Fact]
@@ -649,7 +649,7 @@ public sealed class AppointmentChangeServiceTests
     {
         using var env = await NewEnv(a => { a.StartAt = Now; a.EndAt = Now.AddMinutes(30); });
         var result = await env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default);
-        Assert.Equal("MSG222", result.Notification.Code);
+        Assert.Equal("MSG53", result.Notification.Code);
     }
 
     [Fact]
@@ -658,7 +658,7 @@ public sealed class AppointmentChangeServiceTests
         using var env = await NewEnv(Started);
         env.Db.Visits.Add(new Visit { AppointmentId = env.Appointment().Id, PatientId = 1, BranchId = 1, DentistId = 1, ArrivalAt = Now.AddHours(-1), RecordedBy = env.Assistant });
         await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default), 409, "MSG31");
+        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default), 409, "MSG26");
     }
 
     [Fact]
@@ -670,7 +670,7 @@ public sealed class AppointmentChangeServiceTests
         var appointment = env.Appointment();
         Assert.Equal("NoShow", appointment.Status);
         Assert.Equal(2, appointment.Version);
-        Assert.Equal("MSG222", result.Notification.Code);
+        Assert.Equal("MSG53", result.Notification.Code);
         Assert.Equal("Đã ghi nhận trạng thái vắng mặt với mã LH-0001.", result.Notification.Message);
         var change = env.Db.AppointmentChanges.Single();
         Assert.Equal("NO_SHOW", change.Action);
@@ -694,8 +694,8 @@ public sealed class AppointmentChangeServiceTests
         using var env = await NewEnv(Started);
         await env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default);
         var again = await env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Khách không đến"), default);
-        Assert.Equal("MSG222", again.Notification.Code);
+        Assert.Equal("MSG53", again.Notification.Code);
         Assert.Equal(1, await env.Count<AppointmentChange>());
-        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Lý do khác"), default), 409, "MSG111");
+        await Rejects(() => env.Service.MarkNoShowAsync(env.Assistant, Code, new(1, Key, "Lý do khác"), default), 409, "MSG41");
     }
 }

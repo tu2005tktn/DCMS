@@ -377,10 +377,6 @@ public sealed class TreatmentSheetV25Tests(ApiFixture fixture) : IClassFixture<A
         var rework = (await (await dentist.PutAsJsonAsync(statusUrl, new ChangeLabStatusRequest("Rework", 4, "Răng lệch màu"))).Content.ReadFromJsonAsync<LabWorkItem>())!;
         Assert.Null(rework.DeliveredOn); Assert.Null(rework.ReceivedOn); Assert.True(rework.Overdue);
 
-        var history = (await dentist.GetFromJsonAsync<LabStatusLogItem[]>($"/api/lab-orders/{order.Id}/history"))!;
-        Assert.Equal(["Rework", "Delivered", "Received", "Sent", "NotSent"], history.Select(x => x.ToStatus));
-        Assert.Equal("Răng lệch màu", history[0].Note);
-        Assert.Equal(HttpStatusCode.NotFound, (await dentist.GetAsync($"/api/lab-orders/{Guid.NewGuid()}/history")).StatusCode);
         using var guest = await Login("guest.demo");
         Assert.Equal(HttpStatusCode.Forbidden, (await guest.GetAsync("/api/lab-orders")).StatusCode);
     }

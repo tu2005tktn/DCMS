@@ -318,6 +318,6 @@ public sealed class NotificationServiceTests
         var with = await env.Svc(config).CreateAsync(env.Account, null, NotificationKind.AppointmentBooked, "A", "B", null, null, null, null, env.Key(), CancellationToken.None);
         Assert.Contains(with.Attempts, x => x.Channel == NotificationChannel.Push && x.Status == DispatchStatus.Pending);
         var already = await env.Svc(config).CreateAsync(env.Account, null, NotificationKind.AppointmentBooked, "A", "B", null, null, null, [NotificationChannel.Push], env.Key(), CancellationToken.None);
-        Assert.Single(already.Attempts.Where(x => x.Channel == NotificationChannel.Push));
+        Assert.Single(already.Attempts, x => x.Channel == NotificationChannel.Push);
     }
 }

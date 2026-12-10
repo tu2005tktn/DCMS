@@ -25,7 +25,6 @@
 
 import { ApiError } from '@/services/api/api-error';
 import { authedRequest, request } from '@/services/api/http-client';
-import { tokenStorage } from '@/services/storage/token-storage';
 import type {
   SignInRequest,
   SignInResponse,
@@ -42,11 +41,11 @@ const REFRESH_PATH = '/api/auth/refresh';
 async function parseJson<T>(response: Response): Promise<T> {
   // Phòng trường hợp backend trả body rỗng khi 204 hoặc 200 không có body.
   const text = await response.text();
-  if (!text) throw new ApiError('Phản hồi API rỗng.', response.status);
+  if (!text) throw new ApiError('Máy chủ phản hồi không hợp lệ. Vui lòng thử lại.', response.status);
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new ApiError('Phản hồi API không hợp lệ.', response.status);
+    throw new ApiError('Máy chủ phản hồi không hợp lệ. Vui lòng thử lại.', response.status);
   }
 }
 
@@ -71,7 +70,7 @@ export const signInApi = {
     });
     const body = await parseJson<SignInResponse>(response);
     if (!body.accessToken || !body.user) {
-      throw new ApiError('Phản hồi đăng nhập thiếu token hoặc thông tin người dùng.', response.status);
+      throw new ApiError('Máy chủ phản hồi không hợp lệ. Vui lòng thử lại.', response.status);
     }
     return body;
   },
@@ -85,7 +84,7 @@ export const signInApi = {
     });
     const body = await parseJson<RefreshResponse>(response);
     if (!body.accessToken || !body.refreshToken) {
-      throw new ApiError('Phản hồi làm mới phiên thiếu token.', response.status);
+      throw new ApiError('Máy chủ phản hồi không hợp lệ. Vui lòng thử lại.', response.status);
     }
     return body;
   },
@@ -133,23 +132,3 @@ export const signInApi = {
 };
 
 /** Tiện ích thử gọi /me qua token đã lưu mà không cần khởi tạo SessionProvider. */
-export async function probeStoredSession(): Promise<SessionSnapshot | null> {
-  let token: string | null;
-  try {
-    token = await tokenStorage.get();
-  } catch {
-    // Web chưa hỗ trợ SecureStore — coi như chưa có phiên.
-    return null;
-  }
-  if (!token) return null;
-  try {
-    const user = await signInApi.me(token);
-    return { accessToken: token, user, expiresAt: '' };
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-      await tokenStorage.clear().catch(() => undefined);
-      return null;
-    }
-    throw error;
-  }
-}

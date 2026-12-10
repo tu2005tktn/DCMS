@@ -39,7 +39,7 @@ export default function SettingsAuditPanel() {
   }, [section, from, to, page, size, revision]);
   const filter = (apply: () => void) => { apply(); setPage(1); };
   return <div>
-    <Typography.Paragraph type="secondary">Lịch sử chỉ để xem, không sửa được. Mật khẩu, mã bí mật và chi phí ngoài quyền không được hiển thị.</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">Lịch sử chỉ để xem, không sửa được.</Typography.Paragraph>
     <Space wrap className="system-settings-toolbar">
       <Select aria-label="Nhóm thiết lập" allowClear placeholder="Tất cả nhóm được xem" style={{ minWidth: 240 }} value={section}
         options={(data?.sections ?? Object.keys(sectionLabels)).map(x => ({ value: x, label: sectionLabels[x] ?? x }))}

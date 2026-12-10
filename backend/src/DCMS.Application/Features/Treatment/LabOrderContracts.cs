@@ -26,5 +26,4 @@ public sealed record LabWorkItem(Guid Id, string? Code, Guid DossierId, string D
 public sealed record LabWorkCounts(int NotSent, int Sent, int Received, int Delivered, int Rework, int Overdue);
 public sealed record LabWorkPage(IReadOnlyList<LabWorkItem> Items, int Total, int Page, int PageSize, LabWorkCounts Counts,
     IReadOnlyList<LabOrderLab> Labs, IReadOnlyList<LabOrderDentist> Dentists);
-public sealed record LabStatusLogItem(string? FromStatus, string ToStatus, DateTimeOffset ChangedAt, string ChangedByName, string? Note);
 public sealed record ChangeLabStatusRequest(string Status, int ExpectedVersion, string? Note);

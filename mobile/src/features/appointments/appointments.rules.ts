@@ -13,7 +13,6 @@ export const formatWeekday = (iso: string) => weekdays[local(iso).getUTCDay()];
 
 // Clinic-local calendar date "yyyy-MM-dd" for an instant, and the instant at local midnight of such a date.
 export const clinicDate = (instant: Date) => new Date(instant.getTime() + OFFSET_MS).toISOString().slice(0, 10);
-export const clinicMidnight = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - OFFSET_MS);
 export const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 export const statusLabels: Record<AppointmentStatus, string> = {
@@ -34,9 +33,6 @@ export const ineligibleLabels: Record<IneligibleReason, string> = {
   NOT_OWNER: 'Tài khoản này không có quyền tự đổi hoặc hủy lịch hẹn.',
 };
 
-// GBR-012: exactly 12 hours still qualifies. Display only; the server decides on submission.
-export const SELF_SERVICE_HOURS = 12;
-export const hoursUntil = (iso: string, now = Date.now()) => (Date.parse(iso) - now) / 3_600_000;
 export function remainingLabel(hours: number) {
   if (hours <= 0) return 'Đã đến giờ hẹn';
   const total = Math.floor(hours * 60);

@@ -74,7 +74,6 @@ export default function StaffSupportInboxScreen() {
     return (
       <SafeAreaView style={styles.center} edges={['top']}>
         <Text style={styles.title}>Không có quyền</Text>
-        <Text style={styles.muted}>Màn hình này chỉ dành cho nhân viên DCMS.</Text>
       </SafeAreaView>
     );
   }

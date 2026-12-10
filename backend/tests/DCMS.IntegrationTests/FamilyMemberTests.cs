@@ -39,7 +39,7 @@ public sealed class FamilyMemberTests(ApiHost host)
         Assert.Equal(201, first.Status);
         Assert.Contains(body.FullName, second.Body);
         var list = await client.GetAsync("/api/me/family-members?keyword=" + Uri.EscapeDataString(body.FullName));
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(list.Body, "\"fullName\"").Count);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(list.Body, "\"fullName\""));
     }
 
     [Fact, Case("FAM-03", "A full name left empty is rejected", Customer,

@@ -116,9 +116,3 @@ export async function stopRealtime(): Promise<void> {
 }
 
 /** Trạng thái hiện tại (cho UI debug). */
-export function getRealtimeState(): { connected: boolean; connectionId: string | null } {
-  return {
-    connected: connection?.state === signalR.HubConnectionState.Connected,
-    connectionId: startedConnectionId,
-  };
-}

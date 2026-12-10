@@ -22,7 +22,7 @@ export default function HealthStatus() {
       <div className="content">
         <Text className="eyebrow">DCMS · Development workspace</Text>
         <Title level={1}>DCMS</Title>
-        <Paragraph className="intro">Nền tảng quản lý dữ liệu. Trang này đọc trạng thái trực tiếp từ API.</Paragraph>
+        <Paragraph className="intro">Nền tảng quản lý dữ liệu.</Paragraph>
         <Card title="Trạng thái hệ thống" extra={<Button onClick={() => void refresh()} loading={result.kind === 'loading'}>Kiểm tra lại</Button>}>
           <Flex vertical gap={16}>
             <Space><Text strong>API</Text><Tag color={api === 'healthy' ? 'success' : 'error'}>{result.kind === 'loading' ? 'Đang kiểm tra' : api}</Tag></Space>

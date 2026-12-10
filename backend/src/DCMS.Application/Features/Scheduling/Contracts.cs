@@ -8,10 +8,6 @@ public sealed record ScheduleDto(Guid? Id, int BranchId, int DentistId, DateOnly
 public sealed record AffectedAppointment(Guid Id, string Code, DateTimeOffset Start, DateTimeOffset End, string Attendee, string Status);
 public sealed record CapacityConflict(int BranchId, int Day, int StartMinute, int EndMinute, int Doctors, int Chairs);
 public sealed record SchedulePreview(AffectedAppointment[] AffectedAppointments, CapacityConflict[]? CapacityConflicts = null);
-public sealed record ScheduleAppointment(Guid Id, string Code, int BranchId, string BranchName,
-    DateTimeOffset StartAt, DateTimeOffset EndAt, string PatientName, string ServiceName, string Status,
-    bool IsTreatmentPlan);
-public sealed record ScheduleAppointments(IReadOnlyList<ScheduleAppointment> Items);
 public sealed record BranchOption(int Id, string Name);
 public sealed record EmployeeOption(int Id, int BranchId, string Name, bool CanDentist, bool CanEdit, bool Self, bool? CanView = null);
 public sealed record ChairOption(int Id, int BranchId, string Name);
@@ -32,16 +28,11 @@ public sealed record RevisionDto(Guid Id, int DentistId, DateOnly Date, string K
 public sealed record RecurringScheduleDto(int DentistId, int Version, RevisionDto? Template, RevisionDto? Exception,
     RevisionDto[] FutureChanges, ScheduleDto[] LegacyWeek);
 public sealed record RecurringPublishResult(RecurringScheduleDto Schedule, SystemMessage Notification);
-public sealed record RecurringPreviewRequest(RecurringCommand Schedule, int BranchId, int? ServiceId,
-    DateOnly From, DateOnly To, int DurationMinutes, int? AssistantId = null);
-public sealed record RecurringAvailabilityResult(AvailabilityResult[] Days);
 public interface IWorkingScheduleService
 {
-    Task<ScheduleAppointments> AppointmentsAsync(int actorId, int dentistId, DateOnly from, DateOnly to, CancellationToken ct);
     Task<RecurringScheduleDto> GetRecurringAsync(int actorId, int dentistId, DateOnly date, CancellationToken ct);
     Task<SchedulePreview> PreviewRecurringAsync(int actorId, RecurringCommand command, CancellationToken ct);
     Task<RecurringPublishResult> PublishRecurringAsync(int actorId, RecurringCommand command, CancellationToken ct);
-    Task<RecurringAvailabilityResult> PreviewRecurringAvailabilityAsync(int actorId, RecurringPreviewRequest request, CancellationToken ct);
     Task<ScheduleOptions> OptionsAsync(int actorId, CancellationToken ct);
     Task<ScheduleOptions> PublicOptionsAsync(int branchId, CancellationToken ct);
 }

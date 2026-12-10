@@ -135,7 +135,7 @@ export default function AccountsPage() {
     <Drawer open={!!auditTarget} title={`Lịch sử thay đổi · ${auditTarget?.userName ?? ''}`} width={640}
       onClose={() => { auditRequest.current++; setAuditTarget(null); }} loading={auditBusy}>
       {auditError && <Alert type="error" showIcon message={auditError} />}
-      <Typography.Paragraph type="secondary">Tối đa 100 sự kiện mới nhất. Toàn bộ lịch sử được giữ trong hệ thống.</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">Tối đa 100 sự kiện mới nhất.</Typography.Paragraph>
       {auditError && auditTarget && <Button onClick={() => void viewAudit(auditTarget)}>Thử lại</Button>}
       {!auditBusy && !auditError && audit.length === 0 && <Empty description="Không tìm thấy kết quả phù hợp." />}
       {audit.map(entry => <Card key={entry.id} size="small" className="audit-entry" title={accountAuditLabels[entry.action] ?? entry.action}>

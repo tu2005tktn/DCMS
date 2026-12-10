@@ -5,16 +5,6 @@ const dayLabel = (day: number) => day === 6 ? 'Chủ nhật' : `Thứ ${day + 2}
 const label = (p: Period, index: number) => `Khoảng ${index + 1} (${dayLabel(p.day)})`;
 const overlap = (a: Period, b: Period) => a.startMinute < b.endMinute && b.startMinute < a.endMinute;
 
-export function validateAvailabilityDuration(minutes: number | null, isPublic: boolean, catalogDuration?: number): string | null {
-  if (minutes === null || !Number.isFinite(minutes) || !Number.isInteger(minutes))
-    return 'Nhập thời lượng bằng số nguyên phút từ 1 đến 480.';
-  if (isPublic)
-    return minutes >= 1 && minutes <= 480 && minutes === catalogDuration
-      ? null : 'Thời lượng công khai phải bằng thời lượng dịch vụ đã chọn (1–480 phút).';
-  if (minutes < 1 || minutes > 480) return 'Thời lượng phải từ 1 đến 480 phút.';
-  return null;
-}
-
 export function validateSchedulePeriods(periods: Period[]): string[] {
   const errors: string[] = [];
   if (periods.length > 140) errors.push('Một tuần không được vượt quá 140 khoảng.');

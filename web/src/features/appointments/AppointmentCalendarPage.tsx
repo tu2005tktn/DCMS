@@ -133,7 +133,7 @@ export default function AppointmentCalendarPage() {
           <Button loading={loading} onClick={() => setRevision(v => v + 1)}>Tải lại</Button>
         </Space>
       </div>
-      {error ? <Alert type="error" showIcon message={error} description="Chưa tải được lịch — đây không phải là lịch trống."
+      {error ? <Alert type="error" showIcon message={error}
         action={<Button size="small" onClick={() => setRevision(v => v + 1)}>Thử lại</Button>} />
         : !view ? <Spin /> : columns.length === 0 ? <Empty description="Chi nhánh chưa có nha sĩ trong phạm vi của bạn." />
         : <Spin spinning={loading}>
