@@ -434,4 +434,155 @@ public sealed class RulesMethodTests
     [Fact]
     public void AgeOn_UT_RUL_146_without_birth_date_is_null() =>
         Assert.Null(DCMS.Domain.Features.Patients.PatientRules.AgeOn(null, Ordered));
+
+    // ---------- AppointmentRules (đặt lịch, đổi/huỷ, vắng mặt) ----------
+    // Now = 2030-01-10 02:00 UTC = 09:00 giờ phòng khám.
+    [Theory]
+    [InlineData("UT-RUL-147 Nhân viên đặt trong 60 phút, không có lý do ngoại lệ", 30, false, false)]
+    [InlineData("UT-RUL-148 Nhân viên đặt trong 60 phút, có lý do ngoại lệ", 30, true, true)]
+    [InlineData("UT-RUL-149 Nhân viên đặt đúng 60 phút (biên)", 60, false, true)]
+    public void StaffLeadTimeValid(string caseName, int minutes, bool hasExceptionReason, bool expected) =>
+        Assert.Equal(expected, AppointmentRules.StaffLeadTimeValid(Now, Now.AddMinutes(minutes), hasExceptionReason));
+
+    [Theory]
+    [InlineData("UT-RUL-150 Confirmed, còn 48h: được tự đổi", "Confirmed", 2880, null)]
+    [InlineData("UT-RUL-151 Confirmed, còn 11h59", "Confirmed", 719, "WITHIN_12H")]
+    [InlineData("UT-RUL-152 Confirmed, đúng 12h (biên)", "Confirmed", 720, null)]
+    [InlineData("UT-RUL-153 Đã qua giờ hẹn", "Confirmed", -1, "STARTED")]
+    [InlineData("UT-RUL-154 Đã check-in dù còn 48h", "CheckedIn", 2880, "STARTED")]
+    [InlineData("UT-RUL-155 Đã huỷ", "Cancelled", 2880, "NOT_CONFIRMED")]
+    public void SelfServiceBlock(string caseName, string status, int minutes, string? expected)
+    {
+        Assert.Equal(expected, AppointmentRules.SelfServiceBlock(status, Now.AddMinutes(minutes), Now));
+        // The reason shown in the app agrees with whether the change is allowed.
+        Assert.Equal(expected == null, AppointmentRules.CanSelfService(status, Now.AddMinutes(minutes), Now));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-156 Confirmed, chưa tới giờ: đổi được, chưa ghi vắng được", "Confirmed", 1, true, false)]
+    [InlineData("UT-RUL-157 Confirmed, đúng giờ hẹn (biên): ghi vắng được", "Confirmed", 0, false, true)]
+    [InlineData("UT-RUL-158 Đã check-in, quá giờ", "CheckedIn", -30, false, false)]
+    [InlineData("UT-RUL-159 Đã huỷ, chưa tới giờ", "Cancelled", 60, false, false)]
+    public void CanChange_and_CanMarkNoShow(string caseName, string status, int minutes, bool change, bool noShow)
+    {
+        Assert.Equal(change, AppointmentRules.CanChange(status, Now.AddMinutes(minutes), Now));
+        Assert.Equal(noShow, AppointmentRules.CanMarkNoShow(status, Now.AddMinutes(minutes), Now));
+    }
+
+    [Fact]
+    public void NoShowUndoableSince_UT_RUL_160_is_clinic_midnight_in_utc() =>
+        Assert.Equal(new DateTimeOffset(2030, 1, 9, 17, 0, 0, TimeSpan.Zero), AppointmentRules.NoShowUndoableSince(Now));
+
+    [Theory]
+    [InlineData("UT-RUL-161 Hẹn 08:00 hôm nay, chưa tới", "Confirmed", -60, true)]
+    [InlineData("UT-RUL-162 Hẹn 00:30 hôm nay giờ phòng khám (17:30 UTC hôm trước)", "Confirmed", -510, true)]
+    [InlineData("UT-RUL-163 Hẹn 23:30 hôm qua giờ phòng khám", "Confirmed", -570, false)]
+    [InlineData("UT-RUL-164 Hẹn sau giờ hiện tại", "Confirmed", 30, false)]
+    [InlineData("UT-RUL-165 Đã ghi vắng mặt", "NoShow", -60, false)]
+    public void MissedToday(string caseName, string status, int minutes, bool expected) =>
+        Assert.Equal(expected, AppointmentRules.MissedToday(status, Now.AddMinutes(minutes), Now));
+
+    [Theory]
+    [InlineData("UT-RUL-166 Khách tự đặt khám", "Self", "Standard", "App", false, false, true)]
+    [InlineData("UT-RUL-167 Khách tự đặt walk-in", "Self", "WalkIn", "App", false, false, false)]
+    [InlineData("UT-RUL-168 Nhân viên đặt walk-in tại quầy", "Relative", "WalkIn", "InPerson", true, false, true)]
+    [InlineData("UT-RUL-169 Nhân viên dùng kênh lạ", "Self", "Standard", "Email", true, false, false)]
+    [InlineData("UT-RUL-170 Tái khám có hồ sơ", "Self", "FollowUp", "Phone", true, true, true)]
+    [InlineData("UT-RUL-171 Tái khám thiếu hồ sơ", "Self", "FollowUp", "Phone", true, false, false)]
+    [InlineData("UT-RUL-172 Khám thường gắn hồ sơ", "Self", "Standard", "Phone", true, true, false)]
+    [InlineData("UT-RUL-173 Quan hệ không hợp lệ", "Friend", "Standard", "App", false, false, false)]
+    public void BookingShapeValid(string caseName, string relation, string kind, string source, bool staff, bool hasDossier, bool expected) =>
+        Assert.Equal(expected, AppointmentRules.BookingShapeValid(relation, kind, source, staff, hasDossier));
+
+    [Theory]
+    [InlineData("UT-RUL-174 Walk-in tại quầy", "WalkIn", "InPerson", false, true)]
+    [InlineData("UT-RUL-175 Walk-in qua điện thoại", "WalkIn", "Phone", false, false)]
+    [InlineData("UT-RUL-176 Khám thường tại quầy", "Standard", "InPerson", false, false)]
+    [InlineData("UT-RUL-177 Walk-in gắn hồ sơ", "WalkIn", "InPerson", true, false)]
+    public void ReplacementShapeValid(string caseName, string kind, string source, bool hasDossier, bool expected) =>
+        Assert.Equal(expected, AppointmentRules.ReplacementShapeValid(kind, source, hasDossier));
+
+    // The no-show ran 08:30-09:30 clinic time (01:30-02:30 UTC), branch 1, dentist 7.
+    [Theory]
+    [InlineData("UT-RUL-178 Walk-in 09:00-09:30 vừa khít", "NoShow", 1, 7, 0, 30, true)]
+    [InlineData("UT-RUL-179 Walk-in kéo quá giờ trống", "NoShow", 1, 7, 0, 45, false)]
+    [InlineData("UT-RUL-180 Lịch gốc chưa ghi vắng", "Confirmed", 1, 7, 0, 30, false)]
+    [InlineData("UT-RUL-181 Khác chi nhánh", "NoShow", 2, 7, 0, 30, false)]
+    [InlineData("UT-RUL-182 Khác bác sĩ", "NoShow", 1, 8, 0, 30, false)]
+    public void ReplacementFits(string caseName, string missedStatus, int branchId, int dentistId, int startMinutes, int duration, bool expected) =>
+        Assert.Equal(expected, AppointmentRules.ReplacementFits(missedStatus, 1, 7, Now.AddMinutes(-30), Now.AddMinutes(30),
+            branchId, dentistId, Now.AddMinutes(startMinutes), duration, Now));
+
+    [Fact]
+    public void ReplacementFits_UT_RUL_183_needs_the_freed_time_to_be_running() =>
+        Assert.Equal((false, false),
+            (AppointmentRules.ReplacementFits("NoShow", 1, 7, Now.AddMinutes(10), Now.AddMinutes(40), 1, 7, Now.AddMinutes(10), 30, Now),
+             AppointmentRules.ReplacementFits("NoShow", 1, 7, Now.AddMinutes(-60), Now, 1, 7, Now.AddMinutes(-30), 30, Now)));
+
+    [Theory]
+    [InlineData("UT-RUL-184 Tên và số điện thoại", "An", "0987654321", null, true)]
+    [InlineData("UT-RUL-185 Tên và email", "An", null, "an@example.com", true)]
+    [InlineData("UT-RUL-186 Thiếu cả điện thoại và email", "An", null, null, false)]
+    [InlineData("UT-RUL-187 Thiếu tên", null, "0987654321", null, false)]
+    [InlineData("UT-RUL-188 Số điện thoại 9 số", "An", "098765432", null, false)]
+    [InlineData("UT-RUL-189 Số điện thoại không bắt đầu bằng 0", "An", "8987654321", null, false)]
+    [InlineData("UT-RUL-190 Email sai", "An", null, "an@", false)]
+    [InlineData("UT-RUL-191 Điện thoại đúng nhưng email sai", "An", "0987654321", "an", false)]
+    public void BookerValid(string caseName, string? name, string? phone, string? email, bool expected) =>
+        Assert.Equal(expected, AppointmentRules.BookerValid(name, phone, email));
+
+    [Fact]
+    public void BookerValid_UT_RUL_192_name_up_to_100_characters() =>
+        Assert.Equal((true, false), (AppointmentRules.BookerValid(new string('a', 100), "0987654321", null),
+            AppointmentRules.BookerValid(new string('a', 101), "0987654321", null)));
+
+    [Fact]
+    public void BirthDateValid_UT_RUL_193_not_in_the_future() =>
+        Assert.Equal((true, true, false), (AppointmentRules.BirthDateValid(null, Ordered),
+            AppointmentRules.BirthDateValid(Ordered, Ordered), AppointmentRules.BirthDateValid(Ordered.AddDays(1), Ordered)));
+
+    [Theory]
+    [InlineData("UT-RUL-194 Khách chọn dịch vụ", false, true, null, null, true)]
+    [InlineData("UT-RUL-195 Khách không chọn dịch vụ", false, false, "Đau răng", null, false)]
+    [InlineData("UT-RUL-196 Khách ghi lý do ngoại lệ", false, true, null, "Gấp", false)]
+    [InlineData("UT-RUL-197 Nhân viên chỉ ghi lý do khám", true, false, "Đau răng", null, true)]
+    [InlineData("UT-RUL-198 Nhân viên thiếu cả dịch vụ và lý do", true, false, null, null, false)]
+    [InlineData("UT-RUL-199 Nhân viên có dịch vụ và lý do ngoại lệ", true, true, null, "Gấp", true)]
+    public void ReasonsValid(string caseName, bool staff, bool hasService, string? reason, string? exceptionReason, bool expected) =>
+        Assert.Equal(expected, AppointmentRules.ReasonsValid(staff, hasService, reason, exceptionReason));
+
+    [Fact]
+    public void ReasonsValid_UT_RUL_200_length_limits() =>
+        Assert.Equal((true, false, true, false),
+            (AppointmentRules.ReasonsValid(true, true, new string('a', 1000), null),
+             AppointmentRules.ReasonsValid(true, true, new string('a', 1001), null),
+             AppointmentRules.ReasonsValid(true, true, null, new string('a', 500)),
+             AppointmentRules.ReasonsValid(true, true, null, new string('a', 501))));
+
+    // ---------- SupportRequestRules ----------
+    [Theory]
+    [InlineData("UT-RUL-201 Huỷ (chữ thường)", "cancel", "Cancel")]
+    [InlineData("UT-RUL-202 Đổi lịch", "Change", "Change")]
+    [InlineData("UT-RUL-203 Giá trị khác được coi là đổi lịch", "Reschedule", "Change")]
+    public void CustomerKind(string caseName, string kind, string expected) =>
+        Assert.Equal(expected, SupportRequestRules.CustomerKind(kind));
+
+    [Theory]
+    [InlineData("UT-RUL-204 Đổi lịch", "Change", true, "RESCHEDULE", "RESCHEDULE")]
+    [InlineData("UT-RUL-205 Huỷ lịch", "Cancel", true, "CANCEL", "CANCEL")]
+    [InlineData("UT-RUL-206 Yêu cầu chung", "General", false, "RESCHEDULE", "General")]
+    public void Kind_mapping(string caseName, string kind, bool changesBooking, string action, string publicKind)
+    {
+        Assert.Equal(changesBooking, SupportRequestRules.ChangesBooking(kind));
+        if (changesBooking) Assert.Equal(action, SupportRequestRules.ChangeAction(kind));
+        Assert.Equal(publicKind, SupportRequestRules.PublicKind(kind));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-207 Đang chờ, đúng phiên bản", "Pending", 3, 3, true)]
+    [InlineData("UT-RUL-208 Đang chờ, phiên bản cũ", "Pending", 4, 3, false)]
+    [InlineData("UT-RUL-209 Đã xử lý", "Resolved", 3, 3, false)]
+    [InlineData("UT-RUL-210 Đã rút", "Withdrawn", 3, 3, false)]
+    public void CanAct(string caseName, string status, int version, int expectedVersion, bool expected) =>
+        Assert.Equal(expected, SupportRequestRules.CanAct(status, version, expectedVersion));
 }

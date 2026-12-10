@@ -1,18 +1,11 @@
 namespace DCMS.Domain.Features.Appointments;
 
-public static class AppointmentRules
-{
-    public static bool PublicLeadTimeValid(DateTimeOffset now, DateTimeOffset start) => start >= now.AddMinutes(60);
-    public static bool CanSelfService(string status, DateTimeOffset start, DateTimeOffset now) =>
-        status == "Confirmed" && start >= now.AddHours(12);
-}
-
 public sealed class AppointmentBookingInfo
 {
     public string BookerName { get; set; } = "";
     public string? BookerContact { get; set; }
     public DateOnly? AttendeeBirthDate { get; set; }
-    public string AttendeeRelation { get; set; } = "Self";
+    public string AttendeeRelation { get; set; } = AttendeeRelations.Self;
     public string? ExceptionReason { get; set; }
 
     public string? Phone() => BookerContact is { Length: > 0 } c && !c.Contains('@') ? c : null;
@@ -31,8 +24,8 @@ public sealed class Appointment
     public Guid? FamilyMemberId { get; set; }
     public int? PatientId { get; set; }
     public string AttendeeName { get; set; } = "";
-    public string Kind { get; set; } = "Standard";
-    public string Source { get; set; } = "App";
+    public string Kind { get; set; } = AppointmentKinds.Standard;
+    public string Source { get; set; } = AppointmentSources.App;
     public int? ServiceId { get; set; }
     public string? Reason { get; set; }
     public int DentistId { get; set; }
@@ -41,7 +34,7 @@ public sealed class Appointment
     public DateTimeOffset EndAt { get; set; }
     // Treatment dossier of a follow-up appointment (Kind = FollowUp); see docs/specs/FOLLOW-UP-INSTRUCTION-REMOVAL.vi.md.
     public Guid? DossierId { get; set; }
-    public string Status { get; set; } = "Confirmed";
+    public string Status { get; set; } = AppointmentStatuses.Confirmed;
     public int Version { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; }
 }
@@ -51,8 +44,8 @@ public sealed class AppointmentSupportRequest
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Code { get; set; } = "";
     public Guid AppointmentId { get; set; }
-    public string Kind { get; set; } = "General";
-    public string Status { get; set; } = "Pending";
+    public string Kind { get; set; } = SupportRequestKinds.General;
+    public string Status { get; set; } = SupportRequestStatuses.Pending;
     public int Version { get; set; } = 1;
     public Guid RequestKey { get; set; }
     public int? RequesterAccountId { get; set; }

@@ -2,15 +2,16 @@ using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Scheduling;
 using DCMS.Application.Features.Settings;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Scheduling;
+using DCMS.Domain.Features.Treatment;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
@@ -26,9 +27,6 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static bool ValidPhone(string? value) => value != null && Regex.IsMatch(value, @"^0[0-9]{9}$", RegexOptions.CultureInvariant);
-    private static bool ValidEmail(string? value) => value != null && value.Length <= 254
-        && System.Net.Mail.MailAddress.TryCreate(value, out var address) && address.Address.Equals(value, StringComparison.OrdinalIgnoreCase);
 
     public async Task<CreateAppointmentOutcome> CreateAsync(int? accountId, CreateAppointmentRequest request, CancellationToken ct)
     {
@@ -53,48 +51,43 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
                     x.BranchId == request.BranchId && x.EmployeeId == employee.Id && x.Active, ct)) throw Error("MSG05", 403);
         }
 
-        var relation = Clean(request.AttendeeRelation) ?? "Self";
-        var kind = Clean(request.Kind) ?? "Standard";
-        var source = staff ? Clean(request.Source) ?? "Phone" : "App";
-        if (request.ReplacesAppointmentId.HasValue && (kind != "WalkIn" || source != "InPerson" || request.DossierId.HasValue)) throw Error("MSG04");
-        if (request.FamilyMemberId.HasValue && (account?.AccountType != "Public" || relation != "Relative")) throw Error("MSG05", 403);
-        if (relation is not ("Self" or "Relative") || kind is not ("Standard" or "WalkIn" or "FollowUp")
-            || (staff && source is not ("Phone" or "Zalo" or "Facebook" or "InPerson" or "App"))
-            || (!staff && kind == "WalkIn") || (request.DossierId.HasValue != (kind == "FollowUp"))) throw Error("MSG04");
+        var relation = Clean(request.AttendeeRelation) ?? AttendeeRelations.Self;
+        var kind = Clean(request.Kind) ?? AppointmentKinds.Standard;
+        var source = staff ? Clean(request.Source) ?? AppointmentSources.Phone : AppointmentSources.App;
+        if (request.ReplacesAppointmentId.HasValue && !AppointmentRules.ReplacementShapeValid(kind, source, request.DossierId.HasValue)) throw Error("MSG04");
+        if (request.FamilyMemberId.HasValue && (account?.AccountType != "Public" || relation != AttendeeRelations.Relative)) throw Error("MSG05", 403);
+        if (!AppointmentRules.BookingShapeValid(relation, kind, source, staff, request.DossierId.HasValue)) throw Error("MSG04");
 
         var bookerName = Clean(request.Booker?.Name) ?? Clean(account?.FullName);
         var phone = Clean(request.Booker?.Phone) ?? Clean(account?.PhoneNumber);
         var email = Clean(request.Booker?.Email) ?? Clean(account?.Email);
-        if (bookerName == null || bookerName.Length > 100 || (phone == null && email == null)
-            || (phone != null && !ValidPhone(phone)) || (email != null && !ValidEmail(email))) throw Error("MSG04");
+        if (!AppointmentRules.BookerValid(bookerName, phone, email)) throw Error("MSG04");
         email = email?.ToLowerInvariant();
 
         var attendeeName = Clean(request.Attendee?.Name);
         var attendeeBirthDate = request.Attendee?.BirthDate;
-        if (attendeeName == null || attendeeName.Length > 100) throw Error("MSG18");
-        if (request.Attendee?.BirthDate is { } birthDate
-            && birthDate > DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime)) throw Error("MSG04");
+        if (!AppointmentRules.AttendeeNameValid(attendeeName)) throw Error("MSG18");
+        if (!AppointmentRules.BirthDateValid(request.Attendee?.BirthDate, ClinicTime.DateOf(clock.GetUtcNow()))) throw Error("MSG04");
         var patientId = request.Attendee?.PatientId;
         // A verified self link is explicit evidence of identity; a phone number is never used for this.
-        if (!staff && relation == "Self" && accountId.HasValue && !patientId.HasValue)
+        if (!staff && relation == AttendeeRelations.Self && accountId.HasValue && !patientId.HasValue)
             patientId = await db.PatientAccountLinks.AsNoTracking()
                 .Where(x => x.AccountId == accountId && x.Status == PatientLinkStatus.Verified)
                 .Select(x => x.PatientId).SingleOrDefaultAsync(ct);
         if (patientId.HasValue)
         {
-            if (!staff && (relation != "Self" || !accountId.HasValue || !await db.PatientAccountLinks.AsNoTracking().AnyAsync(x =>
+            if (!staff && (relation != AttendeeRelations.Self || !accountId.HasValue || !await db.PatientAccountLinks.AsNoTracking().AnyAsync(x =>
                     x.AccountId == accountId && x.PatientId == patientId && x.Status == PatientLinkStatus.Verified, ct))) throw Error("MSG05", 403);
             var patient = await db.Patients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == patientId.Value, ct);
             if (patient == null) throw Error("MSG05", 404);
             attendeeName = patient.FullName;
             attendeeBirthDate = patient.BirthDate;
         }
-        if (request.DossierId.HasValue && (!patientId.HasValue || (!staff && relation != "Self"))) throw Error("MSG05", 403);
+        if (request.DossierId.HasValue && (!patientId.HasValue || (!staff && relation != AttendeeRelations.Self))) throw Error("MSG05", 403);
 
         var reason = Clean(request.Reason);
         var exceptionReason = Clean(request.ExceptionReason);
-        if (reason?.Length > 1000 || exceptionReason?.Length > 500 || (staff && request.ServiceId == null && reason == null)
-            || (!staff && (request.ServiceId == null || exceptionReason != null))) throw Error("MSG04");
+        if (!AppointmentRules.ReasonsValid(staff, request.ServiceId != null, reason, exceptionReason)) throw Error("MSG04");
         if (!ScheduleRules.ValidDuration(request.DurationMinutes, !staff)) throw Error("MSG04");
         var start = request.StartAt.ToUniversalTime();
         var now = clock.GetUtcNow();
@@ -144,13 +137,13 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
         }
 
         now = clock.GetUtcNow();
-        if (replacementSource != null && (replacementSource.Status != "NoShow" || replacementSource.StartAt > now || replacementSource.EndAt <= now
-            || replacementSource.BranchId != request.BranchId || replacementSource.DentistId != request.DentistId
-            || start.AddMinutes(request.DurationMinutes) > replacementSource.EndAt
+        if (replacementSource != null && (!AppointmentRules.ReplacementFits(replacementSource.Status, replacementSource.BranchId,
+                replacementSource.DentistId, replacementSource.StartAt, replacementSource.EndAt, request.BranchId, request.DentistId,
+                start, request.DurationMinutes, now)
             || await db.Visits.AnyAsync(x => x.AppointmentId == replacementSource.Id, ct)))
             throw new BusinessException(409, new SystemMessage("MSG66", "Khung giờ của lịch khách không tới không còn phù hợp. Vui lòng tải lại hoặc đặt một lịch khác."));
 
-        if (kind != "FollowUp")
+        if (kind != AppointmentKinds.FollowUp)
         {
             var serviceMinutes = await db.Set<SchedulingService>().AsNoTracking()
                 .Where(s => s.Id == request.ServiceId && s.BranchId == request.BranchId && s.Active && (s.PublicBookable || s.IsInitialExamination))
@@ -164,8 +157,8 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
         }
         if (start <= now) throw Error("MSG20", 409);
         if (!staff && !AppointmentRules.PublicLeadTimeValid(now, start)) throw Error("MSG19");
-        if (staff && start < now.AddMinutes(60) && exceptionReason == null) throw Error("MSG19");
-        if (!staff && kind == "Standard")
+        if (staff && !AppointmentRules.StaffLeadTimeValid(now, start, exceptionReason != null)) throw Error("MSG19");
+        if (!staff && kind == AppointmentKinds.Standard)
         {
             // One open self-booked examination per person until it is checked in or cancelled.
             if (await OpenBookings.Of(db, now, patientId, request.FamilyMemberId, attendeeName, accountId, phone ?? email).AnyAsync(ct))
@@ -178,7 +171,7 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
             var dossier = await db.TreatmentDossiers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.DossierId.Value, ct)
                 ?? throw Error("MSG42", 404);
             if (dossier.PatientId != patientId || dossier.BranchId != request.BranchId) throw Error("MSG05", 403);
-            if (dossier.State != "Open") throw Error("MSG54", 409);
+            if (!TreatmentDossierRules.IsOpen(dossier.State)) throw Error("MSG54", 409);
             if (!request.PatientConsentConfirmed)
                 throw new BusinessException(400, new SystemMessage("MSG65",
                     "Vui lòng xác nhận đã có sự đồng ý của bệnh nhân trước khi đặt lịch.") { Field = "patientConsentConfirmed" });
@@ -216,7 +209,7 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
             Fingerprint = fingerprint, AppointmentId = id,
             ResultJson = JsonSerializer.Serialize(Result(appointment, "MSG24")) });
         var eventPayload = JsonSerializer.SerializeToNode(new { appointmentId = id, code, version = 1,
-            status = "Confirmed", branchId = request.BranchId, startAt = startUtc, endAt = endUtc })!;
+            status = AppointmentStatuses.Confirmed, branchId = request.BranchId, startAt = startUtc, endAt = endUtc })!;
         if (request.ReplacesAppointmentId.HasValue) eventPayload["replacesAppointmentId"] = JsonSerializer.SerializeToNode(request.ReplacesAppointmentId.Value);
         db.Add(new AppointmentOutboxEvent
         {
