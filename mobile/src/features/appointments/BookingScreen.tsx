@@ -444,9 +444,6 @@ export default function BookingScreen() {
             {step === 0 && (
               <View style={styles.sectionBlock}>
                 <Text style={styles.cardHeading}>Bạn đặt lịch cho ai?</Text>
-                <Text style={styles.cardSub}>
-                  Chúng tôi sẽ dùng lựa chọn này để hiển thị đúng thông tin người khám.
-                </Text>
 
                 <View style={styles.relationGrid}>
                   <Pressable

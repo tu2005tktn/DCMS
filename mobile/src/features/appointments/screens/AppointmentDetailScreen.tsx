@@ -195,7 +195,7 @@ export default function AppointmentDetailScreen() {
     action={stale ? { label: 'Tải lại lịch hẹn', onPress: () => { close(); void load(true); } } : undefined} />;
   const reasonField = <Field label={`Lý do * (tối đa ${REASON_MAX} ký tự)`} value={reason} multiline maxLength={REASON_MAX}
     error={reasonMessage} onChangeText={value => { setReason(value); if (reasonMessage) setReasonMessage(undefined); }}
-    hint="Không ghi thông tin bệnh lý; thông báo gửi đi không chứa chẩn đoán." />;
+    hint="Không ghi thông tin bệnh lý." />;
 
   return <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled"
     refreshControl={mode === 'view' ? <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} /> : undefined}>

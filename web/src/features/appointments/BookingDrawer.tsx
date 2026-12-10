@@ -295,7 +295,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
               }}
               notFoundContent={null} options={patients.map(p => ({ value: p.id, label: `${p.patientCode} · ${p.fullName}${p.birthDate ? ` · ${formatDate(p.birthDate)}` : ''}` }))} /></Form.Item>}
         </div>
-        {isFollowUp && !canSearchPatients && <Alert className="form-alert" type="warning" showIcon message="Tài khoản chưa có quyền tra cứu hồ sơ bệnh nhân (patients.read) để chọn hồ sơ tái khám." />}
+        {isFollowUp && !canSearchPatients && <Alert className="form-alert" type="warning" showIcon message="Tài khoản chưa có quyền tra cứu hồ sơ bệnh nhân để chọn hồ sơ tái khám." />}
         {isFollowUp && canSearchPatients && !values?.patientId && <Alert className="form-alert" type="info" showIcon message="Chọn hồ sơ bệnh nhân có sẵn để tải phiếu điều trị và hạng mục kế tiếp cần hẹn." />}
         {!isFollowUp && !values?.patientId && <div className="patient-form-grid">
           <Form.Item name="attendeeName" label="Họ tên người khám" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập Họ tên người khám.' },

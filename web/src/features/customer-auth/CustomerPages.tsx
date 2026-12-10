@@ -254,7 +254,6 @@ export function CustomerRegisterPage() {
         </Form.Item>
         <Button type="primary" htmlType="submit" block loading={busy}>Đăng ký</Button>
       </Form>
-      <Typography.Paragraph className="customer-form-note">Không cần mã xác nhận khi đăng ký.</Typography.Paragraph>
   </CustomerAuthFrame>;
 }
 

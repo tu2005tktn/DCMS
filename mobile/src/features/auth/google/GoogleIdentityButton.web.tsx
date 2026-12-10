@@ -79,11 +79,9 @@ export function GoogleIdentityButton({ onCredential, onError }: Props) {
         setStatus('ready');
       } catch (error) {
         if (!active) return;
-        setSetupError(error instanceof ApiError && (error.status === 401 || error.status === 404)
-          ? 'API đang chạy chưa hỗ trợ Google. Vui lòng khởi động lại backend.'
-          : error instanceof ApiError
-            ? 'Không đọc được cấu hình Google từ API. Vui lòng thử lại.'
-            : 'Không tải được thư viện Google. Vui lòng kiểm tra kết nối mạng.');
+        setSetupError(error instanceof ApiError
+          ? 'Đăng nhập bằng Google hiện chưa khả dụng. Vui lòng thử lại sau.'
+          : 'Không tải được thư viện Google. Vui lòng kiểm tra kết nối mạng.');
         setStatus('error');
       }
     })();
@@ -93,7 +91,7 @@ export function GoogleIdentityButton({ onCredential, onError }: Props) {
   return <View style={{ alignItems: 'center', gap: 8 }}>
     <div ref={mount} aria-label="Đăng nhập bằng Google" />
     {(status === 'loading' || busy) && <ActivityIndicator color={colors.primary} />}
-    {status === 'disabled' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Đăng nhập Google chưa được cấu hình trên máy chủ.</Text>}
+    {status === 'disabled' && <Text style={{ color: colors.muted, textAlign: 'center' }}>Đăng nhập bằng Google hiện chưa khả dụng.</Text>}
     {status === 'error' && <Text style={{ color: colors.danger, textAlign: 'center' }}>{setupError}</Text>}
   </View>;
 }

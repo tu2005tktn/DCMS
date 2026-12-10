@@ -98,7 +98,7 @@ export default function MyAppointmentsScreen() {
           <Text style={[styles.tabText, scope === value && styles.tabTextSelected]}>{value === 'UPCOMING' ? 'Sắp tới' : 'Lịch sử'}</Text>
         </Pressable>)}
     </View>
-    <Text style={styles.hint}>Giờ hẹn theo giờ Việt Nam. Lịch khám của bạn hiển thị sau khi hồ sơ được xác minh.</Text>
+    <Text style={styles.hint}>Giờ hẹn theo giờ Việt Nam.</Text>
     <View style={styles.toolbar}>
       <Pressable accessibilityRole="button" onPress={() => setShowFilters(value => !value)}>
         <Text style={styles.link}>{showFilters ? 'Ẩn bộ lọc' : 'Bộ lọc'}{filters.status !== 'ALL' || filters.from || filters.to ? ' •' : ''}</Text>

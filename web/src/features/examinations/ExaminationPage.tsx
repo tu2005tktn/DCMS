@@ -238,7 +238,7 @@ export default function ExaminationPage() {
           </div>
           <section className="exam-findings-panel" aria-label="Kết quả khám">
           <Typography.Title level={5}>Kết quả khám{findings.length ? ` (${findings.length})` : ''}</Typography.Title>
-          {editable && <Typography.Paragraph type="secondary">Ghi mô tả hoặc chọn chẩn đoán tại răng/vùng. Tổng kết tự tập hợp chẩn đoán; không cần nhập lại. Khám bình thường có thể chọn Chưa phát hiện bất thường ở Tổng kết.</Typography.Paragraph>}
+          {editable && <Typography.Paragraph type="secondary">Ghi mô tả hoặc chọn chẩn đoán tại răng/vùng. Khám tổng quát: thêm vùng “Toàn hàm”.</Typography.Paragraph>}
           {!findings.length && <Typography.Paragraph type="secondary" className="exam-findings-empty">Chưa có kết quả. Chọn răng trên sơ đồ hoặc thêm vùng khám.</Typography.Paragraph>}
           {findings.map((f,i) => <Space key={i} align="start" className="finding-row">
             {f.tooth ? <Tag>Răng {f.tooth}</Tag> : <Input id={`exam-region-${i}`} aria-label={`Vùng ${i+1}`} placeholder="Vùng khám, ví dụ: Toàn hàm" value={f.region ?? ''} maxLength={200}
@@ -250,7 +250,6 @@ export default function ExaminationPage() {
             {f.tooth && <Select aria-label={`Bề mặt ${i+1}`} mode="multiple" placeholder="Bề mặt (nếu cần)" options={surfaceOptions} value={f.surfaces ?? []} style={{ minWidth: 180 }} onChange={surfaces => change({ findings: findings.map((x,n) => n === i ? { ...x, surfaces } : x) })} />}
             <Button onClick={() => change({ findings: findings.filter((_,n) => i !== n) })}>Bỏ</Button></Space>)}
           <Button id="exam-add-region" onClick={() => change({ findings: [...findings, { region: '', condition: '' }] })}>Thêm vùng khám</Button>
-          <Typography.Paragraph type="secondary">Khám tổng quát: thêm vùng “Toàn hàm”, ghi mô tả hoặc chọn chẩn đoán tại cùng dòng.</Typography.Paragraph>
           </section>
           </div>
           <Form.Item label="Ghi chú khám"><Input.TextArea aria-label="Ghi chú khám" value={content.notes ?? ''} maxLength={8000} onChange={e => change({ notes: e.target.value })} /></Form.Item>
