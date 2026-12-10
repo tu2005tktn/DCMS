@@ -5,6 +5,7 @@ using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Patients;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
@@ -133,28 +134,27 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
         using (var scope = fixture.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-            var payload = System.Text.Json.JsonSerializer.Serialize(new { kind = "AdvanceCash", amountVnd = 100000L,
-                labPriority = Array.Empty<object>() });
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "AUDIT_LOG" ("StorageId", "AuditType", "Action", "ActorId", "At",
-                    "PatientId", "BranchId", "Target", "PayloadJson")
-                VALUES ({Guid.NewGuid()}, 'FinanceLedger', 'AdvanceCash', {ownerId}, {DateTimeOffset.UtcNow},
-                    {setup.PatientId}, {setup.BranchId}, {created.Id.ToString()}, {payload}::jsonb)
-                """);
+            db.Payments.Add(new Payment
+            {
+                DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId, Kind = PaymentKinds.AdvanceReceived,
+                Method = PaymentMethods.Cash, AmountVnd = 100000, PaidOn = DateOnly.FromDateTime(DateTime.UtcNow),
+                RecordedAt = DateTimeOffset.UtcNow, ActorId = ownerId
+            });
+            await db.SaveChangesAsync();
         }
-        var before = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        var before = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(100000, before!.AdvanceReceivedVnd);
         Assert.Equal(100000, before.ActualReceivedVnd);
         Assert.Contains(before.OutstandingDossiers, x => x.DossierId == created.Id && x.CanForfeitDeposit);
-        var request = new DCMS.Api.Features.Finance.ForfeitNoShowDeposit(Guid.NewGuid(), committed.Version,
+        var request = new DCMS.Application.Features.Finance.ForfeitNoShowDeposit(Guid.NewGuid(), committed.Version,
             "SYNTHETIC patient did not attend");
         var url = $"/api/dossiers/{created.Id}/payments/no-show-forfeit";
         Assert.Equal(HttpStatusCode.Forbidden, (await dentist.PostAsJsonAsync(url, request)).StatusCode);
         var response = await owner.PostAsJsonAsync(url, request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsJsonAsync(url, request)).StatusCode);
-        var after = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        var after = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(0, after!.AdvanceReceivedVnd);
         Assert.Equal(100000, after.ActualReceivedVnd);
@@ -273,7 +273,7 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
             await db.SaveChangesAsync();
         }
         using var owner = await Login("owner.demo");
-        var before = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>(
+        var before = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>(
             $"/api/dossiers/{dossierId}/payments/context");
         Assert.Equal(120000, Assert.Single(before!.Lines).DueVnd);
         Assert.Equal(24000, Assert.Single(before.LabFees).Minimum30PercentVnd);
@@ -285,11 +285,11 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
         Assert.Equal(0, labBefore.PatientPaidVnd);
         Assert.Equal(10000, labBefore.PaidVnd); // Clinic payment to the lab provider is separate.
         var key = Guid.NewGuid();
-        var request = new DCMS.Api.Features.Finance.RecordTreatmentCashPayment(key,
+        var request = new DCMS.Application.Features.Finance.RecordTreatmentCashPayment(key,
             DateOnly.FromDateTime(DateTime.UtcNow), [new(activityId, 120000)], [new(labOrderId, 24000)]);
         var response = await owner.PostAsJsonAsync($"/api/dossiers/{dossierId}/payments", request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var after = (await response.Content.ReadFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>())!;
+        var after = (await response.Content.ReadFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>())!;
         Assert.Equal(0, Assert.Single(after.Lines).DueVnd);
         Assert.Equal(120000, Assert.Single(after.Lines).PaidVnd);
         Assert.Equal(24000, Assert.Single(after.LabFees).PaidVnd);
@@ -299,7 +299,7 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
             "/api/lab-orders?pageSize=100"))!.Items, x => x.Id == labOrderId);
         Assert.Equal("Partial", labPartial.PatientPaymentStatus);
         Assert.Equal(24000, labPartial.PatientPaidVnd);
-        var partialStatistics = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        var partialStatistics = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(200000, partialStatistics!.ServiceAmountVnd);
         Assert.Equal(20000, partialStatistics.MaterialPurchaseVnd);
@@ -317,15 +317,15 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
             { RequestKey = Guid.NewGuid() })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await dentist.GetAsync($"/api/dossiers/{dossierId}/payments/context")).StatusCode);
-        var advance = new DCMS.Api.Features.Finance.CreateTreatmentPayOsOrder(Guid.NewGuid(), null, 75000, null);
+        var advance = new DCMS.Application.Features.Finance.CreateTreatmentPayOsOrder(Guid.NewGuid(), null, 75000, null);
         var advanceResponse = await owner.PostAsJsonAsync($"/api/dossiers/{dossierId}/payments/advances", advance);
         Assert.Equal(HttpStatusCode.OK, advanceResponse.StatusCode);
-        var afterAdvance = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>(
+        var afterAdvance = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>(
             $"/api/dossiers/{dossierId}/payments/context");
         Assert.Equal(75000, afterAdvance!.AdvanceReceivedVnd);
         Assert.Equal(24000, Assert.Single(afterAdvance.LabFees).PaidVnd);
         Assert.Equal(0, Assert.Single(afterAdvance.Lines).DueVnd);
-        var statistics = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        var statistics = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(200000, statistics!.ServiceAmountVnd);
         Assert.Equal(219000, statistics.ActualReceivedVnd);
@@ -351,16 +351,16 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
             await db.SaveChangesAsync();
             additionalActivityId = additional.Id;
         }
-        var useDeposit = new DCMS.Api.Features.Finance.ApplyTreatmentAdvance(Guid.NewGuid(),
+        var useDeposit = new DCMS.Application.Features.Finance.ApplyTreatmentAdvance(Guid.NewGuid(),
             [new(additionalActivityId, 19000)], [new(labOrderId, 56000)]);
         Assert.Equal(HttpStatusCode.OK,
             (await owner.PostAsJsonAsync($"/api/dossiers/{dossierId}/payments/advance-allocations", useDeposit)).StatusCode);
-        var afterAllocation = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>(
+        var afterAllocation = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>(
             $"/api/dossiers/{dossierId}/payments/context");
         Assert.Equal(0, afterAllocation!.AdvanceReceivedVnd);
         Assert.Equal(0, Assert.Single(afterAllocation.Lines, x => x.ActivityId == additionalActivityId).DueVnd);
         Assert.Equal(0, Assert.Single(afterAllocation.LabFees).DueVnd);
-        var afterAllocationStatistics = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        var afterAllocationStatistics = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(219000, afterAllocationStatistics!.ServiceAmountVnd);
         Assert.Equal(219000, afterAllocationStatistics.ActualReceivedVnd);
@@ -372,7 +372,7 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
         Assert.Equal(2, afterAllocationStatistics.TreatmentSessionCount);
         Assert.Equal(2, afterAllocationStatistics.ProfitEntries.Count(x => x.DossierId == dossierId));
         var nextTreatmentDate = DateOnly.FromDateTime(nextTreatmentAt.ToOffset(TimeSpan.FromHours(7)).DateTime);
-        var nextSessionOnly = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        var nextSessionOnly = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}&from={nextTreatmentDate:yyyy-MM-dd}&to={nextTreatmentDate:yyyy-MM-dd}");
         Assert.Equal(19000, nextSessionOnly!.ProfitVnd);
         Assert.Equal(1, nextSessionOnly.TreatmentSessionCount);
@@ -423,14 +423,14 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
             await db.SaveChangesAsync();
         }
         using var owner = await Login("owner.demo");
-        var payment = new DCMS.Api.Features.Finance.RecordTreatmentCashPayment(Guid.NewGuid(),
+        var payment = new DCMS.Application.Features.Finance.RecordTreatmentCashPayment(Guid.NewGuid(),
             DateOnly.FromDateTime(DateTime.UtcNow), [new(otherId, 50000)], null);
         Assert.Equal(HttpStatusCode.Conflict,
             (await owner.PostAsJsonAsync($"/api/dossiers/{dossierId}/payments", payment)).StatusCode);
-        var deposit = new DCMS.Api.Features.Finance.CreateTreatmentPayOsOrder(Guid.NewGuid(), null, 30000, null);
+        var deposit = new DCMS.Application.Features.Finance.CreateTreatmentPayOsOrder(Guid.NewGuid(), null, 30000, null);
         Assert.Equal(HttpStatusCode.OK,
             (await owner.PostAsJsonAsync($"/api/dossiers/{dossierId}/payments/advances", deposit)).StatusCode);
-        var afterDeposit = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.TreatmentPaymentContext>(
+        var afterDeposit = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.TreatmentPaymentContext>(
             $"/api/dossiers/{dossierId}/payments/context");
         Assert.Equal(30000, Assert.Single(afterDeposit!.LabFees).PaidVnd);
         Assert.Equal(0, afterDeposit.AdvanceReceivedVnd);
@@ -491,33 +491,23 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
                 PerformedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow};
             db.ClinicalActivities.Add(activity);
             await db.SaveChangesAsync();
-            var paymentId = Guid.NewGuid();
-            var archivedPayment = System.Text.Json.JsonSerializer.Serialize(new
+            // Payments of the finance tables removed in 11/2026, as the AddPaymentTables migration moved them into PAYMENT.
+            // (A receipt that was never posted is not moved, so only these two exist.)
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            db.Payments.Add(new Payment
             {
-                table = "TREATMENT_DOSSIER_PAYMENT", rowCount = 1,
-                rows = new[] { new { Id = paymentId, DossierId = created.Id, PatientId = setup.PatientId,
-                    PaidOn = DateOnly.FromDateTime(DateTime.UtcNow), Method = "Cash", TotalVnd = 50000L } }
+                DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId, Kind = PaymentKinds.TreatmentPayment,
+                Method = PaymentMethods.Cash, AmountVnd = 50000, PaidOn = today, RecordedAt = DateTimeOffset.UtcNow,
+                Source = PaymentSources.Legacy, LegacyTable = "TREATMENT_DOSSIER_PAYMENT",
+                Allocations = [new PaymentAllocation { ActivityId = activity.Id, AmountVnd = 50000 }]
             });
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"AUDIT_LOG\" (\"StorageId\", \"AuditType\", \"Target\", \"PayloadJson\", \"At\") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', 'TREATMENT_DOSSIER_PAYMENT', {archivedPayment}::jsonb, {DateTimeOffset.UtcNow})");
-            var paymentLines = System.Text.Json.JsonSerializer.Serialize(new
+            db.Payments.Add(new Payment
             {
-                table = "TREATMENT_DOSSIER_PAYMENT_LINE", rowCount = 1,
-                rows = new[] { new { PaymentId = paymentId, ActivityId = activity.Id, AmountVnd = 50000L } }
+                DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId, Kind = PaymentKinds.AdvanceReceived,
+                Method = PaymentMethods.Cash, AmountVnd = 100000, PaidOn = today, RecordedAt = DateTimeOffset.UtcNow,
+                Source = PaymentSources.Legacy, LegacyTable = "PAYMENT_RECEIPT"
             });
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"AUDIT_LOG\" (\"StorageId\", \"AuditType\", \"Target\", \"PayloadJson\", \"At\") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', 'TREATMENT_DOSSIER_PAYMENT_LINE', {paymentLines}::jsonb, {DateTimeOffset.UtcNow})");
-            var advanceReceipts = System.Text.Json.JsonSerializer.Serialize(new
-            {
-                table = "PAYMENT_RECEIPT", rowCount = 2,
-                rows = new[] {
-                    new { Id = Guid.NewGuid(), DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId,
-                        State = "Posted", Purpose = "Advance", Method = "Cash", AmountVnd = 100000L,
-                        CreatedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow },
-                    new { Id = Guid.NewGuid(), DossierId = created.Id, PatientId = setup.PatientId, BranchId = setup.BranchId,
-                        State = "Pending", Purpose = "Advance", Method = "BankTransfer", AmountVnd = 900000L,
-                        CreatedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow }
-                }
-            });
-            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"AUDIT_LOG\" (\"StorageId\", \"AuditType\", \"Target\", \"PayloadJson\", \"At\") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', 'PAYMENT_RECEIPT', {advanceReceipts}::jsonb, {DateTimeOffset.UtcNow})");
+            await db.SaveChangesAsync();
         }
         var afterPost = await publicClient.GetFromJsonAsync<OwnTreatmentSummaryItem[]>("/api/patients/me/treatment-summary");
         Assert.Equal("SYNTHETIC service performed", Assert.Single(Assert.Single(afterPost!, x => x.DossierId == created.Id).PerformedItems).ServiceName);
@@ -552,14 +542,32 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
         Assert.Equal(HttpStatusCode.Created, createdResponse.StatusCode);
         var created = (await createdResponse.Content.ReadFromJsonAsync<TreatmentChange>())!.Dossier;
         var committed = await AddPlanItem(dentist, created.Id, created.Version, setup.ServiceId, setup.DentistId, 300000);
-        var before = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            db.ClinicalActivities.Add(new ClinicalActivity
+            {
+                DossierId = created.Id,
+                ItemId = committed.Items[0].Id,
+                ServiceId = setup.ServiceId,
+                ServiceNameSnapshot = "SYNTHETIC performed receivable",
+                Unit = "lần",
+                Quantity = 1,
+                PriceSnapshotVnd = 300000,
+                PerformerId = setup.DentistId,
+                PerformedAt = DateTimeOffset.UtcNow,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+        var before = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(300000, before!.RemainingReceivableVnd);
         Assert.Contains(before.OutstandingDossiers, x => x.DossierId == created.Id && x.DueVnd == 300000);
         var cancelResponse = await owner.PostAsJsonAsync($"/api/dossiers/{created.Id}/payments/cancel-dossier",
-            new DCMS.Api.Features.Finance.CancelTreatmentDossier(Guid.NewGuid(), committed.Version, "Hủy phiếu"));
+            new DCMS.Application.Features.Finance.CancelTreatmentDossier(Guid.NewGuid(), committed.Version, "Hủy phiếu"));
         Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
-        var after = await owner.GetFromJsonAsync<DCMS.Api.Features.Finance.FinanceStatisticsResult>(
+        var after = await owner.GetFromJsonAsync<DCMS.Application.Features.Finance.FinanceStatisticsResult>(
             $"/api/finance/statistics?branchId={setup.BranchId}");
         Assert.Equal(0, after!.RemainingReceivableVnd);
         Assert.DoesNotContain(after.OutstandingDossiers, x => x.DossierId == created.Id);

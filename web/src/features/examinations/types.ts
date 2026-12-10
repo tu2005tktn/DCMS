@@ -2,7 +2,14 @@ import type { ReferenceSnapshot } from './diagnosisReferences';
 import type { DocumentItem } from '../clinical-documents/types';
 import type { VisitResult } from '../reception/types';
 import type { Gender } from '../patients/types';
-export type MedicalFact = { state: 'Unknown' | 'None' | 'Present'; detail?: string | null; verified: boolean };
+export type AllergySeverity = 'Mild' | 'Moderate' | 'Severe';
+export type MedicalFact = {
+  state: 'Unknown' | 'None' | 'Present';
+  detail?: string | null;
+  verified: boolean;
+  items?: string[] | null;
+  severity?: AllergySeverity | null;
+};
 export type Finding = { tooth?: number | null; region?: string | null; condition: string; diagnoses?: string[] | null; surfaces?: string[] | null };
 export type ExaminationContent = { symptoms?: string | null; medicalHistory: MedicalFact; allergies: MedicalFact;
   medications: MedicalFact; findings: Finding[]; unscopedDiagnoses?: string[] | null; diagnosisReferences?: ReferenceSnapshot[] | null; diagnoses?: string[] | null; diagnosis?: string | null; notes?: string | null;
@@ -26,4 +33,5 @@ export type Investigation = { id: string; visitId: string; kind: 'XRay' | 'Imagi
   createdByName: string; createdAt: string; resultText?: string | null; resultByName?: string | null; resultAt?: string | null;
   interpretation?: string | null; reviewedByName?: string | null; reviewedAt?: string | null; cancellationReason?: string | null; cancelledAt?: string | null;
   resultDocumentIds: string[]; documents: DocumentItem[]; allowedActions: string[] };
+export const investigationKindLabels: Record<Investigation['kind'], string> = { XRay: 'Chụp phim răng hàm mặt', Imaging: 'Chẩn đoán hình ảnh khác', Lab: 'Xét nghiệm', Pathology: 'Giải phẫu bệnh / tế bào học', Other: 'Khác' };
 export type InvestigationPage = { visitId: string; visitVersion: number; canOrder: boolean; items: Investigation[] };

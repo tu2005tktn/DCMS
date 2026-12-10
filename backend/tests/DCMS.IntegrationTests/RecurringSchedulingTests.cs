@@ -205,16 +205,61 @@ public sealed class RecurringSchedulingTests(ApiFixture fixture) : IClassFixture
         using var scope = fixture.Services.CreateScope();
         Assert.True(await scope.ServiceProvider.GetRequiredService<DcmsDbContext>().Set<WorkingWeek>().AnyAsync(x => x.EmployeeId == s.Employee));
     }
-    [Fact]
-    public async Task RangePreviewUsesProposedRecurringTemplateWithoutPublishingAndEnforcesLimit()
+    private async Task<Setup> CreateColleague(Setup first)
     {
-        var s = await Create(); using var client = s.Client;
-        var request = new RecurringPreviewRequest(Command(s), s.Branch, s.Service, Monday, Monday.AddDays(14), 75);
-        var response = await s.Client.PostAsJsonAsync("/api/working-schedules/recurring/preview-availability", request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var days = (await response.Content.ReadFromJsonAsync<RecurringAvailabilityResult>())!.Days;
-        Assert.Equal(15, days.Length); Assert.NotEmpty(days[14].Slots); Assert.Empty(days[1].Slots);
-        Assert.Empty((await Slots(s, Monday)).Slots);
-        await Message(await s.Client.PostAsJsonAsync("/api/working-schedules/recurring/preview-availability", request with { To = Monday.AddDays(31) }), HttpStatusCode.BadRequest, "MSG40");
+        using var admin = await Login("admin.demo");
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var name = "recurring2." + suffix;
+        var created = await admin.PostAsJsonAsync("/api/accounts", new CreateStaffRequest(name, fixture.Password,
+            "Second dentist", "RE2-" + suffix, suffix + "@example.invalid", null, ["Dentist"]));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var account = (await created.Content.ReadFromJsonAsync<AccountChange>())!.Account;
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        var employee = await db.Employees.SingleAsync(e => e.AccountId == account.Id);
+        await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = first.Branch, EmployeeId = employee.Id, CanDentist = true });
+        await db.SaveChangesAsync();
+        return first with { Client = await Login(name), Employee = employee.Id, Actor = account.Id };
+    }
+    [Fact]
+    public async Task RecurringTemplateCapacityChecksBeyondFirstWeekAbsenceAndAllowsSingleDayCover()
+    {
+        var first = await Create(); using var firstClient = first.Client;
+        // A works Mondays 07:00-09:00, but takes a 1-day leave on the first Monday.
+        await Publish(first, new(first.Employee, Monday, "Template", 0, [new(first.Branch, 0, 420, 540, "Work")], Guid.NewGuid()));
+        await Publish(first, new(first.Employee, Monday, "Exception", 1, [], Guid.NewGuid(), "Nghỉ thứ Hai tuần này"));
+
+        var second = await CreateColleague(first); using var secondClient = second.Client;
+        var overlapTemplate = new RecurringCommand(second.Employee, Monday, "Template", 0, [new(first.Branch, 0, 510, 600, "Work")], Guid.NewGuid());
+        var preview = await second.Client.PostAsJsonAsync("/api/working-schedules/recurring/preview", overlapTemplate);
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var conflict = Assert.Single((await preview.Content.ReadFromJsonAsync<SchedulePreview>())!.CapacityConflicts!);
+        Assert.Equal((0, 510, 540, 2, 1), (conflict.Day, conflict.StartMinute, conflict.EndMinute, conflict.Doctors, conflict.Chairs));
+        await Message(await second.Client.PostAsJsonAsync("/api/working-schedules/recurring/publish", overlapTemplate), HttpStatusCode.Conflict, "MSG117");
+
+        // A single-day Exception covering A's absence on that Monday is allowed.
+        await Publish(second, new(second.Employee, Monday, "Exception", 0, [new(first.Branch, 0, 510, 600, "Work")], Guid.NewGuid(), "Trực thay bác sĩ A"));
+    }
+    [Fact]
+    public async Task RecurringTemplateCapacityChecksFutureTemplatesAndExceptions()
+    {
+        var first = await Create(); using var firstClient = first.Client;
+        // A already published a template effective two weeks later on Mondays 07:00-09:00.
+        await Publish(first, new(first.Employee, Monday.AddDays(14), "Template", 0, [new(first.Branch, 0, 420, 540, "Work")], Guid.NewGuid()));
+
+        var second = await CreateColleague(first); using var secondClient = second.Client;
+        var earlierOverlap = new RecurringCommand(second.Employee, Monday, "Template", 0, [new(first.Branch, 0, 510, 600, "Work")], Guid.NewGuid());
+        var preview = await second.Client.PostAsJsonAsync("/api/working-schedules/recurring/preview", earlierOverlap);
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var conflict = Assert.Single((await preview.Content.ReadFromJsonAsync<SchedulePreview>())!.CapacityConflicts!);
+        Assert.Equal((0, 510, 540, 2, 1), (conflict.Day, conflict.StartMinute, conflict.EndMinute, conflict.Doctors, conflict.Chairs));
+        await Message(await second.Client.PostAsJsonAsync("/api/working-schedules/recurring/publish", earlierOverlap), HttpStatusCode.Conflict, "MSG117");
+
+        // A colleague with no Monday template who adds a dated working Exception also blocks an overlapping template.
+        var third = await Create(); using var thirdClient = third.Client;
+        await Publish(third, new(third.Employee, Monday.AddDays(7), "Exception", 0, [new(third.Branch, 0, 510, 600, "Work")], Guid.NewGuid(), "Tăng ca thứ Hai"));
+        var fourth = await CreateColleague(third); using var fourthClient = fourth.Client;
+        var templateOverException = new RecurringCommand(fourth.Employee, Monday, "Template", 0, [new(third.Branch, 0, 510, 600, "Work")], Guid.NewGuid());
+        await Message(await fourth.Client.PostAsJsonAsync("/api/working-schedules/recurring/publish", templateOverException), HttpStatusCode.Conflict, "MSG117");
     }
 }

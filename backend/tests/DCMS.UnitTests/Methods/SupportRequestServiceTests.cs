@@ -56,7 +56,7 @@ public sealed class SupportRequestServiceTests
         public Task<AvailabilityResult> AvailabilityAsync(int actorId, string code, DateOnly date, int? dentistId, CancellationToken ct) =>
             Task.FromResult(new AvailabilityResult("tz", date, Slots));
         public Task<AppointmentChangeResult> RescheduleAsync(int actorId, string code, RescheduleAppointmentRequest request, CancellationToken ct)
-        { Rescheduled = request; return Task.FromResult(Result("MSG30")); }
+        { Rescheduled = request; return Task.FromResult(Result("MSG35")); }
         public Task<AppointmentChangeResult> CancelAsync(int actorId, string code, CancelAppointmentRequest request, CancellationToken ct)
         { Cancelled = request; return Task.FromResult(Result("MSG31")); }
         public Task<AppointmentChangeResult> MarkNoShowAsync(int actorId, string code, NoShowAppointmentRequest request, CancellationToken ct) => throw new NotSupportedException();
@@ -438,7 +438,7 @@ public sealed class SupportRequestServiceTests
         await env.Add(kind: "Change", proposed: start);
         env.Changes.Slots = [new(start, start.AddMinutes(30), 2, 1, null, 5, null)];
         var result = await env.Service.ChangeAppointmentAsync(env.Assistant, env.Sr("1"), Staff(start: null), default);
-        Assert.Equal("MSG30", result.NotificationCode);
+        Assert.Equal("MSG35", result.NotificationCode);
         Assert.Equal(2, env.Changes.Rescheduled!.ChairId);
         Assert.Equal(5, env.Changes.Rescheduled.ScheduleVersion);
         Assert.Contains(env.Db.AppointmentSupportHistories.Where(h => h.AppointmentId == env.AppointmentId), x => x.Action == "Rescheduled");
@@ -756,7 +756,7 @@ public sealed class SupportRequestServiceTests
         var first = await env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default);
         var again = await env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(), default);
         Assert.Equal(first.Request.Id, again.Request.Id);
-        Assert.Equal(1, env.Appointment().SupportRequests.Count);
+        Assert.Single(env.Appointment().SupportRequests);
         await Rejects(() => env.Service.CreateCustomerRequestAsync(env.Customer, env.Code, Customer(reason: "Lý do khác"), default), 409, "MSG41");
     }
 

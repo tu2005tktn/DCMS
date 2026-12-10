@@ -2,7 +2,8 @@ using DCMS.Application.Features.Reception;
 
 namespace DCMS.Application.Features.Examinations;
 
-public sealed record MedicalFact(string State = "Unknown", string? Detail = null, bool Verified = false);
+public sealed record MedicalFact(string State = "Unknown", string? Detail = null, bool Verified = false,
+    IReadOnlyList<string>? Items = null, string? Severity = null);
 public sealed record ToothFinding(int? Tooth, string? Region, string Condition, IReadOnlyList<string>? Surfaces = null, IReadOnlyList<string>? Diagnoses = null);
 public sealed record ExaminationContent(string? Symptoms, MedicalFact MedicalHistory, MedicalFact Allergies,
     MedicalFact Medications, IReadOnlyList<ToothFinding> Findings, string? Diagnosis, string? Notes,
@@ -91,7 +92,11 @@ public interface IDentalAiClient
     // Throws DentalAiUnavailableException when the service is not configured, unreachable, times out or rejects the image.
     Task<DentalAiResult> AnalyzeXRayAsync(byte[] image, string contentType, string fileName, CancellationToken ct);
 }
-public sealed class DentalAiUnavailableException(string reason, Exception? inner = null) : Exception(reason, inner);
+public sealed class DentalAiUnavailableException(string reason, Exception? inner = null, string? userReason = null) : Exception(reason, inner)
+{
+    // Text shown to the user when the reason carries a technical detail such as an HTTP status.
+    public string UserReason => userReason ?? Message;
+}
 public interface IClinicalFileScanner
 {
     // Ready only after an affirmative clean result. Unknown/unavailable remains PendingScan.

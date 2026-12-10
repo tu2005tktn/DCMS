@@ -144,7 +144,7 @@ public sealed class ServicePriceServiceTests
         { "UT-SPL-10 Bác sĩ không được khám: danh sách rỗng", "dentistNoFlag", false, false, 0, "" },
         { "UT-SPL-11 Chủ phòng khám dù không được khám vẫn thấy", "ownerNoFlag", false, false, 0, "A-alpha,B-bravo" },
         { "UT-SPL-12 Quản trị viên bị giới hạn theo phạm vi được giao", "admin", false, true, 0, "A-alpha,B-bravo" },
-        { "UT-SPL-13 Phạm vi được giao là chi nhánh khác: thấy chi nhánh trong phạm vi", "dentist", false, true, 1, "A-other" },
+        { "UT-SPL-13 Nhóm quyền giao chi nhánh khác: thấy dịch vụ chi nhánh đó, không theo nơi làm việc", "dentist", false, true, 1, "A-other" },
         { "UT-SPL-14 Owner bỏ qua phạm vi được giao", "admin", true, true, 1, "A-alpha,B-bravo,A-other" }
     };
 

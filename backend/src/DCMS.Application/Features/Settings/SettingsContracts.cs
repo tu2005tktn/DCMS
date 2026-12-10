@@ -11,7 +11,7 @@ public sealed record PatientCodePolicy(string Mode = "AutoWithManualOverride", s
 public sealed record ReceiptPrintPolicy(bool InternalUseNote = false, bool ShowReceiptNumber = true,
     bool PatientAddress = false, bool PatientPhone = false, bool PaymentMethod = true, bool DentistAssistant = false,
     bool TotalFee = true, bool Discount = true, bool PreviouslyPaid = true, bool Remaining = true,
-    bool PatientTotalOutstanding = false, bool SignatureLines = false, bool DefaultPayerToPatient = false,
+    bool PatientTotalOutstanding = false, bool SignatureLines = true, bool DefaultPayerToPatient = false,
     bool DefaultCollectorToActor = false, bool PaymentNote = true);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GeneralSettings(int StaffIdleTimeoutMinutes, RequiredPatientFields RequiredFields,

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, ApiError, type Blocker } from '../../services/api';
 import { usePermissions } from '../authentication/usePermissions';
 import BranchMembersSection from './BranchMembersSection';
+import { errorMessage } from '../../services/errors';
 
 type BranchDto = {
   id: number;
@@ -82,7 +83,7 @@ export default function BranchesPanel() {
     setLoading(true);
     setError(undefined);
     try { setBranches(await api<BranchDto[]>(base)); }
-    catch (e) { setError((e as Error).message); }
+    catch (e) { setError(errorMessage(e)); }
     finally { setLoading(false); }
   };
 
@@ -113,7 +114,7 @@ export default function BranchesPanel() {
       return;
     }
     try { await refreshDetail(b.id); setDrawerOpen(true); }
-    catch (e) { toast.error((e as Error).message); }
+    catch (e) { toast.error(errorMessage(e)); }
   };
 
   const closeDrawer = () => {

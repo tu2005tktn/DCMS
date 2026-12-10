@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
@@ -41,8 +40,7 @@ public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUse
         var rows = await db.TreatmentTemplateItems.AsNoTracking().Where(x => x.TemplateId == plan.Id && x.DeletedAt == null)
             .OrderBy(x => x.Position).ThenBy(x => x.Id).ToListAsync(ct);
         return new(plan.Id, plan.BranchId, plan.Name, plan.Version, rows.Count, rows.Sum(x => x.CostVnd), rows.Select(x =>
-            new ItemPlanRowDto(x.Id, x.Position, x.Date, JsonSerializer.Deserialize<string[]>(x.TeethJson) ?? [], x.ServiceId,
-                x.ServiceName, x.EstimatedMinutes, x.Note, x.DentistId, x.DentistName, x.AssistantId, x.AssistantName, x.CostVnd)).ToArray());
+            new ItemPlanRowDto(x.Id, x.Position, x.ServiceId, x.ServiceName, x.EstimatedMinutes, x.Note, x.CostVnd)).ToArray());
     }
     public async Task<ItemPlanDto> GetAsync(int actor, Guid id, CancellationToken ct)
     {
@@ -66,11 +64,7 @@ public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUse
         await Authorize(actor, branchId, ct);
         var services = await db.Set<SchedulingService>().AsNoTracking().Where(x => x.BranchId == branchId && x.Active)
             .OrderBy(x => x.Name).Select(x => new ItemPlanServiceOption(x.Id, x.Name, x.ReferenceUnitPriceVnd)).ToListAsync(ct);
-        var members = await (from m in db.SchedulingMembers join e in db.Employees on m.EmployeeId equals e.Id
-            join a in db.Users on e.AccountId equals a.Id
-            where m.BranchId == branchId && m.Active && a.IsActive && a.AccountType == "Staff"
-            orderby e.FullName select new ItemPlanMemberOption(e.Id, e.FullName, m.CanDentist, !m.CanDentist)).ToListAsync(ct);
-        return new(services, members);
+        return new(services);
     }
     private async Task<T> Write<T>(int actor, Guid? id, int branch, Guid key, string action, object payload,
         int? version, Func<TreatmentTemplate?, Task<T>> apply, CancellationToken ct)
@@ -120,7 +114,6 @@ public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUse
         }, ct);
     public Task<ItemPlanDto> SaveRowAsync(int actor, Guid id, Guid? rowId, ItemPlanRowInput command, CancellationToken ct) =>
         Write(actor, id, 0, command.RequestKey, "SaveRow", new { id, rowId, command }, command.ExpectedVersion, async plan => {
-            if (command.Teeth == null || command.Teeth.Length > 52 || command.Teeth.Any(x => x == null || !Regex.IsMatch(x, "^(?:[1-4][1-8]|[5-8][1-5])$"))) throw Invalid("teeth");
             if (command.EstimatedMinutes is < 1 or > 480) throw Invalid("estimatedMinutes");
             if (command.Note?.Length > 1000) throw Invalid("note");
             if (command.CostVnd < 0 || command.CostVnd > 999999999999m || decimal.Truncate(command.CostVnd) != command.CostVnd) throw Invalid("costVnd");
@@ -129,20 +122,13 @@ public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUse
             // Resolve only new selections: retained inactive sources keep their original snapshots.
             var options = await OptionsAsync(actor, plan!.BranchId, ct);
             var service = options.Services.SingleOrDefault(x => x.Id == command.ServiceId);
-            var dentist = options.Members.SingleOrDefault(x => x.Id == command.DentistId && x.CanDentist);
-            var assistant = options.Members.SingleOrDefault(x => x.Id == command.AssistantId && x.CanAssistant);
             if ((row == null || row.ServiceId != command.ServiceId) && service == null) throw Invalid("serviceId");
-            if (command.DentistId.HasValue && (row == null || row.DentistId != command.DentistId) && dentist == null) throw Invalid("dentistId");
-            if (command.AssistantId.HasValue && (row == null || row.AssistantId != command.AssistantId) && assistant == null) throw Invalid("assistantId");
             if (row == null) {
                 var max = await db.TreatmentTemplateItems.Where(x => x.TemplateId == id).MaxAsync(x => (int?)x.Position, ct) ?? 0;
                 row = new TreatmentTemplateItem { TemplateId = id, Position = max + 1 }; plan.Items.Add(row);
             }
             if (row.ServiceId != command.ServiceId) row.ServiceName = service!.Name;
-            if (row.DentistId != command.DentistId) row.DentistName = dentist?.Name;
-            if (row.AssistantId != command.AssistantId) row.AssistantName = assistant?.Name;
-            row.ServiceId = command.ServiceId; row.DentistId = command.DentistId; row.AssistantId = command.AssistantId;
-            row.Date = command.Date; row.TeethJson = JsonSerializer.Serialize(command.Teeth.Distinct().ToArray()); row.EstimatedMinutes = command.EstimatedMinutes;
+            row.ServiceId = command.ServiceId; row.EstimatedMinutes = command.EstimatedMinutes;
             row.Note = string.IsNullOrWhiteSpace(command.Note) ? null : command.Note.Trim(); row.CostVnd = (long)command.CostVnd;
             await db.SaveChangesAsync(ct); return await Dto(plan, ct);
         }, ct);

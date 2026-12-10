@@ -37,7 +37,7 @@ public sealed class TreatmentNextVisitTests
     private sealed class Env : IAsyncDisposable
     {
         public required CreateTestKit.PostgresDb Pg;
-        public required int N, Other, Dentist, Dentist2, Assistant, NoEmployee, Customer, DentistEmp, Dentist2Emp, PatientId, ChairId;
+        public required int N, Other, Dentist, Dentist2, Assistant, Admin, NoEmployee, Customer, DentistEmp, Dentist2Emp, PatientId, ChairId;
         public DcmsDbContext Db => Pg.Db;
         public ValueTask DisposeAsync() => Pg.DisposeAsync();
         public TreatmentDossierService Svc(bool owner = false, bool assigned = false, int[]? branches = null) =>
@@ -87,6 +87,7 @@ public sealed class TreatmentNextVisitTests
         var dentist = await CreateTestKit.SeedStaffAsync(db, "bs" + n, AccountRoles.Dentist, n);
         var dentist2 = await CreateTestKit.SeedStaffAsync(db, "bm" + n, AccountRoles.Dentist, n);
         var assistant = await CreateTestKit.SeedStaffAsync(db, "tl" + n, AccountRoles.ClinicAssistant, n);
+        var admin = await CreateTestKit.SeedStaffAsync(db, "ad" + n, AccountRoles.Admin, n);
         var noEmployee = await CreateTestKit.SeedStaffAsync(db, "ne" + n, AccountRoles.Dentist, n, member: false);
         await CreateTestKit.SeedStaffAsync(db, "ot" + n, AccountRoles.Dentist, other); // makes the other branch exist
         var customer = new ApplicationUser { UserName = "cu" + n, FullName = "Khách", AccountType = "Public", IsActive = true };
@@ -96,7 +97,7 @@ public sealed class TreatmentNextVisitTests
         await db.SaveChangesAsync();
         (await db.Set<SchedulingBranch>().SingleAsync(x => x.Id == n)).Chairs.Add(new SchedulingChair { Id = n, BranchId = n, Name = "Ghế " + n });
         await db.SaveChangesAsync();
-        return new Env { Pg = pg, N = n, Other = other, Dentist = dentist.Id, Dentist2 = dentist2.Id, Assistant = assistant.Id, NoEmployee = noEmployee.Id, Customer = customer.Id,
+        return new Env { Pg = pg, N = n, Other = other, Dentist = dentist.Id, Dentist2 = dentist2.Id, Assistant = assistant.Id, Admin = admin.Id, NoEmployee = noEmployee.Id, Customer = customer.Id,
             DentistEmp = (await db.Employees.SingleAsync(x => x.AccountId == dentist.Id)).Id, Dentist2Emp = (await db.Employees.SingleAsync(x => x.AccountId == dentist2.Id)).Id, PatientId = patient.Id, ChairId = n };
     }
 
@@ -114,7 +115,8 @@ public sealed class TreatmentNextVisitTests
         await Rejects(() => env.Candidates(patient: 987654321), 404, "MSG42");
         await Rejects(() => env.Candidates(actor: 987654321), 403, "MSG05");           // unknown account
         await Rejects(() => env.Candidates(actor: env.Customer), 403, "MSG05");        // not staff
-        await Rejects(() => env.Candidates(actor: env.Assistant), 403, "MSG05");       // staff without the dentist role
+        await Rejects(() => env.Candidates(actor: env.Admin), 403, "MSG05");           // staff without dentist or assistant role
+        Assert.Empty((await env.Candidates(actor: env.Assistant)).Items);              // clinic assistant is allowed
         await Rejects(() => env.Candidates(actor: env.NoEmployee), 403, "MSG05");      // dentist account without an employee record
         (await env.Db.Users.SingleAsync(x => x.Id == env.Dentist2)).IsActive = false; await env.Db.SaveChangesAsync();
         await Rejects(() => env.Candidates(actor: env.Dentist2), 403, "MSG05");        // inactive
@@ -199,18 +201,19 @@ public sealed class TreatmentNextVisitTests
         Assert.Equal(item.Id, Assert.Single((await env.Candidates()).Items).ItemId);
     }
 
-    // Input: EstimatedMinutes -> Expected: DurationMinutes (rounded up to 15, clamped to 15..480, default 30).
+    // Input: EstimatedMinutes -> Expected: DurationMinutes (exact value clamped to 1..480, default 30).
     [Theory]
     [InlineData("UT-NXV-07 Không có thời lượng", null, 30)]
-    [InlineData("UT-NXV-08 0 phút", 0, 15)]
-    [InlineData("UT-NXV-09 1 phút", 1, 15)]
-    [InlineData("UT-NXV-10 15 phút", 15, 15)]
-    [InlineData("UT-NXV-11 16 phút", 16, 30)]
-    [InlineData("UT-NXV-12 45 phút", 45, 45)]
-    [InlineData("UT-NXV-13 480 phút", 480, 480)]
-    [InlineData("UT-NXV-14 481 phút", 481, 480)]
-    [InlineData("UT-NXV-15 1000 phút", 1000, 480)]
-    public async Task Candidates_round_the_visit_duration(string caseName, int? minutes, int expected)
+    [InlineData("UT-NXV-08 0 phút", 0, 1)]
+    [InlineData("UT-NXV-09 1 phút", 1, 1)]
+    [InlineData("UT-NXV-10 10 phút", 10, 10)]
+    [InlineData("UT-NXV-11 15 phút", 15, 15)]
+    [InlineData("UT-NXV-12 16 phút", 16, 16)]
+    [InlineData("UT-NXV-13 45 phút", 45, 45)]
+    [InlineData("UT-NXV-14 480 phút", 480, 480)]
+    [InlineData("UT-NXV-15 481 phút", 481, 480)]
+    [InlineData("UT-NXV-16 1000 phút", 1000, 480)]
+    public async Task Candidates_preserve_the_visit_duration(string caseName, int? minutes, int expected)
     {
         await using var env = await NewEnv();
         var d = await env.Dossier(); await env.Item(d.Id, minutes: minutes);

@@ -7,6 +7,7 @@ import FamilyMemberDrawer from './FamilyMemberDrawer';
 import FamilyMemberRecordsModal from './FamilyMemberRecordsModal';
 import { familyDate, familyGender, relationshipLabel, useFamilyApi, type FamilyMember, type FamilyPage } from './types';
 import './familyMembers.css';
+import { errorMessage } from '../../services/errors';
 export default function FamilyMembersPage() {
   const { state } = useCustomerAuth();
   return state.status === 'authenticated' ? <MemberList key={state.user.id} /> : null;
@@ -22,7 +23,7 @@ function MemberList() {
     let active = true; const controller = new AbortController(); setBusy(true); setError(''); setData(null);
     void request<FamilyPage>(`?${new URLSearchParams({ keyword, page: String(page), pageSize: '20' })}`, { signal: controller.signal })
       .then(result => { if (active) { if (page > 1 && !result.items.length) setPage(p => p - 1); else setData(result); } })
-      .catch(failure => { if (active) setError((failure as Error).message); }).finally(() => { if (active) setBusy(false); });
+      .catch(failure => { if (active) setError(errorMessage(failure)); }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
   }, [keyword, page, revision, request]);
   async function remove(member: FamilyMember) {
@@ -30,7 +31,7 @@ function MemberList() {
     const payload = JSON.stringify({ id: member.id, expectedVersion: member.version });
     const key = deletion.current?.payload === payload ? deletion.current.key : crypto.randomUUID(); deletion.current = { payload, key };
     try { await request(`/${member.id}`, { method: 'DELETE', body: JSON.stringify({ expectedVersion: member.version, requestKey: key }) }); deletion.current = null; setRevision(r => r + 1); }
-    catch (failure) { setError((failure as Error).message); }
+    catch (failure) { setError(errorMessage(failure)); }
     finally { sending.current = false; setDeleting(null); }
   }
   const actions = (member: FamilyMember) => <Space wrap><Link to={`/customer/book?familyMemberId=${encodeURIComponent(member.id)}`} className="customer-family-book"><CalendarOutlined aria-hidden="true" />Đặt lịch</Link>

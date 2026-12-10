@@ -92,8 +92,12 @@ export default function TreatmentSheetDraftRow({ kind, dossier, options, context
     <td>{field('dentistId', <Select size="small" showSearch optionFilterProp="label" aria-label="Bác sĩ" options={dentists} />, true)}
       {field('assistantId', <Select size="small" showSearch optionFilterProp="label" allowClear aria-label="Phụ tá" placeholder="Phụ tá" options={assistants} />)}</td>
     {kind === 'actual' && <td>{field('labWork', <Input.TextArea rows={2} maxLength={1000} aria-label="Ghi chú Labo" placeholder="Công việc Labo" />)}</td>}
-    <td>{field('costVnd', <InputNumber min={0} precision={0} size="small" aria-label="Chi phí" disabled={!!initial && !has('treatment.items.price')} />, true)}</td>
-    <td data-col="discount">{field('discountValue', <InputNumber min={0} precision={0} size="small" aria-label="Giảm giá" disabled={!!initial && !has('treatment.items.price')} />)}
+    <td>{field('costVnd', <InputNumber<number> min={0} precision={0} decimalSeparator="," size="small" aria-label="Chi phí" disabled={!!initial && !has('treatment.items.price')}
+      formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+      parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />, true)}</td>
+    <td data-col="discount">{field('discountValue', <InputNumber<number> min={0} precision={0} decimalSeparator="," size="small" aria-label="Giảm giá" disabled={!!initial && !has('treatment.items.price')}
+      formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+      parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />)}
       {field('discountType', <Select size="small" aria-label="Loại giảm giá" options={[{ value: 'VND', label: '₫' }, { value: 'Percent', label: '%' }]} />)}
       {field('discountNote', <Input size="small" aria-label="Ghi chú giảm giá" placeholder="Lý do giảm trừ" maxLength={1000} />)}</td>
     <td><div className="treatment-sheet-edit-actions">{error && <small role="alert">{error}</small>}

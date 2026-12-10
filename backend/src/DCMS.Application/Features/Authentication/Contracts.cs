@@ -37,7 +37,8 @@ public interface IAuthenticationService
 {
     Task<SignInResponse> SignInAsync(SignInRequest request, CancellationToken ct);
     Task<SignInResponse> CreateSessionAsync(int accountId, string? deviceLabel, string auditAction, CancellationToken ct);
-    Task<CurrentUser?> ValidateSessionAsync(int accountId, Guid sessionId, CancellationToken ct);
+    /// <param name="interactive">The request is a user action (not background polling); refreshes the idle clock of customer sessions.</param>
+    Task<CurrentUser?> ValidateSessionAsync(int accountId, Guid sessionId, CancellationToken ct, bool interactive = false);
     Task SignOutAsync(int accountId, Guid sessionId, CancellationToken ct);
     /// <summary>
     /// Đổi refresh token → access token mới. Rotation: refresh cũ bị thu hồi và thay bằng

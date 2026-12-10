@@ -2,6 +2,7 @@ import { Alert, Button, Drawer, Empty, Form, Input, Menu, Modal, Segmented, Spac
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../services/api';
 import { useAuth } from '../authentication/AuthContext';
+import { errorMessage } from '../../services/errors';
 
 // S58 danh mục tham chiếu. Contract: docs/specs/S58-REFERENCE-CATALOGS.md.
 type Kind = 'diagnoses' | 'patient-sources' | 'occupations' | 'intake-history' | 'care-types' | 'expense-categories' | 'customer-groups';
@@ -63,7 +64,7 @@ export default function ReferenceCatalogPanel({ initialKind }: { initialKind?: K
       if (!live) return;
       if (!v.items.length && v.total && page > 1) { setPage(Math.max(1, Math.ceil(v.total / size))); return; }
       setData(v);
-    }).catch(e => { if (live) { setError((e as Error).message); setData(null); } }).finally(() => { if (live) setLoading(false); });
+    }).catch(e => { if (live) { setError(errorMessage(e)); setData(null); } }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [kind, status, query, page, size, revision, user]);
 
@@ -117,7 +118,7 @@ export default function ReferenceCatalogPanel({ initialKind }: { initialKind?: K
   async function openHistory(entry: Entry) {
     setHistory({ entry, items: null });
     try { setHistory({ entry, items: await api<HistoryItem[]>(`${base}/${kind}/${entry.id}/history`) }); }
-    catch (e) { setHistory({ entry, items: [], error: (e as Error).message }); }
+    catch (e) { setHistory({ entry, items: [], error: errorMessage(e) }); }
   }
 
   return <div className="reference-catalogs">

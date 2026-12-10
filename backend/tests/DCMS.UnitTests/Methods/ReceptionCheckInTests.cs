@@ -47,15 +47,16 @@ public sealed class ReceptionCheckInTests
         var pg = await CreateTestKit.NewPostgresDbAsync();
         var db = pg.Db;
         var group = db.Set<DCMS.Domain.Features.Settings.AccessGroup>();
-        foreach (var role in AccountRoles.Staff)
+        // All roles, not only staff: check-in links the booker account and gives it the Patient role.
+        foreach (var role in AccountRoles.All)
             if (!await group.IgnoreQueryFilters().AnyAsync(x => x.RecordKind == "IdentityRole" && x.Name == role))
-                group.Add(new() { RecordKind = "IdentityRole", IdentityRoleId = 100 + Array.IndexOf(AccountRoles.Staff, role), Code = role, Name = role, BaseRole = role });
+                group.Add(new() { RecordKind = "IdentityRole", IdentityRoleId = Array.IndexOf(AccountRoles.Staff, role) >= 0 ? 100 + Array.IndexOf(AccountRoles.Staff, role) : 200 + Array.IndexOf(AccountRoles.All, role), Code = role, Name = role, BaseRole = role });
         await db.SaveChangesAsync();
         var n = CreateTestKit.NextId(); var otherBranch = CreateTestKit.NextId();
         var assistant = await CreateTestKit.SeedStaffAsync(db, "assistant" + n, AccountRoles.ClinicAssistant, n);
         var dentist = await CreateTestKit.SeedStaffAsync(db, "dentist" + n, AccountRoles.Dentist, n);
         var elsewhere = await CreateTestKit.SeedStaffAsync(db, "elsewhere" + n, AccountRoles.ClinicAssistant, otherBranch);
-        var customer = new ApplicationUser { UserName = "customer" + n, FullName = "Khách", AccountType = "Public", IsActive = true };
+        var customer = new ApplicationUser { UserName = "customer" + n, FullName = "Khách", AccountType = "Public", IsActive = true, SecurityStamp = Guid.NewGuid().ToString() };
         db.Users.Add(customer);
         PatientProfile P(string code, string name, DateOnly? birth, bool archived = false) => new()
         { PatientCode = code + n, FullName = name, NormalizedName = name.ToUpperInvariant(), BirthDate = birth, IsArchived = archived, CreatedAt = Now, UpdatedAt = Now };

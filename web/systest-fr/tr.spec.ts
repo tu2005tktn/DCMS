@@ -41,9 +41,9 @@ test.describe('UC-31/32/33 Treatment sheet (owner.demo as dentist)', () => {
   });
   test('TC-TR-003 apply a plan template', async ({ page }) => {
     await staffLogin(page, 'owner.demo'); await openTab(page, pid);
-    await page.getByRole('button', { name: 'Kế hoạch điều trị', exact: true }).first().click(); await page.waitForTimeout(1000);
+    await page.getByRole('button', { name: 'Kế hoạch điều trị mẫu', exact: true }).first().click(); await page.waitForTimeout(1000);
     const dlg = page.getByRole('dialog').last(); console.log('TEMPLATE DIALOG ' + (await dlg.ariaSnapshot()).split(NL).slice(0, 40).join(NL));
-    await dlg.getByRole('combobox', { name: 'Chọn kế hoạch điều trị' }).click(); await dlg.getByRole('combobox', { name: 'Chọn kế hoạch điều trị' }).fill('Cạo vôi'); await page.waitForTimeout(800);
+    await dlg.getByRole('combobox', { name: 'Chọn kế hoạch điều trị mẫu' }).click(); await dlg.getByRole('combobox', { name: 'Chọn kế hoạch điều trị mẫu' }).fill('Cạo vôi'); await page.waitForTimeout(800);
     await page.locator('.ant-select-dropdown:visible').last().locator('.ant-select-item-option').filter({ hasText: 'Cạo vôi răng và viêm lợi nhẹ' }).first().click();
     await dlg.getByRole('button', { name: 'Áp dụng' }).click(); await page.waitForTimeout(2000);
     const t = await sheetText(page); await shot(page, 'TC-TR-003');

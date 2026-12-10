@@ -5,8 +5,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../services/api';
 import { useAuth } from '../authentication/AuthContext';
 import type { PatientDetail } from '../patients/types';
-import { formatDate, PatientGrid, ReadOnlySheet, type Item, type Prescription } from './PrescriptionSheet';
+import { formatDate, PatientGrid, PrescriptionSheetView, ReadOnlySheet, type Item, type Prescription } from './PrescriptionSheet';
 import './patientPrescriptions.css';
+import { errorMessage } from '../../services/errors';
 
 // Contract: docs/specs/S23-PATIENT-PRESCRIPTIONS.vi.md — form "Đơn thuốc" kê từ hồ sơ bệnh nhân.
 type Medicine = { id: string; code: string; name: string; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; baseUnit: string; defaultInstructions?: string | null };
@@ -33,6 +34,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
   const [diagnosisOptions, setDiagnosisOptions] = useState<DiagnosisOption[]>([]);
   const [form] = Form.useForm<Values>();
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -47,13 +49,13 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
   async function refresh() {
     setLoading(true); setError(undefined);
     try { setRows(await api<Prescription[]>(`/api/prescriptions/patients/${patient.id}`)); }
-    catch (e) { setError((e as Error).message); }
+    catch (e) { setError(errorMessage(e)); }
     finally { setLoading(false); }
   }
   useEffect(() => { if (active) void refresh(); }, [active, patient.id]);
   useEffect(() => {
     if (!active || !canManage) return;
-    void api<Context>(`/api/prescriptions/patients/${patient.id}/context`).then(setContext).catch(e => setError((e as Error).message));
+    void api<Context>(`/api/prescriptions/patients/${patient.id}/context`).then(setContext).catch(e => setError(errorMessage(e)));
     void api<DiagnosisOption[]>('/api/system-settings/reference-options?kind=diagnoses').then(setDiagnosisOptions).catch(() => setDiagnosisOptions([]));
   }, [active, canManage, patient.id]);
   useEffect(() => {
@@ -61,7 +63,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
     let alive = true;
     api<Medicine[]>(`/api/prescriptions/medicine-options?branchId=${branchId}`)
       .then(value => { if (alive) setMedicines(value); })
-      .catch(e => { if (alive) setSheetError((e as Error).message); });
+      .catch(e => { if (alive) setSheetError(errorMessage(e)); });
     return () => { alive = false; };
   }, [branchId, sheet]);
 
@@ -86,7 +88,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
       prescriberEmployeeId: context?.prescriberEmployeeId, items: [emptyItem()],
     } });
   }
-  function close() { if (!busy) { setSheet(null); setSheetError(undefined); } }
+  function close() { if (!busy) { setSheet(null); setPrintPreviewOpen(false); setSheetError(undefined); } }
 
   function pickBranch(id: number) {
     const current = form.getFieldValue('prescriberEmployeeId') as number | undefined;
@@ -110,7 +112,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
         }),
       });
       setSheet(null); void notice.success('Đã lưu đơn thuốc'); await refresh();
-    } catch (e) { setSheetError((e as Error).message); }
+    } catch (e) { setSheetError(errorMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -161,7 +163,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
       setCatalogAddIndex(null);
       catalogForm.resetFields();
     } catch (e) {
-      setCatalogError((e as Error).message || 'Không thể lưu thuốc vào danh mục.');
+      setCatalogError(errorMessage(e) || 'Không thể lưu thuốc vào danh mục.');
     } finally {
       setCatalogSaving(false);
     }
@@ -191,7 +193,7 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
 
     <Modal open={!!sheet} onCancel={close} width={920} centered destroyOnClose className="rx-modal" maskClosable={false}
       title={null} footer={sheet?.mode === 'view'
-        ? <Button onClick={close}>Đóng</Button>
+        ? <Space><Button type="primary" onClick={() => setPrintPreviewOpen(true)}>Xem trước bản in</Button><Button onClick={close}>Đóng</Button></Space>
         : <Space><Button disabled={busy} onClick={close}>Hủy</Button><Button type="primary" loading={busy} onClick={() => form.submit()}>Lưu đơn thuốc</Button></Space>}>
       {sheet && (() => {
         const multiBranch = sheet.mode !== 'view' && (context?.branches.length ?? 0) > 1;
@@ -290,6 +292,13 @@ export default function PatientPrescriptionsTab({ patient, active }: { patient: 
             </section>
         </Form>;
       })()}
+    </Modal>
+    <Modal open={printPreviewOpen && sheet?.mode === 'view'} onCancel={() => setPrintPreviewOpen(false)} width={920}
+      centered destroyOnClose className="rx-modal" wrapClassName="rx-print-wrap" maskClosable={false}
+      title="Xem trước bản in"
+      footer={<Space><Button onClick={() => setPrintPreviewOpen(false)}>Quay lại</Button>
+        <Button type="primary" onClick={() => window.print()}>In đơn thuốc</Button></Space>}>
+      {doc && <PrescriptionSheetView doc={doc} />}
     </Modal>
     <Modal open={catalogAddIndex !== null} title="Thuốc, dược phẩm, sản phẩm y tế" width={560} centered destroyOnClose
       className="rx-medicine-modal" okText="LƯU LẠI" cancelText="QUAY LẠI" confirmLoading={catalogSaving}

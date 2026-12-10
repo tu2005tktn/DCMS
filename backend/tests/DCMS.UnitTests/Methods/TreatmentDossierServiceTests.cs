@@ -2,6 +2,7 @@ using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Settings;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
@@ -19,8 +20,8 @@ namespace DCMS.UnitTests.Methods;
 
 /// <summary>
 /// Method-level tests of TreatmentDossierService (the dossier core): CreateContextAsync, CreateAsync, QuickCreateAsync extras, ListAsync, GetAsync,
-/// UpdateNoteAsync, SheetDraftsAsync, SaveSheetDraftAsync, DeleteSheetDraftAsync, DeleteAsync, HistoryAsync, CloseAsync, ReopenAsync,
-/// PricePreviewAsync, OwnSummaryAsync. The sheet-item commands are in TreatmentSheetItemTests.
+/// UpdateNoteAsync, SheetDraftsAsync, SaveSheetDraftAsync, DeleteSheetDraftAsync, DeleteAsync, CloseAsync, ReopenAsync,
+/// OwnSummaryAsync. The sheet-item commands are in TreatmentSheetItemTests.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class TreatmentDossierServiceTests
@@ -93,9 +94,7 @@ public sealed class TreatmentDossierServiceTests
         }
         public Task<SheetDraftDto> SaveDraft(Guid? rowId = null, string kind = "Plan", Guid? visit = null, JsonElement? row = null, int version = 0, Guid? key = null, string actor = "dentist") =>
             Svc().SaveSheetDraftAsync(Actor(actor), DossierId, rowId ?? Guid.NewGuid(), new SaveSheetDraftRequest(kind, visit, row ?? Row(), version, key ?? Guid.NewGuid()), CancellationToken.None);
-        public Task Ledger(Guid dossier) => Db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId","AuditType","Action","Target","PayloadJson") VALUES ({Guid.NewGuid()}, 'FinanceLedger', 'TreatmentCashPayment', {dossier.ToString()}, CAST({"{}"} AS jsonb))
-            """);
+        public Task Ledger(Guid dossier) => Db.AddPaymentAsync(dossier, Patient, N, PaymentKinds.AdvanceReceived, amountVnd: 1000);
     }
 
     private static async Task<Env> NewEnv()
@@ -296,7 +295,8 @@ public sealed class TreatmentDossierServiceTests
         Assert.DoesNotContain(all.Items, x => x.Id == deleted.Id || x.Id == elsewhere.Id || x.Id == otherPatient.Id);
         Assert.Equal([newest.Id], (await env.Svc().ListAsync(env.Actor("dentist"), env.Patient, env.N, 1, 20, CancellationToken.None)).Items.Select(x => x.Id).Take(1));
         Assert.Empty((await env.Svc().ListAsync(env.Actor("dentist"), env.Patient, null, 2, 20, CancellationToken.None)).Items);
-        // Staff in an access group see the branches of their scope (only the other branch here); an Owner scope uses its own branch list instead of memberships.
+        // An access-group scope replaces memberships (grant-driven staff see the branches they are assigned);
+        // an Owner scope uses its own branch list too.
         Assert.Equal(1, (await env.Svc(new DossierAccess(false, true, [env.Other])).ListAsync(env.Actor("dentist"), env.Patient, null, 1, 20, CancellationToken.None)).Total);
         Assert.Equal(3, (await env.Svc(new DossierAccess(true, true, [env.N, env.Other])).ListAsync(env.Actor("dentist"), env.Patient, null, 1, 20, CancellationToken.None)).Total);
     }
@@ -618,19 +618,15 @@ public sealed class TreatmentDossierServiceTests
         await using var env = await NewEnv();
         await env.AddItem();
         var customer = await Customer(env);
-        string Archive(object row) => JsonSerializer.Serialize(new { rows = new[] { row } }, Web);
-        async Task Insert(string target, object row) => await env.Db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "AUDIT_LOG" ("StorageId","AuditType","Target","PayloadJson") VALUES ({Guid.NewGuid()}, 'FinanceLegacyArchive', {target}, CAST({Archive(row)} AS jsonb))
-            """);
-        var d = env.DossierId.ToString();
-        await Insert("TREATMENT_DOSSIER_PAYMENT", new Dictionary<string, object> { ["Id"] = Guid.NewGuid().ToString(), ["DossierId"] = d, ["PatientId"] = env.Patient, ["PaidOn"] = "2030-01-05", ["Method"] = "Cash", ["TotalVnd"] = 1000 });
-        await Insert("PAYMENT_RECEIPT", new Dictionary<string, object> { ["Id"] = Guid.NewGuid().ToString(), ["DossierId"] = d, ["PatientId"] = env.Patient, ["State"] = "Posted", ["ConfirmedAt"] = "2030-01-06T03:00:00Z", ["CreatedAt"] = "2030-01-01T00:00:00Z", ["Method"] = "Transfer", ["AmountVnd"] = 2000 });
-        await Insert("PAYMENT_RECEIPT", new Dictionary<string, object?> { ["Id"] = Guid.NewGuid().ToString(), ["DossierId"] = d, ["PatientId"] = env.Patient, ["State"] = "Posted", ["ConfirmedAt"] = null, ["CreatedAt"] = "2030-01-02T00:00:00Z", ["Method"] = "Cash", ["AmountVnd"] = 500 });
-        await Insert("PAYMENT_RECEIPT", new Dictionary<string, object> { ["Id"] = Guid.NewGuid().ToString(), ["DossierId"] = d, ["PatientId"] = env.Patient, ["State"] = "Draft", ["CreatedAt"] = "2030-01-02T00:00:00Z", ["Method"] = "Cash", ["AmountVnd"] = 9999 });
-        await Insert("PAYMENT_RECEIPT", new Dictionary<string, object?> { ["Id"] = Guid.NewGuid().ToString(), ["DossierId"] = null, ["PatientId"] = env.Patient, ["State"] = "Posted", ["CreatedAt"] = "2030-01-02T00:00:00Z", ["Method"] = "Cash", ["AmountVnd"] = 7777 });
+        // Payments of the finance tables removed in 11/2026, moved into PAYMENT by the migration (Source = Legacy).
+        async Task Legacy(string table, string kind, long amount, string method, string paidOn) =>
+            await env.Db.AddPaymentAsync(env.DossierId, env.Patient, env.N, kind, amountVnd: amount, method: method, legacyTable: table, paidOn: DateOnly.Parse(paidOn));
+        await Legacy("TREATMENT_DOSSIER_PAYMENT", PaymentKinds.TreatmentPayment, 1000, "Cash", "2030-01-05");
+        await Legacy("PAYMENT_RECEIPT", PaymentKinds.AdvanceReceived, 2000, "Transfer", "2030-01-06");
+        await Legacy("PAYMENT_RECEIPT", PaymentKinds.AdvanceReceived, 500, "Cash", "2030-01-02");
 
         var payments = Assert.Single(await env.Svc().OwnSummaryAsync(customer.Id, CancellationToken.None)).Payments;
-        Assert.Equal([2000L, 1000L, 500L], payments.Select(x => x.TotalVnd)); // newest first; unposted and dossier-less rows are skipped
+        Assert.Equal([2000L, 1000L, 500L], payments.Select(x => x.TotalVnd)); // newest first
         Assert.Equal(["PaymentReceipt", "DossierPayment", "PaymentReceipt"], payments.Select(x => x.Source));
         Assert.Equal(new DateOnly(2030, 1, 6), payments[0].PaidOn);
     }

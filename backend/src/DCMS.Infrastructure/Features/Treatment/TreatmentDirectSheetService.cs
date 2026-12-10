@@ -34,6 +34,13 @@ public sealed partial class TreatmentDossierService
             var item = await EditableSheetItemAsync(actorId, dossier, itemId, request.ExpectedVersion, ct);
             var before = ItemDto(item);
             var activities = await db.ClinicalActivities.Where(x => x.DossierId == dossierId && x.ItemId == itemId).ToListAsync(ct);
+            foreach (var activity in activities)
+            {
+                if (await ActivityHasPaymentAsync(dossier, activity.Id, ct))
+                    throw new BusinessException(409, new("PAID_ITEM_LOCKED", "Không thể xóa hạng mục kế hoạch đã được thanh toán hoặc đã trả trước một phần."));
+            }
+            if (await DossierDepositLocksPlanItemAsync(dossier, item, ct))
+                throw new BusinessException(409, new("PAID_ITEM_LOCKED", "Không thể xóa hạng mục kế hoạch vì phiếu đã nhận tiền cọc/trả trước cho hạng mục này."));
             var fallbackNames = activities.Any(a => a.ServiceNameSnapshot == null)
                 ? await ActivitySourceNamesAsync(activities, dossier, ct)
                 : null;
@@ -106,6 +113,7 @@ public sealed partial class TreatmentDossierService
             item.DisplayCompleted = true;
             dossier.Version++; dossier.UpdatedAt = clock.GetUtcNow();
             Event(dossier, actorId, "SheetItemPerformed", new { itemId, activity.Id });
+            await ProgressTreatmentVisitsAsync(dossier, actorId, true, "Đã ghi nhận hạng mục điều trị thực hiện", ct);
             await db.SaveChangesAsync(ct);
             return new ConfirmSheetActualResult(await DetailAsync(dossier, ct), activity);
         }, ct);
@@ -169,6 +177,7 @@ public sealed partial class TreatmentDossierService
         await db.SaveChangesAsync(ct);
         await DCMS.Infrastructure.Features.SystemSettings.MaterialStock.ReplaceAsync(db, activity.Id,
             activity.PerformedAt, actorId, input?.Materials, ct);
+        await ProgressTreatmentVisitsAsync(dossier, actorId, true, "Đã ghi nhận hạng mục điều trị thực hiện", ct);
         await db.SaveChangesAsync(ct);
         return await clinicalWork.PostWithinTransactionAsync(actorId, activity.Id,
             new PostActivityRequest(activity.Version, key), ct,

@@ -14,7 +14,11 @@ export type PatientDetail = {
   address: string | null; guardianName: string | null; guardianRelationship: string | null; guardianPhone: string | null;
   note: string | null; isArchived: boolean; archivedAt: string | null; archiveReason: string | null;
   createdAt: string; updatedAt: string; version: number;
-  link: { verifiedAccountUserName: string | null; verifiedAt: string | null };
+  link: {
+    verifiedAccountUserName: string | null;
+    verifiedAt: string | null;
+    delegatedLinks?: { accountUserName: string; accountFullName: string; relationship: string; verifiedAt: string | null; expiresAt: string | null }[] | null;
+  };
   // S58 đợt 3: catalog-backed administrative fields; active=false marks a value deactivated after it was chosen.
   profileDate: string | null; source: PatientReference | null; customerGroup: PatientReference | null; occupation: PatientReference | null;
   intakeHistory: PatientReference[]; intakeHistoryOther: string | null; intakeRecordedAt: string | null; intakeRecordedByName: string | null;

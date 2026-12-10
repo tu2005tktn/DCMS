@@ -180,7 +180,7 @@ test('tạo phiếu nhanh không Modal hoặc chuyển trang, retry cùng key v�
 test('áp kế hoạch thêm cuối bảng, giữ ghi chú và retry cùng key', async ({ page }) => {
   const state = await prepare(page); let fail = true; const requests: any[] = [];
   const source = { id: '55555555-5555-4555-8555-555555555555', name: 'Kế hoạch nguồn', branchId: 1, version: 2, itemCount: 1, totalCostVnd: 1000000,
-    items: [{ id: 'source-row', serviceId: 3, serviceName: 'Dịch vụ từ kế hoạch', teeth: ['25', '26'], date: null, estimatedMinutes: 25, note: null, dentistId: null, assistantId: null, costVnd: 1000000 }] };
+    items: [{ id: 'source-row', serviceId: 3, serviceName: 'Dịch vụ từ kế hoạch', estimatedMinutes: 25, note: null, costVnd: 1000000 }] };
   await page.route('**/api/treatment-templates/item-plans?*', r => r.fulfill({ json: { items: [source], total: 1, page: 1, pageSize: 20 } }));
   await page.route(`**/api/treatment-templates/item-plans/${source.id}`, r => r.fulfill({ json: source }));
   await page.route('**/sheet-items/from-item-plan', async r => {
@@ -191,8 +191,8 @@ test('áp kế hoạch thêm cuối bảng, giữ ghi chú và retry cùng key',
   });
   await expect(page.getByRole('button', { name: 'Lịch sử phiếu', exact: true })).toHaveCount(0);
   await page.getByLabel('Ghi chú hồ sơ', { exact: true }).fill('Ghi chú chưa lưu cần giữ');
-  await page.getByRole('button', { name: 'Kế hoạch điều trị', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: 'Chọn kế hoạch điều trị' });
+  await page.getByRole('button', { name: 'Kế hoạch điều trị mẫu', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'Chọn kế hoạch điều trị mẫu' });
   await modal.getByRole('combobox').fill('nguồn'); await page.getByText('Kế hoạch nguồn · 1 hạng mục', { exact: true }).click();
   await expect(modal.getByText('Dịch vụ từ kế hoạch', { exact: true })).toBeVisible();
   for (const width of [390, 768, 1440]) {

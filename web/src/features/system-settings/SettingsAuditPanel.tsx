@@ -1,6 +1,8 @@
 import { Alert, Button, Empty, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
+import { errorMessage } from '../../services/errors';
+import AuditDiff from '../../components/AuditDiff';
 
 // DCMS-132 settings history (GET /api/system-settings/settings/audit). Read-only; the server sanitizes before/after.
 type Item = { id: string; section: string; target: string; action: string; actorName: string; at: string; reason: string | null; before: unknown; after: unknown };
@@ -21,7 +23,6 @@ const targetLabel = (row: Item) => {
   return after?.name ?? (row.section === 'general' ? (after?.nextCode ? `Mã kế tiếp ${after.nextCode}` : 'Thiết lập chung') : row.target);
 };
 const time = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-const json = (value: unknown) => value == null ? '—' : JSON.stringify(value, null, 2);
 
 export default function SettingsAuditPanel() {
   const [section, setSection] = useState<string>(), [from, setFrom] = useState(''), [to, setTo] = useState('');
@@ -32,13 +33,13 @@ export default function SettingsAuditPanel() {
     const params = new URLSearchParams({ page: String(page), pageSize: String(size) });
     if (section) params.set('section', section); if (from) params.set('from', from); if (to) params.set('to', to);
     void api<Page>(`/api/system-settings/settings/audit?${params}`).then(v => { if (live) setData(v); })
-      .catch(e => { if (live) { setError((e as Error).message); setData(null); } })
+      .catch(e => { if (live) { setError(errorMessage(e)); setData(null); } })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [section, from, to, page, size, revision]);
   const filter = (apply: () => void) => { apply(); setPage(1); };
   return <div>
-    <Typography.Paragraph type="secondary">Lịch sử chỉ để xem, không sửa được. Mật khẩu, mã bí mật và chi phí ngoài quyền không được hiển thị.</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">Lịch sử chỉ để xem, không sửa được.</Typography.Paragraph>
     <Space wrap className="system-settings-toolbar">
       <Select aria-label="Nhóm thiết lập" allowClear placeholder="Tất cả nhóm được xem" style={{ minWidth: 240 }} value={section}
         options={(data?.sections ?? Object.keys(sectionLabels)).map(x => ({ value: x, label: sectionLabels[x] ?? x }))}
@@ -46,14 +47,11 @@ export default function SettingsAuditPanel() {
       <Input aria-label="Từ ngày" type="date" value={from} onChange={e => filter(() => setFrom(e.target.value))} />
       <Input aria-label="Đến ngày" type="date" value={to} onChange={e => filter(() => setTo(e.target.value))} />
     </Space>
-    {error ? <Alert type="error" showIcon message={`Không tải được lịch sử: ${error}`} action={<Button onClick={() => setRevision(v => v + 1)}>Thử lại</Button>} />
+    {error ? <Alert type="error" showIcon message={error} action={<Button onClick={() => setRevision(v => v + 1)}>Thử lại</Button>} />
       : <Table<Item> rowKey="id" loading={loading} dataSource={data?.items ?? []} locale={{ emptyText: <Empty description="Chưa có thay đổi trong phạm vi đang lọc" /> }}
         pagination={{ current: page, pageSize: size, total: data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [20, 50, 100],
           onChange: (p, s) => { setPage(s === size ? p : 1); setSize(s); } }}
-        expandable={{ expandedRowRender: row => <div className="settings-audit-diff">
-          <div><Typography.Text strong>Trước</Typography.Text><pre>{json(row.before)}</pre></div>
-          <div><Typography.Text strong>Sau</Typography.Text><pre>{json(row.after)}</pre></div>
-        </div> }}
+        expandable={{ expandedRowRender: row => <AuditDiff before={row.before} after={row.after} /> }}
         columns={[
           { title: 'Thời gian', dataIndex: 'at', render: time, width: 190 },
           { title: 'Nhóm', dataIndex: 'section', render: v => <Tag>{sectionLabels[v] ?? v}</Tag> },

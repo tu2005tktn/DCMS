@@ -11,6 +11,7 @@ import {
 } from './types';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
 import { useAuth } from '../authentication/AuthContext';
+import { errorMessage } from '../../services/errors';
 
 const SLOT = 15;
 const ROW = 18; // px per 15 minutes
@@ -56,7 +57,7 @@ export default function AppointmentCalendarPage() {
         const ownBranch = result.branches.find(branch => defaultDentist(result, branch.id) !== undefined)?.id ?? result.branches[0]?.id;
         setOptions(result); setBranchId(ownBranch); setDentistId(defaultDentist(result, ownBranch));
       })
-      .catch(failure => { if (active) setOptionsError((failure as Error).message); });
+      .catch(failure => { if (active) setOptionsError(errorMessage(failure)); });
     return () => { active = false; controller.abort(); };
   }, []);
 
@@ -76,7 +77,7 @@ export default function AppointmentCalendarPage() {
     setLoading(true); setError(null);
     api<CalendarView>(`/api/appointments/calendar?${query}`)
       .then(result => { if (active) setView(result); })
-      .catch(failure => { if (active) { setView(null); setError((failure as Error).message); } })
+      .catch(failure => { if (active) { setView(null); setError(errorMessage(failure)); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [branchId, dentistId, status, mode, from, to, weekDentist, revision]);
@@ -97,6 +98,11 @@ export default function AppointmentCalendarPage() {
     return [Math.floor(start / 60) * 60, Math.min(1440, Math.ceil(end / 60) * 60)];
   }, [view]);
   const rows = Array.from({ length: (endMinute - startMinute) / SLOT }, (_, i) => startMinute + i * SLOT);
+  const canCreate = has('appointments.create');
+  const today = clinicToday();
+  const nowMinute = localMinute(new Date().toISOString());
+  // Ô có giờ bắt đầu đã qua không đặt được (availability không trả khung giờ quá khứ).
+  const isPast = (day: string, minute: number) => day < today || (day === today && minute < nowMinute);
 
   function shift(direction: -1 | 1) { setDate(addDays(date, direction * (mode === 'DAY' ? 1 : 7))); }
 
@@ -127,7 +133,7 @@ export default function AppointmentCalendarPage() {
           <Button loading={loading} onClick={() => setRevision(v => v + 1)}>Tải lại</Button>
         </Space>
       </div>
-      {error ? <Alert type="error" showIcon message={error} description="Chưa tải được lịch — đây không phải là lịch trống."
+      {error ? <Alert type="error" showIcon message={error}
         action={<Button size="small" onClick={() => setRevision(v => v + 1)}>Thử lại</Button>} />
         : !view ? <Spin /> : columns.length === 0 ? <Empty description="Chi nhánh chưa có nha sĩ trong phạm vi của bạn." />
         : <Spin spinning={loading}>
@@ -143,16 +149,21 @@ export default function AppointmentCalendarPage() {
                 return <div key={c.key} className="calendar-column" style={{ height: rows.length * ROW }}>
                   {rows.map(m => {
                     const kind = cellKind(periods, m);
-                    return <div key={m} className={`calendar-cell ${kind}${m % 60 === 0 ? ' hour' : ''}`} style={{ height: ROW }}
-                      title={kind === 'work' ? `Đặt lịch ${clock(m)}` : kind === 'blocked' ? periods.find(p => p.kind !== 'Work' && p.startMinute <= m && m < p.endMinute)?.reason ?? 'Nghỉ' : 'Ngoài lịch làm việc'}
-                      onClick={() => { if (kind === 'work' && has('appointments.create')) setBooking({ branchId: branchId!, dentistId: c.dentistId, date: c.date, minute: m }); }} />;
+                    const past = kind === 'work' && isPast(c.date, m);
+                    const bookable = kind === 'work' && !past && canCreate;
+                    return <div key={m} className={`calendar-cell ${kind}${past ? ' past' : ''}${bookable ? ' bookable' : ''}${m % 60 === 0 ? ' hour' : ''}`}
+                      style={{ height: ROW }} data-time={clock(m)}
+                      title={bookable ? `Bấm để đặt lịch lúc ${clock(m)}` : past ? `${clock(m)} — đã qua`
+                        : kind === 'work' ? clock(m)
+                        : kind === 'blocked' ? periods.find(p => p.kind !== 'Work' && p.startMinute <= m && m < p.endMinute)?.reason ?? 'Nghỉ' : 'Ngoài lịch làm việc'}
+                      onClick={() => { if (bookable) setBooking({ branchId: branchId!, dentistId: c.dentistId, date: c.date, minute: m }); }} />;
                   })}
                   {items.map(a => {
                     const top = (localMinute(a.startAt) - startMinute) / SLOT * ROW;
                     return <button type="button" key={a.id} className={`calendar-event status-${a.status}`} style={{ top, height: Math.max(ROW, a.durationMinutes / SLOT * ROW) - 2 }}
                       onClick={() => setSelectedId(a.id)} aria-label={`Lịch ${a.code}`}>
                       <strong>{clock(localMinute(a.startAt))}–{clock(localMinute(a.endAt))}</strong> {a.attendeeName}
-                      <span>{a.code}{a.source ? ` · ${sourceLabels[a.source] ?? a.source}` : ''}{a.serviceName ? ` · ${a.serviceName}` : ''}{a.chairName ? ` · ${a.chairName}` : ''}</span>
+                      <span>{a.code}{a.source ? ` · ${sourceLabels[a.source] ?? a.source}` : ''}{a.serviceName ? ` · ${a.serviceName}` : ''}</span>
                       <Tag color={statusView(a).color}>{statusView(a).label}</Tag>
                     </button>;
                   })}

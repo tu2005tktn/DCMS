@@ -240,21 +240,25 @@ export default function MedicalRecordsScreen() {
       <Card title="Hồ sơ chính thức của tôi">
         {summary === null ? <Text style={styles.muted}>Đang tải hồ sơ…</Text>
           : summary.length === 0 ? <Text style={styles.muted}>Chưa có hồ sơ chính thức nào (kế hoạch điều trị đã chốt).</Text>
-            : summary.map(item => (
+            : summary.map(item => {
+              const planned = item.agreedItems ?? [];
+              const done = planned.filter(x => Boolean(x.displayCompleted) || x.progress === 'Completed').length;
+              return (
               <Pressable key={item.dossierId} accessibilityRole="button"
                 onPress={() => router.push(`/(account)/medical-records/${item.dossierId}`)}
                 style={styles.recordRow}>
                 <View style={styles.recordMain}>
-                  <Text style={styles.recordCode}>{item.code}</Text>
-                  <Text style={styles.muted}>{item.diagnosis}</Text>
-                  <Text style={styles.muted}>Bắt đầu {formatDate(item.startedOn)} · {item.agreedItems.length} hạng mục điều trị đã đồng ý</Text>
+                  <Text style={styles.recordCode}>{item.diagnosis || item.code}</Text>
+                  <Text style={styles.muted}>{item.code} · Bắt đầu {formatDate(item.startedOn)}</Text>
+                  {planned.length > 0 && <Text style={styles.muted}>Đã hoàn thành {done}/{planned.length} hạng mục</Text>}
                 </View>
-                <View style={[styles.pill, { backgroundColor: item.state === 'Open' ? '#EFF8FF' : '#F2F4F7' }]}>
-                  <Text style={[styles.pillText, { color: item.state === 'Open' ? '#175CD3' : '#344054' }]}>
+                <View style={[styles.pill, { backgroundColor: item.state === 'Open' ? '#E6F4FF' : '#F6FFED' }]}>
+                  <Text style={[styles.pillText, { color: item.state === 'Open' ? '#0958D9' : '#389E0D' }]}>
                     {dossierStateLabels[item.state]}</Text>
                 </View>
               </Pressable>
-            ))}
+              );
+            })}
       </Card>
 
       <Card title="Kết quả khám theo lượt">
@@ -272,7 +276,7 @@ export default function MedicalRecordsScreen() {
               {transactions.slice(0, showAllPayments ? undefined : 10).map(payment => (
                 <View key={`${payment.source}:${payment.id}`} style={styles.paymentRow}>
                   <View style={styles.paymentInfo}>
-                    <Text style={styles.paymentMethod}>{paymentMethodLabel(payment.method)}</Text>
+                    <Text style={styles.paymentMethod}>{payment.source === 'Advance' ? 'Tiền cọc · ' : ''}{paymentMethodLabel(payment.method)}</Text>
                     <Text style={styles.muted}>{formatDate(payment.paidOn)} · Hồ sơ {payment.dossierCode}</Text>
                   </View>
                   <Text style={styles.paymentAmount}>{payment.totalVnd.toLocaleString('vi-VN')} đ</Text>

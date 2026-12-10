@@ -239,7 +239,7 @@ export default function StaffRequestDetailScreen() {
 
         <Section title="Thao tác">
           {withdrawn ? (
-            <Text style={styles.muted}>⚠ Yêu cầu đã bị rút bởi người yêu cầu — không thể xử lý (GBR-075).</Text>
+            <Text style={styles.muted}>⚠ Yêu cầu đã bị rút bởi người yêu cầu — không thể xử lý.</Text>
           ) : closed ? (
             <Text style={styles.muted}>Yêu cầu đã đóng. Không thể thực hiện thêm thao tác.</Text>
           ) : !permission.canResolve ? (

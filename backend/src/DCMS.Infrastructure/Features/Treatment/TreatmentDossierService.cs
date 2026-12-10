@@ -177,7 +177,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         var fingerprint = new { dossierId, request };
         var replay = await ReplayAsync(actorId, request.RequestKey, "DossierNote", fingerprint, ct);
         if (replay != null) return replay;
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         var dossier = await DossierAsync(actorId, dossierId, ct);
         if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         if (dossier.Note != note)
@@ -260,9 +261,58 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         existing.LastRequestKey = request.RequestKey;
         existing.LastFingerprint = fingerprint;
         existing.UpdatedAt = clock.GetUtcNow();
+        if (request.Kind == "Actual")
+            await ProgressTreatmentVisitsAsync(dossier, actorId, false, "Bắt đầu ghi nhận thực hiện điều trị", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return SheetDraftDto(existing);
+    }
+
+    private async Task ProgressTreatmentVisitsAsync(TreatmentDossier dossier, int actorId, bool complete, string reason, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var offset = TimeSpan.FromHours(7);
+        var today = DateOnly.FromDateTime(now.ToOffset(offset).DateTime);
+        var dayStart = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        var dayEnd = dayStart.AddDays(1);
+        var candidates = await (from v in db.Visits
+            join a in db.Appointments on v.AppointmentId equals a.Id
+            where v.PatientId == dossier.PatientId
+                && v.BranchId == dossier.BranchId
+                && v.Purpose == DCMS.Domain.Features.Visits.AttendancePurposes.TreatmentContinuation
+                && v.ArrivalAt >= dayStart && v.ArrivalAt < dayEnd
+                && (complete
+                    ? (v.Status == DCMS.Domain.Features.Visits.VisitStatuses.Queued || v.Status == DCMS.Domain.Features.Visits.VisitStatuses.InProgress)
+                    : v.Status == DCMS.Domain.Features.Visits.VisitStatuses.Queued)
+                && (a.DossierId == dossier.Id || (a.DossierId == null && v.DentistId == dossier.DentistId))
+            select new { Visit = v, Appointment = a }).ToListAsync(ct);
+        if (candidates.Count == 0) return;
+
+        var targetStatus = complete
+            ? DCMS.Domain.Features.Visits.VisitStatuses.Completed
+            : DCMS.Domain.Features.Visits.VisitStatuses.InProgress;
+        foreach (var entry in candidates)
+        {
+            var before = JsonSerializer.Serialize(new { VisitStatus = entry.Visit.Status, VisitVersion = entry.Visit.Version, AppointmentStatus = entry.Appointment.Status, AppointmentVersion = entry.Appointment.Version });
+            entry.Visit.Status = targetStatus;
+            entry.Visit.Version++;
+            if (entry.Appointment.Status is "Confirmed" or "CheckedIn" || (complete && entry.Appointment.Status == "InProgress"))
+            {
+                entry.Appointment.Status = targetStatus;
+                entry.Appointment.Version++;
+            }
+            db.Add(new DCMS.Domain.Features.Visits.VisitAudit
+            {
+                VisitId = entry.Visit.Id,
+                ActorAccountId = actorId,
+                DecidingDentistId = dossier.DentistId,
+                Action = complete ? "CompleteTreatmentVisit" : "StartTreatmentVisit",
+                Reason = reason,
+                OccurredAt = now,
+                BeforeJson = before,
+                AfterJson = JsonSerializer.Serialize(new { VisitStatus = entry.Visit.Status, VisitVersion = entry.Visit.Version, AppointmentStatus = entry.Appointment.Status, AppointmentVersion = entry.Appointment.Version, DossierId = dossier.Id })
+            });
+        }
     }
 
     public async Task DeleteSheetDraftAsync(int actorId, Guid dossierId, Guid rowId,
@@ -284,16 +334,13 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         var fingerprint = new { dossierId, request };
         var replay = await ReplayAsync(actorId, request.RequestKey, "Delete", fingerprint, ct);
         if (replay != null) return replay;
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         var dossier = await DossierAsync(actorId, dossierId, ct);
         if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         // A paid deposit is an accounting record even when the clinical sheet is otherwise empty.
         // Keep the sheet so its receipt remains visible in finance and can be reconciled.
-        if (await db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM "AUDIT_LOG"
-            WHERE "AuditType" = 'FinanceLedger' AND "Target" = {dossierId.ToString()}
-            LIMIT 1
-            """).AnyAsync(ct)) throw Error("MSG55", 409);
+        if (await db.Payments.AnyAsync(x => x.DossierId == dossierId, ct)) throw Error("MSG55", 409);
         if (dossier.State != "Open" || dossier.Items.Count != 0
             || await db.TreatmentEvents.AnyAsync(x => x.DossierId == dossierId && x.Kind != "DossierCreated", ct)
             || await db.Appointments.AnyAsync(x => x.DossierId == dossierId, ct)
@@ -350,9 +397,11 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         if (!await db.SchedulingMembers.AsNoTracking().AnyAsync(x => x.BranchId == request.BranchId
                 && x.EmployeeId == request.DentistId && x.Active && x.CanDentist, ct)) throw Error("MSG05", 403);
         var now = clock.GetUtcNow();
+        var dossierCode = await DCMS.Domain.Common.ShortCode.NewUniqueAsync("HS", now,
+            (c, token) => db.TreatmentDossiers.AnyAsync(x => x.Code == c, token), ct);
         var dossier = new TreatmentDossier
         {
-            Code = "HS" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
+            Code = dossierCode,
             PatientId = patientId, BranchId = request.BranchId, DentistId = request.DentistId,
             Diagnosis = diagnosis ?? "", Note = Clean(request.Note),
             StartedOn = request.StartedOn ?? DateOnly.FromDateTime(now.ToOffset(TimeSpan.FromHours(7)).DateTime),
@@ -396,13 +445,20 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
             throw Error("MSG55", 409);
         if (request.Outcome == "CompletedAsAgreed" && !dossier.HasCommittedPlan()) throw Error("MSG58", 409);
         // An upcoming follow-up appointment of this dossier must be handled before closing it.
-        if (await db.Appointments.AsNoTracking().AnyAsync(x => x.DossierId == dossierId &&
-            (x.Status == "Confirmed" || x.Status == "CheckedIn"), ct)) throw Error("MSG55", 409);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+        var todayStart = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
+        var todayEnd = todayStart.AddDays(1);
+        if (await db.Appointments.AsNoTracking().AnyAsync(x => x.DossierId == dossierId && (x.Status == "Confirmed"
+            || (x.Status == "CheckedIn" && !db.Visits.Any(v => v.AppointmentId == x.Id
+                && v.Purpose == DCMS.Domain.Features.Visits.AttendancePurposes.TreatmentContinuation
+                && v.ArrivalAt >= todayStart && v.ArrivalAt < todayEnd))), ct)) throw Error("MSG55", 409);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         dossier.State = request.Outcome == "StoppedIncomplete" ? "Stopped" : "Completed";
         dossier.Version++;
         dossier.UpdatedAt = clock.GetUtcNow();
         Event(dossier, actorId, "DossierClosed", new { request.Outcome, reason });
+        await ProgressTreatmentVisitsAsync(dossier, actorId, true, "Đóng phiếu điều trị", ct);
         await db.SaveChangesAsync(ct);
         var result = new TreatmentChange(await DetailAsync(dossier, ct), SystemMessages.Get("MSG53", "kết thúc hồ sơ", value: dossier.Code));
         StoreReceipt(actorId, request.RequestKey, "Close", new { dossierId, request }, result);
@@ -419,7 +475,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         if (dossier.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         var reason = Clean(request.Reason);
         if (dossier.State is "Open" or "Cancelled" || reason is not { Length: > 0 and <= 1000 }) throw Error("MSG45");
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);
         dossier.State = "Open";
         dossier.Version++;
         dossier.UpdatedAt = clock.GetUtcNow();
@@ -437,14 +494,13 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         var patientIds = db.PatientAccountLinks.AsNoTracking().Where(x => x.AccountId == accountId
             && x.Status == PatientLinkStatus.Verified).Select(x => x.PatientId);
         var dossiers = await db.TreatmentDossiers.AsNoTracking().Include(x => x.Items)
-            .Where(x => patientIds.Contains(x.PatientId) && x.State != "Deleted" && x.Items.Any())
+            .Where(x => patientIds.Contains(x.PatientId) && x.State != "Deleted")
             .OrderByDescending(x => x.StartedOn).ToListAsync(ct);
         var dossierIds = dossiers.Select(x => x.Id).ToArray();
         var planCommits = dossierIds.Length == 0 ? [] : await db.TreatmentEvents.AsNoTracking()
             .Where(x => dossierIds.Contains(x.DossierId) && x.Kind == "PlanCommitted")
             .GroupBy(x => x.DossierId).Select(g => new { DossierId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.DossierId, x => x.Count, ct);
-        var verifiedPatientIds = await patientIds.ToArrayAsync(ct);
         var sourceActivities = await db.ClinicalActivities.AsNoTracking()
             .Where(x => dossierIds.Contains(x.DossierId)).ToArrayAsync(ct);
         // Sheet edits/deletes live in dossier events; show the patient what the treatment sheet shows.
@@ -455,45 +511,14 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
             .Select(x => overrides.TryGetValue(x.Id, out var o) ? o : ActivityDto.From(x))
             .Where(x => !x.SheetDeleted)
             .OrderByDescending(x => x.PerformedAt).ToArray();
-        // Legacy finance rows are archived before the compact-schema migration drops their tables.
-        var archived = dossierIds.Length == 0 ? [] : await db.Database.SqlQuery<string>($"""
-            SELECT jsonb_build_object('source', a."Target", 'row', item.row)::text AS "Value"
-            FROM "AUDIT_LOG" a CROSS JOIN LATERAL jsonb_array_elements(a."PayloadJson"->'rows') AS item(row)
-            WHERE a."AuditType" = 'FinanceLegacyArchive'
-              AND a."Target" IN ('TREATMENT_DOSSIER_PAYMENT', 'PAYMENT_RECEIPT')
-              AND (item.row->>'PatientId')::integer = ANY({verifiedPatientIds})
-              AND (item.row->>'DossierId')::uuid = ANY({dossierIds})
-            """).ToArrayAsync(ct);
-        var payments = new List<(Guid DossierId, int PatientId, OwnTreatmentPaymentItem Item)>();
-        foreach (var snapshot in archived)
-        {
-            using var document = JsonDocument.Parse(snapshot);
-            var root = document.RootElement;
-            var source = root.GetProperty("source").GetString();
-            var row = root.GetProperty("row");
-                var dossierValue = row.GetProperty("DossierId");
-                if (dossierValue.ValueKind == JsonValueKind.Null) continue;
-                var dossierId = dossierValue.GetGuid();
-                var patientId = row.GetProperty("PatientId").GetInt32();
-                if (!dossierIds.Contains(dossierId) || !verifiedPatientIds.Contains(patientId)) continue;
-                if (source == "PAYMENT_RECEIPT" && row.GetProperty("State").GetString() != "Posted") continue;
-                var date = source == "PAYMENT_RECEIPT"
-                    ? DateOnly.FromDateTime((row.TryGetProperty("ConfirmedAt", out var confirmed) && confirmed.ValueKind != JsonValueKind.Null
-                        ? confirmed : row.GetProperty("CreatedAt")).GetDateTimeOffset().UtcDateTime)
-                    : DateOnly.Parse(row.GetProperty("PaidOn").GetString()!);
-                payments.Add((dossierId, patientId, new OwnTreatmentPaymentItem(row.GetProperty("Id").GetGuid(), date,
-                    row.GetProperty("Method").GetString() ?? "", row.GetProperty(source == "PAYMENT_RECEIPT" ? "AmountVnd" : "TotalVnd").GetInt64(),
-                    source == "PAYMENT_RECEIPT" ? "PaymentReceipt" : "DossierPayment")));
-        }
-        return dossiers.Select(x => new OwnTreatmentSummaryItem(x.Id, x.Code, x.State, x.StartedOn,
+        var payments = await TreatmentPatientRecords.PaymentsAsync(db, dossiers, ct);
+        // A sheet without planned items is still listed when the patient has paid on it.
+        return dossiers.Where(x => x.Items.Count > 0 || payments.ContainsKey(x.Id))
+            .Select(x => new OwnTreatmentSummaryItem(x.Id, x.Code, x.State, x.StartedOn,
             x.Diagnosis, Math.Max(1, planCommits.GetValueOrDefault(x.Id)), x.Items
                 .OrderBy(item => item.PlannedOrder).Select(ItemDto).ToArray(),
-            activities.Where(activity => activity.DossierId == x.Id).Select(activity =>
-                new PerformedTreatmentItem(activity.Id, activity.PerformedAt,
-                    activity.ServiceNameSnapshot ?? x.Items.FirstOrDefault(item => item.Id == activity.ItemId)?.ServiceName ?? "Dịch vụ điều trị",
-                    activity.Region, activity.Quantity, activity.Unit,
-                    string.IsNullOrWhiteSpace(activity.Outcome) ? null : activity.Outcome)).ToArray(),
-            payments.Where(payment => payment.DossierId == x.Id).Select(payment => payment.Item)
-                .OrderByDescending(payment => payment.PaidOn).ToArray())).ToArray();
+            TreatmentPatientRecords.Performed(x, activities),
+            payments.GetValueOrDefault(x.Id)?.Items ?? [],
+            payments.GetValueOrDefault(x.Id)?.AdvanceBalanceVnd ?? 0)).ToArray();
     }
 }

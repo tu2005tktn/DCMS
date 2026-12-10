@@ -31,7 +31,8 @@ public sealed class AppointmentServiceCreateTests
     private const string BadFormat = "Thông tin không đúng định dạng.";
 
     /// <summary>A valid booking of a guest: standard first examination, 48 h from now, 30 minutes, branch 1.</summary>
-    private static CreateAppointmentRequest Valid() => new(1, new BookerContact("Lê Văn Nam", "0987654321", null),
+    private const string GuestPhone = "0987654321";
+    private static CreateAppointmentRequest Valid() => new(1, new BookerContact("Lê Văn Nam", GuestPhone, null),
         new AppointmentAttendee(null, "Lê Văn Nam", new DateOnly(1990, 1, 1)), "Self", "Standard", null, 1, "Đau răng",
         1, null, Now.AddHours(48), 30, null, null, Key, 1, null);
 
@@ -85,7 +86,7 @@ public sealed class AppointmentServiceCreateTests
         { "UT-APC-39 Thời lượng 0 phút", "guest", Valid() with { DurationMinutes = 0 }, 400, "MSG04", null },
         { "UT-APC-40 Thời lượng 481 phút", "guest", Valid() with { DurationMinutes = 481 }, 400, "MSG04", null },
         // 7. Service / time rules
-        { "UT-APC-41 Dịch vụ không phải khám lần đầu", "guest", Valid() with { ServiceId = 2 }, 400, "MSG40", null },
+        { "UT-APC-41 Dịch vụ không mở đặt công khai", "guest", Valid() with { ServiceId = 2 }, 400, "MSG40", null },
         { "UT-APC-42 Dịch vụ ngừng hoạt động", "guest", Valid() with { ServiceId = 3 }, 400, "MSG40", null },
         { "UT-APC-43 Dịch vụ thuộc chi nhánh khác", "guest", Valid() with { ServiceId = 4 }, 400, "MSG40", null },
         { "UT-APC-44 Giờ hẹn đã qua", "assistant", Valid() with { StartAt = Now.AddMinutes(-1) }, 409, "MSG20", null },
@@ -122,11 +123,6 @@ public sealed class AppointmentServiceCreateTests
         public Task<CreateAppointmentOutcome> CreateAsync(int? accountId, CreateAppointmentRequest request, CancellationToken ct) => inner.CreateAsync(accountId, bind(request), ct);
     }
 
-    // The schema is shared by the whole run and a guest may hold only one open self-booked examination (MSG118),
-    // so each test that books as a guest uses its own phone number.
-    private static CreateAppointmentRequest Guest() =>
-        Valid() with { Booker = new BookerContact("Lê Văn Nam", "09" + (CreateTestKit.NextId() % 100000000).ToString("D8"), null) };
-
     private sealed class Env : IDisposable
     {
         public required CreateTestKit.PostgresDb Pg;
@@ -136,6 +132,7 @@ public sealed class AppointmentServiceCreateTests
         public required int Assistant, Dentist, Outsider, Customer, Inactive, PatientId, Branch, DentistEmployeeId, Suffix;
         public required Guid RequestKey, SourceId;
         public DcmsDbContext Db => Pg.Db;
+        public string GuestPhone => $"08{Suffix:D8}";
         public void Dispose() => Pg.Db.Dispose();
         public int? Actor(string name) => name switch
         {
@@ -178,7 +175,7 @@ public sealed class AppointmentServiceCreateTests
         var services = new[]
         {
             new SchedulingService { BranchId = n, Name = "Khám lần đầu", IsInitialExamination = true },
-            new SchedulingService { BranchId = n, Name = "Trám răng", IsInitialExamination = false },
+            new SchedulingService { BranchId = n, Name = "Trám răng", IsInitialExamination = false, PublicBookable = false },
             new SchedulingService { BranchId = n, Name = "Dịch vụ ngừng", IsInitialExamination = false, Active = false },
             new SchedulingService { BranchId = otherBranch, Name = "Khám chi nhánh khác", IsInitialExamination = true }
         };
@@ -210,7 +207,10 @@ public sealed class AppointmentServiceCreateTests
             ServiceId = r.ServiceId is >= 1 and <= 4 ? serviceIds[r.ServiceId.Value - 1] : r.ServiceId,
             DossierId = r.DossierId.HasValue ? local.Map(r.DossierId.Value) : null,
             ReplacesAppointmentId = r.ReplacesAppointmentId.HasValue ? local.Map(r.ReplacesAppointmentId.Value) : null,
-            RequestKey = r.RequestKey == Key ? key : r.RequestKey
+            RequestKey = r.RequestKey == Key ? key : r.RequestKey,
+            // Guests are told apart by name + contact (one open self-booking each, MSG118), and all Postgres tests of a
+            // run share one schema, so the default guest phone is made unique per test.
+            Booker = r.Booker?.Phone == GuestPhone ? r.Booker with { Phone = env.GuestPhone } : r.Booker
         };
         env.Service = new BoundService(inner, Bind);
         return env;
@@ -221,19 +221,19 @@ public sealed class AppointmentServiceCreateTests
     public async Task Create_UT_APC_53_guest_booking_is_saved_as_a_confirmed_app_appointment()
     {
         using var env = await NewEnv();
-        var outcome = await env.Service.CreateAsync(null, Guest(), default);
+        var outcome = await env.Service.CreateAsync(null, Valid(), default);
 
         Assert.False(outcome.Replayed);
         Assert.Equal("MSG24", outcome.Result.Notification.Code);
         Assert.Equal("Confirmed", outcome.Result.Status);
         Assert.Equal(1, outcome.Result.Version);
-        Assert.StartsWith("AP-", outcome.Result.Code);
+        Assert.StartsWith("LH-", outcome.Result.Code);
         var saved = env.Created();
         Assert.Null(saved.BookerAccountId);
         Assert.Equal("App", saved.Source);
         Assert.Equal("Standard", saved.Kind);
         Assert.Equal("Lê Văn Nam", saved.AttendeeName);
-        Assert.Matches("^09[0-9]{8}$", saved.BookingInfo.BookerContact);
+        Assert.Equal(env.GuestPhone, saved.BookingInfo.BookerContact);
         Assert.Equal("Self", saved.BookingInfo.AttendeeRelation);
         Assert.Equal(Now.AddHours(48), saved.StartAt);
         Assert.Equal(Now.AddHours(48).AddMinutes(30), saved.EndAt);
@@ -247,7 +247,7 @@ public sealed class AppointmentServiceCreateTests
     public async Task Create_UT_APC_54_boundary_guest_booking_exactly_60_minutes_ahead_is_allowed()
     {
         using var env = await NewEnv();
-        var outcome = await env.Service.CreateAsync(null, Guest() with { StartAt = Now.AddMinutes(60) }, default);
+        var outcome = await env.Service.CreateAsync(null, Valid() with { StartAt = Now.AddMinutes(60) }, default);
         Assert.Equal("Confirmed", outcome.Result.Status);
     }
 
@@ -345,7 +345,7 @@ public sealed class AppointmentServiceCreateTests
         using var env = await NewEnv();
         var start = Now.AddHours(48);
         env.Availability.OnCheck = r => new(start.AddMinutes(15), start.AddMinutes(45), 7, r.DentistId, null, 1, null);
-        await env.Service.CreateAsync(null, Guest(), default);
+        await env.Service.CreateAsync(null, Valid(), default);
         var saved = env.Created();
         Assert.Equal(7, saved.ChairId);
         Assert.Equal(start.AddMinutes(15), saved.StartAt);
@@ -356,9 +356,8 @@ public sealed class AppointmentServiceCreateTests
     public async Task Create_UT_APC_65_retry_with_the_same_key_and_body_replays_the_first_result()
     {
         using var env = await NewEnv();
-        var request = Guest();
-        var first = await env.Service.CreateAsync(null, request, default);
-        var again = await env.Service.CreateAsync(null, request, default);
+        var first = await env.Service.CreateAsync(null, Valid(), default);
+        var again = await env.Service.CreateAsync(null, Valid(), default);
         Assert.True(again.Replayed);
         Assert.Equal(first.Result.AppointmentId, again.Result.AppointmentId);
         Assert.Equal("MSG25", again.Result.Notification.Code);
@@ -369,9 +368,8 @@ public sealed class AppointmentServiceCreateTests
     public async Task Create_UT_APC_66_same_key_with_another_start_time_is_MSG111()
     {
         using var env = await NewEnv();
-        var request = Guest();
-        await env.Service.CreateAsync(null, request, default);
-        var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(null, request with { StartAt = Now.AddHours(50) }, default));
+        await env.Service.CreateAsync(null, Valid(), default);
+        var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(null, Valid() with { StartAt = Now.AddHours(50) }, default));
         Assert.Equal((409, "MSG41"), (error.Status, error.Response.Code));
     }
 
@@ -379,7 +377,7 @@ public sealed class AppointmentServiceCreateTests
     public async Task Create_UT_APC_67_same_key_used_by_another_contact_is_MSG111()
     {
         using var env = await NewEnv();
-        await env.Service.CreateAsync(null, Guest(), default);
+        await env.Service.CreateAsync(null, Valid(), default);
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(null, Valid() with { Booker = new BookerContact("Nam", "0912345678", null) }, default));
         Assert.Equal("MSG41", error.Response.Code);
     }

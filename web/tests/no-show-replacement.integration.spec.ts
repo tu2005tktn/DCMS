@@ -45,8 +45,7 @@ test('real no-show releases its time for another patient while preserving the or
   await expect(row).toContainText('Khách không tới'); await row.getByRole('button', { name: 'Đặt lịch thay thế', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Đặt lịch thay thế', exact: true });
   await expect(form.getByLabel('Họ tên người khám', { exact: true })).toHaveValue('');
-  await form.getByLabel('Họ tên người đặt', { exact: true }).fill('SYNTHETIC new booker');
-  await form.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0987654321');
+  await form.getByLabel('SĐT (10 số) hoặc email liên hệ', { exact: true }).fill('0987654321');
   await form.getByLabel('Họ tên người khám', { exact: true }).fill(`SYNTHETIC replacement ${suffix}`);
   await expect(form.getByRole('button', { name: 'Xem lại', exact: true })).toBeEnabled();
   for (const width of [1440, 390]) {

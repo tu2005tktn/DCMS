@@ -68,8 +68,6 @@ export type PrescriptionPrint = {
   verificationQrData: string | null;
 };
 
-export type PatientPrescriptionDetail = { prescription: PatientPrescription; print: PrescriptionPrint };
-
 export type PatientProfilePrescriptionItem = {
   id: string; medicineId: string; medicineName: string; medicineCode: string;
   strength: string | null; dosageForm: string | null; unit: string; quantity: number; instructions: string;
@@ -85,15 +83,6 @@ export type PatientProfilePrescription = {
 
 export const genderLabel = (value: string | null) =>
   value === 'MALE' ? 'Nam' : value === 'FEMALE' ? 'Nữ' : value === 'OTHER' ? 'Khác' : value || '—';
-
-export const mealLabel = (value: string) => (value === 'BeforeMeal' ? 'Trước ăn' : value === 'WithMeal' ? 'Trong bữa ăn' : 'Sau ăn');
-
-export const doseSlots = (m: Pick<PatientPrescriptionMedicine, 'morningDose' | 'noonDose' | 'afternoonDose' | 'eveningDose'>) => [
-  { key: 'morning', label: 'Sáng', value: m.morningDose },
-  { key: 'noon', label: 'Trưa', value: m.noonDose },
-  { key: 'afternoon', label: 'Chiều', value: m.afternoonDose },
-  { key: 'evening', label: 'Tối', value: m.eveningDose },
-];
 
 export const formatDate = (value: string) =>
   new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });

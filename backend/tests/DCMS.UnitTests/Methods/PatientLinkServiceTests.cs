@@ -89,6 +89,44 @@ public sealed class PatientLinkServiceTests
         await Rejects(() => env.SelfSvc().SubmitAsync(env.Customer, req, CancellationToken.None), 400, expectedCode);
     }
 
+    [Fact]
+    public async Task UT_LNK_08_Overview_Submit_trung_Pending_Withdraw_va_OwnRecord()
+    {
+        await using var env = await NewEnv();
+        // Staff or missing account forbidden.
+        await Rejects(() => env.SelfSvc().OverviewAsync(env.Assistant, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.SelfSvc().OverviewAsync(int.MaxValue - 7, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.SelfSvc().SubmitAsync(env.Assistant, new("A", null, null, null, true), CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.SelfSvc().SubmitAsync(env.InactiveCustomer, new("A", null, null, null, true), CancellationToken.None), 403, "MSG05");
+
+        var initial = await env.SelfSvc().OverviewAsync(env.Customer, CancellationToken.None);
+        Assert.Equal((PatientLinkStatus.NotLinked, true), (initial.LinkStatus, initial.CanSubmit));
+        Assert.Equal($"pk{env.N}@example.com", initial.Account.VerifiedEmail);
+
+        // First submit creates Pending request; second submit returns existing without creating duplicate.
+        var first = await env.SelfSvc().SubmitAsync(env.Customer, new(env.PatientName, new DateOnly(1995, 6, 15), env.PatientCode.ToLowerInvariant(), "Khám tháng trước", true), CancellationToken.None);
+        Assert.True(first.Created);
+        Assert.Equal((PatientLinkStatus.Pending, env.PatientCode, "MSG15"), (first.Request.Status, first.Request.DeclaredPatientCode, first.Notification.Code));
+
+        var again = await env.SelfSvc().SubmitAsync(env.Customer, new(env.PatientName, null, null, null, true), CancellationToken.None);
+        Assert.False(again.Created);
+        Assert.Equal(first.Request.Id, again.Request.Id);
+
+        // OwnRecordAsync forbidden before verification.
+        await Rejects(() => env.SelfSvc().OwnRecordAsync(env.Customer, CancellationToken.None), 403, "MSG05");
+
+        // Withdraw: wrong version 409, other customer 404, valid succeeds -> Overview returns NotLinked & CanSubmit=true.
+        await Rejects(() => env.SelfSvc().WithdrawAsync(env.OtherCustomer, first.Request.Id, new(1), CancellationToken.None), 404, "MSG01");
+        await Rejects(() => env.SelfSvc().WithdrawAsync(env.Customer, first.Request.Id, new(9), CancellationToken.None), 409, "MSG41");
+        var withdrawn = await env.SelfSvc().WithdrawAsync(env.Customer, first.Request.Id, new(1), CancellationToken.None);
+        Assert.Equal((PatientLinkStatus.Withdrawn, 2), (withdrawn.Status, withdrawn.Version));
+        Assert.NotNull(withdrawn.DecidedAt);
+        await Rejects(() => env.SelfSvc().WithdrawAsync(env.Customer, first.Request.Id, new(2), CancellationToken.None), 409, "MSG41");
+
+        var afterWithdraw = await env.SelfSvc().OverviewAsync(env.Customer, CancellationToken.None);
+        Assert.Equal((PatientLinkStatus.NotLinked, true), (afterWithdraw.LinkStatus, afterWithdraw.CanSubmit));
+    }
+
     // ================= PatientLinkReviewService (S08) =================
     [Fact]
     public async Task UT_LNK_09_Review_Queue_Detail_Patients_Verify_Reject_Revoke_Audit()
@@ -127,7 +165,7 @@ public sealed class PatientLinkServiceTests
         await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, int.MaxValue - 3, "Đã gọi"), CancellationToken.None), 400, "MSG14");
         await Rejects(() => env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, env.PatientId2, "Sai hồ sơ"), CancellationToken.None), 400, "MSG48");
 
-        // Verify succeeds -> MSG19, patient shows HasActiveLink=true, OwnRecordAsync succeeds, re-submit gets 409 MSG142.
+        // Verify succeeds -> MSG16, patient shows HasActiveLink=true, OwnRecordAsync succeeds, re-submit gets 409 MSG47.
         var verified = await env.ReviewSvc().VerifyAsync(env.Assistant, sub1.Request.Id, new(1, env.PatientId, "Khớp CCCD"), CancellationToken.None);
         Assert.Equal((PatientLinkStatus.Verified, "MSG16", 2), (verified.Request.Status, verified.Notification.Code, verified.Request.Version));
         Assert.True((await env.ReviewSvc().PatientsAsync(sub1.Request.Id, env.PatientCode, CancellationToken.None)).Single().HasActiveLink);

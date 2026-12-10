@@ -7,7 +7,9 @@ import { clinicToday, useFamilyApi, validBirthDate, type FamilyMember } from '..
 import '../family-members/familyMembers.css';
 import { ApiError } from '../../services/api';
 import { customerApi } from '../../services/customerApi';
+import BookingSlotPicker from '../appointments/BookingSlotPicker';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
+import { errorMessage } from '../../services/errors';
 
 type Branch = { id: number; name: string };
 type Dentist = { id: number; branchId: number; name: string; canDentist: boolean };
@@ -64,6 +66,7 @@ function BookingForm() {
   const [step, setStep] = useState(0);
   const [relation, setRelation] = useState<'Self' | 'Relative'>('Self');
   const [branchId, setBranchId] = useState<number | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [dentistId, setDentistId] = useState<number | null>(null);
   const [date, setDate] = useState(tomorrow);
   const [reason, setReason] = useState('');
@@ -87,7 +90,7 @@ function BookingForm() {
     setSelectedMember(null); setAttendeeName(''); setAttendeeBirthDate('');
     void familyRequest<FamilyMember>(`/${encodeURIComponent(linkedMemberId)}`, { signal: controller.signal })
       .then(member => { if (active && selection === familySelection.current) { setSelectedMember(member); setAttendeeName(member.fullName); setAttendeeBirthDate(member.birthDate ?? ''); } })
-      .catch(failure => { if (active && selection === familySelection.current) setFamilyError(failure instanceof ApiError && failure.status === 404 ? 'Người thân đã xóa hoặc không còn khả dụng. Hãy chọn lại người thân đã lưu.' : (failure as Error).message); })
+      .catch(failure => { if (active && selection === familySelection.current) setFamilyError(failure instanceof ApiError && failure.status === 404 ? 'Người thân đã xóa hoặc không còn khả dụng. Hãy chọn lại người thân đã lưu.' : errorMessage(failure)); })
       .finally(() => { if (active && selection === familySelection.current) setFamilyLoading(false); });
     return () => { active = false; controller.abort(); };
   }, [linkedMemberId, account?.id, familyRequest, familyRevision]);
@@ -109,16 +112,12 @@ function BookingForm() {
 
   const services = useMemo(() => options?.services.filter(item => item.branchId === branchId) ?? [], [options, branchId]);
   const dentists = useMemo(() => options?.employees.filter(item => item.branchId === branchId && item.canDentist) ?? [], [options, branchId]);
-  const service = services[0];
+  const service = services.find(item => item.id === selectedServiceId) ?? services[0];
   const serviceId = service?.id ?? null;
   // 0 = "Bất kỳ bác sĩ": the dentist comes from the chosen slot (docs/specs/CHAIR-CAPACITY-ANY-DENTIST-BOOKING.vi.md).
   const dentist = dentists.find(item => item.id === (dentistId === 0 ? slot?.dentistId : dentistId));
   const dentistText = dentist?.name ?? (dentistId === 0 ? "Bất kỳ bác sĩ (ghế trống)" : undefined);
   const branch = options?.branches.find(item => item.id === branchId);
-  const slotGroups = useMemo(() => [
-    { label: 'Buổi sáng', items: slots.filter(item => Number(formatClock(item.start).slice(0, 2)) < 12) },
-    { label: 'Buổi chiều', items: slots.filter(item => Number(formatClock(item.start).slice(0, 2)) >= 12) },
-  ].filter(group => group.items.length > 0), [slots]);
   const hasContactErrors = Object.values(fieldErrors).some(Boolean);
 
   useEffect(() => {
@@ -131,7 +130,7 @@ function BookingForm() {
     setOptionsBusy(true);
     customerApi<Options>('/api/availability/options', {}, token)
       .then(value => { if (active) setOptions(value); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setOptionsBusy(false); });
     return () => { active = false; };
   }, [state.status, token]);
@@ -145,7 +144,7 @@ function BookingForm() {
       serviceId: String(service.id), date, durationMinutes: String(service.publicDurationMinutes) });
     customerApi<{ slots: Slot[] }>(`/api/availability?${query}`, {}, token)
       .then(value => { if (active) setSlots(value.slots); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setSlotsBusy(false); });
     return () => { active = false; };
   }, [branchId, dentistId, serviceId, date, service?.publicDurationMinutes, token]);
@@ -191,8 +190,8 @@ function BookingForm() {
       } else {
         const code = failure instanceof ApiError ? failure.code : '';
         // One open booking per person: shown as a pop-up so the customer cannot miss it.
-        if (code === 'MSG118') setNotice((failure as Error).message);
-        else setError(`${code ? `${code}: ` : ''}${(failure as Error).message}`);
+        if (code === 'MSG118') setNotice(errorMessage(failure));
+        else setError(errorMessage(failure));
         if (['MSG19', 'MSG20', 'MSG21', 'MSG22', 'MSG23', 'MSG41'].includes(code)) {
           setSlot(null); setStep(1); retryRef.current = null;
           const query = new URLSearchParams({ branchId: String(branchId), dentistId: String(dentistId),
@@ -219,7 +218,7 @@ function BookingForm() {
       action={authExpired ? <Link to="/customer/sign-in">Đăng nhập</Link> : undefined} />}
     {optionsBusy ? <Spin tip="Đang tải dữ liệu đặt lịch"><div className="customer-loading" /></Spin> : <Card className="customer-booking-card">
       {step === 0 && <div className="customer-booking-section">
-        <h2>Bạn đặt lịch cho ai?</h2><p>Chúng tôi sẽ dùng lựa chọn này để hiển thị đúng thông tin người khám.</p>
+        <h2>Bạn đặt lịch cho ai?</h2>
         <div className="customer-relation-options" role="group" aria-label="Người khám">
           <Button className="customer-relation-option" aria-pressed={relation === 'Self'} onClick={() => {
             if (relation !== 'Self') { familySelection.current++; setFamilyLoading(false); setFamilyError(''); setRelation('Self'); setSelectedMember(null); setAttendeeBirthDate(''); if (account) setAttendeeName(account.fullName); }
@@ -243,9 +242,11 @@ function BookingForm() {
             <div className="customer-booking-fields">
               <div><label htmlFor="booking-branch">Chi nhánh</label><Select id="booking-branch" className="customer-field" value={branchId} placeholder="Chọn chi nhánh"
                 options={options?.branches.map(item => ({ value: item.id, label: item.name }))}
-                onChange={value => { setBranchId(value); setDentistId(null); }} /></div>
-              <div><label htmlFor="booking-service">Dịch vụ</label><Input id="booking-service" readOnly className="customer-field"
-                value={service ? `Khám · ${service.publicDurationMinutes} phút` : 'Chưa có dịch vụ Khám khả dụng tại chi nhánh này'} /></div>
+                onChange={value => { setBranchId(value); setSelectedServiceId(null); setDentistId(null); }} /></div>
+              <div><label htmlFor="booking-service">Dịch vụ</label><Select id="booking-service" className="customer-field" showSearch optionFilterProp="label"
+                value={serviceId} placeholder="Chưa có dịch vụ khả dụng tại chi nhánh này" disabled={!services.length}
+                options={services.map(item => ({ value: item.id, label: `${item.name} · ${item.publicDurationMinutes} phút` }))}
+                onChange={value => setSelectedServiceId(value)} /></div>
               <div><label htmlFor="booking-dentist">Bác sĩ</label><Select id="booking-dentist" className="customer-field" value={dentistId} placeholder="Chọn bác sĩ"
                 options={[{ value: 0, label: "Bất kỳ bác sĩ (ghế trống)" }, ...dentists.map(item => ({ value: item.id, label: item.name }))]} onChange={setDentistId} /></div>
               <div><label htmlFor="booking-date">Ngày khám</label><Input id="booking-date" className="customer-field" type="date" lang="vi-VN"
@@ -254,20 +255,16 @@ function BookingForm() {
             </div>
             {!options?.branches.length && <Empty description="Chưa có chi nhánh nhận đặt lịch" />}
           </section>
-          <section className="customer-schedule-times" aria-labelledby="customer-schedule-times-title">
-            <div className="customer-schedule-times-heading"><h3 id="customer-schedule-times-title">Chọn khung giờ khám</h3>
-              <span>Giờ Việt Nam</span></div>
-            <div aria-live="polite" className="customer-schedule-times-body">
-              {slotsBusy ? <div><Spin tip="Đang tìm khung giờ"><div className="customer-loading" /></Spin></div> : slotGroups.length ? slotGroups.map(group =>
-                <section className="customer-slot-group" key={group.label}><h4>{group.label}</h4>
-                  <div className="customer-slots" role="group" aria-label={`Khung giờ ${group.label.toLowerCase()}`}>
-                    {group.items.map(item => <Button key={`${item.start}-${item.chairId}`} type={slot === item ? 'primary' : 'default'}
-                      aria-pressed={slot === item} onClick={() => { setSlot(item); retryRef.current = null; }}>{formatClock(item.start)}–{formatClock(item.end)}</Button>)}
-                  </div></section>) : branchId && serviceId && dentistId != null ?
-                  <Empty description="Không có khung giờ phù hợp. Hãy chọn ngày hoặc bác sĩ khác." /> :
-                  <p>Chọn chi nhánh, bác sĩ và ngày để xem khung giờ khám.</p>}
-            </div>
-          </section>
+          <BookingSlotPicker
+            slots={slots}
+            selectedSlot={slot}
+            onSelect={item => { setSlot(item); retryRef.current = null; }}
+            loading={slotsBusy}
+            canQuery={Boolean(branchId && serviceId && dentistId != null)}
+            titleId="customer-schedule-times-title"
+            promptText="Chọn chi nhánh, bác sĩ và ngày để xem khung giờ khám."
+            emptyText="Không có khung giờ phù hợp. Hãy chọn ngày hoặc bác sĩ khác."
+          />
           <aside className="customer-schedule-summary" aria-label="Lịch đã chọn">
             <h3>Lịch đã chọn</h3>
             <dl>

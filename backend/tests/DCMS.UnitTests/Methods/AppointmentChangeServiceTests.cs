@@ -522,7 +522,7 @@ public sealed class AppointmentChangeServiceTests
     public async Task Reschedule_UT_RES_15_availability_rejection_becomes_MSG34()
     {
         using var env = await NewEnv();
-        env.Availability.OnCheck = _ => throw new BusinessException(409, SystemMessages.Get("MSG20"));
+        env.Availability.OnCheck = _ => throw new BusinessException(409, SystemMessages.Get("MSG25"));
         await Rejects(() => env.Service.RescheduleAsync(env.Customer, Code, Move(), default), 409, "MSG29");
         Assert.Equal(1, env.Appointment().Version);
         Assert.Equal(0, await env.Count<AppointmentChange>());

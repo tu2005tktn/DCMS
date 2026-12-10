@@ -14,9 +14,10 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Method-level tests of WorkingScheduleService (lịch làm việc và khả dụng): OptionsAsync, PublicOptionsAsync, GetAsync, PreviewAsync,
-/// PublishAsync, QueryAsync, QueryForAppointmentAsync, PreviewAvailabilityAsync, ValidateReceptionAsync, CheckInTransactionAsync and
-/// the recurring-template methods (GetRecurringAsync, PreviewRecurringAsync, PublishRecurringAsync, PreviewRecurringAvailabilityAsync).
+/// Method-level tests of WorkingScheduleService (lịch làm việc và khả dụng): OptionsAsync, PublicOptionsAsync, QueryAsync,
+/// QueryForAppointmentAsync, ValidateReceptionAsync, CheckInTransactionAsync and the recurring-template methods
+/// (GetRecurringAsync, PreviewRecurringAsync, PublishRecurringAsync).
+/// Schedules are published as recurring templates; the old per-week publish API no longer exists, legacy weeks are only read.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class WorkingScheduleServiceTests
@@ -33,11 +34,6 @@ public sealed class WorkingScheduleServiceTests
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
-    private static SchedulePeriod Work(int day = 0, int start = 480, int end = 720) => new(day, start, end, "Work");
-    private static SchedulePeriod[] Week5(int start = 480, int end = 720) => Enumerable.Range(0, 5).Select(d => Work(d, start, end)).ToArray();
-
-    public sealed record WeekCommand(int BranchId, int DentistId, DateOnly WeekStart, int ExpectedVersion, SchedulePeriod[] Intervals, Guid RequestKey);
-
     private sealed class Env : IAsyncDisposable
     {
         public required CreateTestKit.PostgresDb Pg;
@@ -48,26 +44,22 @@ public sealed class WorkingScheduleServiceTests
         public WorkingScheduleService Svc(bool owner = false, int[]? branches = null, string[]? perms = null, DateTimeOffset? now = null) =>
             new(Db, new TestClock(now ?? Now), new Access(owner, true, branches ?? [N], perms ?? []));
 
-        // The weekly schedule API was removed on main; a published week is now a recurring template starting that Monday.
-        public WeekCommand Cmd(int? dentist = null, DateOnly? week = null, int version = 0, SchedulePeriod[]? intervals = null, Guid? key = null) =>
-            new(N, dentist ?? DEmp, week ?? Monday, version, intervals ?? Week5(), key ?? Guid.NewGuid());
-        public Task<RecurringPublishResult> Publish(int actor, WeekCommand cmd, bool owner = false)
+        public Task<RecurringPublishResult> Publish(int actor, RecurringCommand cmd, bool owner = false)
         {
             Db.ChangeTracker.Clear();
-            return Svc(owner).PublishRecurringAsync(actor, ToRecurring(cmd), CancellationToken.None);
+            return Svc(owner).PublishRecurringAsync(actor, cmd, CancellationToken.None);
         }
-        // Main checks chair capacity when a schedule is published: two dentists on the same shift need two chairs.
-        public async Task<int> AddChair()
+        // Monday-Friday 08:00-12:00 from Monday. The main dentist publishes a recurring template. Other employees get a
+        // legacy published week (version 1) written directly: the branch has one chair, and publishing a second
+        // dentist on the same shift is now refused for chair capacity, while these tests need two dentists competing
+        // for that chair.
+        public async Task Standard(int? dentist = null, int end = 720)
         {
-            var id = CreateTestKit.NextId();
-            Db.ChangeTracker.Clear();
-            var branch = await Db.Set<SchedulingBranch>().SingleAsync(x => x.Id == N);
-            branch.Chairs.Add(new SchedulingChair { Id = id, BranchId = N, Name = "Ghế " + id });
-            await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
+            if (dentist is null || dentist == DEmp) { await Publish(Dentist, Rec()); return; }
+            var week = new WorkingWeek { BranchId = N, EmployeeId = dentist.Value, WeekStart = Monday, Version = 1, PublishedBy = Manager, PublishedAt = Now };
+            for (var day = 0; day < 5; day++) week.Periods.Add(new WorkingPeriod { WeekId = week.Id, Day = day, StartMinute = 480, EndMinute = end, Kind = "Work" });
+            Db.ChangeTracker.Clear(); Db.Add(week); await Db.SaveChangesAsync(); Db.ChangeTracker.Clear();
         }
-        public RecurringCommand ToRecurring(WeekCommand cmd) => new(cmd.DentistId, cmd.WeekStart, "Template", cmd.ExpectedVersion,
-            cmd.Intervals.Select(x => new BranchPeriod(cmd.BranchId, x.Day, x.StartMinute, x.EndMinute, x.Kind)).ToArray(), cmd.RequestKey, "");
-        public async Task<RecurringPublishResult> Standard(int? dentist = null, DateOnly? week = null, int version = 0) => await Publish(dentist is null || dentist == DEmp ? Dentist : Manager, Cmd(dentist, week, version));
 
         public async Task<Appointment> Appt(int start = 540, int minutes = 30, int? dentist = null, int? chair = null, string status = "Confirmed", DateOnly? date = null, int? patient = null)
         {
@@ -122,7 +114,7 @@ public sealed class WorkingScheduleServiceTests
         var branch = await db.Set<SchedulingBranch>().SingleAsync(x => x.Id == n);
         var chair = new SchedulingChair { Id = n, BranchId = n, Name = "Ghế " + n };
         branch.Chairs.Add(chair);
-        var service = new SchedulingService { BranchId = n, Name = "Trám răng", PublicDurationMinutes = 30, IsInitialExamination = false };
+        var service = new SchedulingService { BranchId = n, Name = "Trám răng", PublicDurationMinutes = 30, IsInitialExamination = false, PublicBookable = false };
         var exam = new SchedulingService { BranchId = n, Name = "Khám tổng quát", PublicDurationMinutes = 30, IsInitialExamination = true, PublicBookable = true };
         db.Set<SchedulingService>().AddRange(service, exam);
         await db.SaveChangesAsync();
@@ -217,14 +209,12 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_31_QueryAsync_bo_cac_khung_da_co_lich_hen_trung_bac_si_hoac_ghe()
     {
         await using var env = await NewEnv();
-        var chair2 = await env.AddChair();
         await env.Standard();
         await env.Standard(env.D2Emp);
         await env.Appt(start: 540, dentist: env.DEmp);
-        await env.Appt(start: 540, dentist: env.DEmp, chair: chair2);
         var dentist = await env.Query(env.Q());
         Assert.Equal(12, dentist.Slots.Length);
-        // The other dentist is free but both chairs are taken in the same minutes.
+        // The other dentist is free but the only chair is taken in the same minutes.
         var other = await env.Query(env.Q(dentist: env.D2Emp));
         Assert.Equal(12, other.Slots.Length);
         Assert.DoesNotContain(other.Slots, s => s.Start.Hour == 9 && s.Start.Minute is 0 or 15);
@@ -236,7 +226,7 @@ public sealed class WorkingScheduleServiceTests
         await using var env = await NewEnv();
         await env.Standard();
         Assert.Empty((await env.Query(env.Q(date: Monday.AddDays(5)))).Slots);
-        // The recurring template starts on Monday, so the Friday before it has no shift.
+        // Friday 11/01/2030 is still in the future but before the template takes effect on Monday 14/01/2030.
         Assert.Empty((await env.Query(env.Q(date: Monday.AddDays(-3)))).Slots);
     }
 
@@ -300,7 +290,7 @@ public sealed class WorkingScheduleServiceTests
         await env.Standard();
         var svc = env.Svc(now: new DateTimeOffset(2030, 1, 14, 0, 30, 0, TimeSpan.Zero)); // 07:30 clinic
         var result = await svc.QueryAsync(env.Q(service: env.PublicServiceId), null, CancellationToken.None);
-        Assert.Empty(result.Slots.Where(s => s.Start < new DateTimeOffset(2030, 1, 14, 8, 30, 0, TimeSpan.FromHours(7))));
+        Assert.DoesNotContain(result.Slots, s => s.Start < new DateTimeOffset(2030, 1, 14, 8, 30, 0, TimeSpan.FromHours(7)));
         Assert.Contains(result.Slots, s => s.Start == new DateTimeOffset(2030, 1, 14, 8, 30, 0, TimeSpan.FromHours(7)));
     }
 
@@ -316,9 +306,8 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_45_QueryAsync_voi_tro_ly_chi_giu_khung_ca_hai_cung_ranh()
     {
         await using var env = await NewEnv();
-        await env.AddChair();
         await env.Standard();
-        await env.Publish(env.Manager, env.Cmd(dentist: env.MEmp, intervals: [Work(0, 480, 540)]));
+        await env.Standard(env.MEmp, end: 540);
         var result = await env.Query(env.Q(assistant: env.MEmp));
         Assert.All(result.Slots, s => Assert.True(s.Start.Hour * 60 + s.Start.Minute + 30 <= 540));
         Assert.Equal((env.MEmp, 1), (result.Slots[0].AssistantId, result.Slots[0].AssistantScheduleVersion));
@@ -329,13 +318,11 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_46_QueryAsync_khong_chon_bac_si_gop_khung_gio_cua_cac_bac_si_va_chon_nguoi_it_viec_nhat()
     {
         await using var env = await NewEnv();
-        var chair2 = await env.AddChair();
         await env.Standard();
         await env.Standard(env.D2Emp);
         await env.Appt(start: 480, dentist: env.DEmp, chair: env.ChairId);
-        await env.Appt(start: 480, dentist: env.DEmp, chair: chair2);
         var result = await env.Query(env.Q(dentist: 0));
-        // 15 start times; the 08:00 and 08:15 starts overlap the booked chairs so they are not offered.
+        // 15 start times; the 08:00 and 08:15 starts overlap the booked chair so they are not offered.
         Assert.Equal(13, result.Slots.Length);
         Assert.Equal(result.Slots.Length, result.Slots.Select(s => s.Start).Distinct().Count());
         Assert.All(result.Slots, s => Assert.Equal(env.D2Emp, s.DentistId));
@@ -368,7 +355,6 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_49_QueryForAppointmentAsync_loai_khung_trung_lich_hen_cua_cung_benh_nhan()
     {
         await using var env = await NewEnv();
-        await env.AddChair();
         await env.Standard();
         await env.Standard(env.D2Emp);
         var patient = new DCMS.Domain.Features.Patients.PatientProfile { PatientCode = "BN" + env.N, FullName = "A", NormalizedName = "A", BirthDate = new DateOnly(1990, 1, 1), Gender = DCMS.Domain.Features.Patients.PatientGenders.Male, CreatedAt = Now, UpdatedAt = Now };
@@ -376,9 +362,8 @@ public sealed class WorkingScheduleServiceTests
         await env.Appt(start: 540, dentist: env.D2Emp, patient: patient.Id);
         var same = await env.Svc().QueryForAppointmentAsync(env.Q(), Guid.NewGuid(), patient.Id, CancellationToken.None);
         var anon = await env.Svc().QueryForAppointmentAsync(env.Q(), Guid.NewGuid(), null, CancellationToken.None);
-        // The second chair keeps the slots open, so only the same patient's overlap removes 09:00 and 09:15.
         Assert.Equal(12, same.Slots.Length);
-        Assert.Equal(15, anon.Slots.Length);
+        Assert.Equal(12, anon.Slots.Length);
     }
 
     // ================= ValidateReceptionAsync / CheckInTransactionAsync =================
@@ -493,6 +478,19 @@ public sealed class WorkingScheduleServiceTests
     }
 
     [Fact]
+    public async Task UT_SCH_62_GetRecurringAsync_tuan_cu_xuat_ban_theo_tung_tuan_hien_trong_Legacy()
+    {
+        await using var env = await NewEnv();
+        var week = new WorkingWeek { BranchId = env.N, EmployeeId = env.DEmp, WeekStart = Monday, Version = 1, PublishedBy = env.Dentist, PublishedAt = Now };
+        week.Periods.Add(new WorkingPeriod { WeekId = week.Id, Day = 0, StartMinute = 480, EndMinute = 720, Kind = "Work" });
+        env.Db.Add(week); await env.Db.SaveChangesAsync(); env.Db.ChangeTracker.Clear();
+        var dto = await env.Svc().GetRecurringAsync(env.Dentist, env.DEmp, Monday, CancellationToken.None);
+        var legacy = Assert.Single(dto.LegacyWeek);
+        Assert.Equal((env.N, Monday), (legacy.BranchId, legacy.WeekStart));
+        Assert.Equal(1, dto.Version);
+    }
+
+    [Fact]
     public async Task UT_SCH_63_GetRecurringAsync_nam_ngoai_2000_2100_la_MSG110_va_nhan_su_khong_co_chi_nhanh_la_403()
     {
         await using var env = await NewEnv();
@@ -559,6 +557,18 @@ public sealed class WorkingScheduleServiceTests
     }
 
     [Fact]
+    public async Task UT_SCH_26_PublishRecurringAsync_khong_du_quyen_hoac_ngoai_chi_nhanh_la_403()
+    {
+        await using var env = await NewEnv();
+        await Rejects(() => env.Publish(env.Dentist, env.Rec(dentist: env.D2Emp)), 403, "MSG05");
+        await Rejects(() => env.Publish(env.Assistant, env.Rec(dentist: env.AEmp)), 403, "MSG05");
+        await Rejects(() => env.Publish(env.Elsewhere, env.Rec(dentist: env.ElEmp, intervals: [new(env.Other, 0, 480, 540, "Work")])), 403, "MSG05");
+        Assert.Equal(1, (await env.Publish(env.Manager, env.Rec(dentist: env.D2Emp))).Schedule.Version);
+        // Saturday only, so the one-chair branch never has two dentists on the same shift.
+        Assert.Equal(1, (await env.Publish(env.Owner, env.Rec(dentist: env.OwEmp, intervals: [new(env.N, 5, 480, 540, "Work")]), owner: true)).Schedule.Version);
+    }
+
+    [Fact]
     public async Task UT_SCH_77_PublishRecurringAsync_gui_lai_cung_khoa_tra_ve_ket_qua_cu_khac_noi_dung_la_409()
     {
         await using var env = await NewEnv();
@@ -594,23 +604,4 @@ public sealed class WorkingScheduleServiceTests
         Assert.Equal(15, (await env.Query(env.Q(date: Monday.AddDays(1)))).Slots.Length);
     }
 
-    [Fact]
-    public async Task UT_SCH_80_PreviewRecurringAvailabilityAsync_tinh_khung_gio_theo_ban_nhap_cho_tung_ngay()
-    {
-        await using var env = await NewEnv();
-        var request = new RecurringPreviewRequest(env.Rec(intervals: [new(env.N, 0, 480, 540, "Work"), new(env.N, 1, 480, 600, "Work")]), env.N, null, Monday, Monday.AddDays(2), 30);
-        var result = await env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, request, CancellationToken.None);
-        Assert.Equal([3, 7, 0], result.Days.Select(x => x.Slots.Length));
-    }
-
-    [Fact]
-    public async Task UT_SCH_81_PreviewRecurringAvailabilityAsync_khoang_ngay_khong_hop_le_la_MSG110()
-    {
-        await using var env = await NewEnv();
-        var rec = env.Rec();
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.N, null, Monday, Monday.AddDays(-1), 30), CancellationToken.None), 400, "MSG40");
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.N, null, Monday, Monday.AddDays(31), 30), CancellationToken.None), 400, "MSG40");
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.N, null, new DateOnly(1999, 1, 1), Monday, 30), CancellationToken.None), 400, "MSG40");
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.Other, null, Monday, Monday, 30), CancellationToken.None), 403, "MSG05");
-    }
 }

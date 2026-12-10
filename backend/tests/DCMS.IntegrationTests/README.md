@@ -21,7 +21,7 @@ Scope: only the **create** endpoints that the web and mobile screens use.
 
 The other test classes cover full workflows (scheduling, appointments, reception, examination, treatment, payments,
 stock, permissions) without `[Case]` attributes. Module grouping for the report and the coverage target are in
-[`docs/testing/INTEGRATION-TEST-COVERAGE.vi.md`](../../../docs/testing/INTEGRATION-TEST-COVERAGE.vi.md).
+`docs/testing/INTEGRATION-TEST-COVERAGE.vi.md`.
 
 A successful booking needs a published working schedule and a matching schedule version; it is not covered here yet.
 

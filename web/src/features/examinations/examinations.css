@@ -17,7 +17,8 @@
 .finding-row { display: flex; margin: 12px 0; width: 100%; }
 .finding-row > .ant-space-item:nth-child(2) { flex: 1; }
 .document-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-.document-viewer img, .document-viewer iframe { width: 100%; max-height: 65vh; object-fit: contain; }
+.document-viewer { margin-bottom: 16px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.document-viewer img, .document-viewer iframe { width: 100%; max-height: 65vh; object-fit: contain; display: block; }
 .document-viewer iframe { height: 65vh; border: 0; }
 .clinical-confirmed .ant-input[disabled], .clinical-confirmed .ant-select-disabled .ant-select-selection-item,
 .clinical-confirmed .ant-checkbox-wrapper-disabled span { color: #344054; -webkit-text-fill-color: #344054; }
@@ -237,8 +238,19 @@
 .clinical-alert strong { font-size: 12px; text-transform: uppercase; letter-spacing: .02em; }
 .clinical-alert span { overflow-wrap: anywhere; white-space: pre-wrap; }
 .clinical-alert.present { border-color: #fda29b; background: #fef3f2; color: #912018; }
-.clinical-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
-.clinical-facts .clinical-fact { margin-bottom: 0; }
+.clinical-alert.severe { border-color: #f04438; background: #fee4e2; color: #7a271a; font-weight: 600; }
+.clinical-alert.none { border-color: #abefc6; background: #ecfdf3; color: #067647; }
+.clinical-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; align-items: start; }
+.clinical-facts .clinical-fact { margin-bottom: 0; border-radius: 10px; border-color: #e4e7ec; }
+.clinical-fact-other-box { margin-top: 10px; padding: 10px 12px; border: 1px solid #d9e4ed; border-left: 3px solid #1677ff; border-radius: 8px; background: #f8fafc; }
+.clinical-fact-other-box--allergies { border-left-color: #d92d20; }
+.clinical-fact-other-box--medications { border-left-color: #d97706; }
+.clinical-fact-other-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.clinical-fact-other-label { font-size: 12px; font-weight: 600; color: #344054; }
+.clinical-fact-other-clear.ant-btn-link { height: auto; padding: 0; font-size: 12px; color: #667085; }
+.clinical-fact-other-clear.ant-btn-link:hover { color: #d92d20; }
+.clinical-fact-other-box .ant-input { border-radius: 6px; background: #fff; }
+.clinical-fact-other-hint { margin-top: 4px; font-size: 12px; line-height: 1.4; color: #667085; }
 .exam-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 16px; }
 .exam-chart-column { min-width: 0; }
 .exam-findings-panel { min-width: 0; padding: 16px; border: 1px solid #e4e7ec; border-radius: 12px; background: #fcfcfd; }
@@ -255,4 +267,20 @@
 }
 @media (max-width: 760px) {
   .clinical-alerts, .clinical-facts { grid-template-columns: 1fr; }
+}
+.document-viewer-loading { display: flex; justify-content: center; align-items: center; min-height: 180px; border: 1px dashed #d9d9d9; border-radius: 8px; margin-bottom: 16px; background: #fafafa; }
+.upload-quick-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.upload-quick-bar-single { grid-template-columns: 1fr; }
+.upload-quick-bar .ant-form-item { margin-bottom: 12px; }
+.upload-optional-collapse { margin-top: 8px; border: 1px solid #e4e7ec; border-radius: 8px; background: #f8fafc; }
+.upload-row-file { display: flex; align-items: center; gap: 10px; }
+.upload-row-file-clickable { cursor: pointer; }
+.upload-row-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; flex-shrink: 0; }
+.upload-row-pdf-badge { width: 40px; height: 40px; border-radius: 6px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+.upload-inline-preview { margin-top: 14px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.upload-inline-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.upload-inline-preview img, .upload-inline-preview iframe { width: 100%; max-height: 42vh; object-fit: contain; display: block; }
+.upload-inline-preview iframe { height: 42vh; border: 0; }
+@media (max-width: 680px) {
+  .upload-quick-bar { grid-template-columns: 1fr; }
 }

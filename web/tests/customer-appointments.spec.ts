@@ -118,7 +118,7 @@ test('slot race keeps original booking and entered reason, reloads slots for rev
   await page.goto('/customer/appointments/AP-WEB-TEST');
   const dialog = await reviewMove(page);
   await dialog.getByRole('button', { name: 'Xác nhận đổi lịch', exact: true }).click();
-  await expect(dialog.getByText('MSG29: Lịch hẹn cũ vẫn được giữ nguyên.')).toBeVisible();
+  await expect(dialog.getByText('Lịch hẹn cũ vẫn được giữ nguyên.', { exact: true })).toBeVisible();
   await expect(dialog.getByLabel('Lý do', { exact: true })).toHaveValue('SYNTHETIC change');
   await expect(dialog.getByRole('button', { name: 'Xem lại', exact: true })).toBeDisabled();
   await expect(page.getByText(formatTime(original.start), { exact: true }).first()).toBeVisible();
@@ -153,7 +153,7 @@ test('stale version requires reload instead of allowing another confirmation', a
   await page.goto('/customer/appointments/AP-WEB-TEST');
   const dialog = await reviewMove(page);
   await dialog.getByRole('button', { name: 'Xác nhận đổi lịch', exact: true }).click();
-  await expect(dialog.getByText('MSG41: Dữ liệu đã thay đổi.')).toBeVisible();
+  await expect(dialog.getByText('Dữ liệu đã thay đổi.', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: /Xác nhận đổi lịch$/ })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Tải lại lịch hẹn', exact: true }).click();
   await expect(dialog).not.toBeVisible();

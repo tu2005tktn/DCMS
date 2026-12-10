@@ -85,7 +85,6 @@ export default function SupportInboxPage() {
     return <Card>
       <Empty description={<>
         <Typography.Title level={4} style={{ marginTop: 8 }}>Không có quyền truy cập</Typography.Title>
-        <Typography.Paragraph type="secondary">Màn hình Hộp thư hỗ trợ chỉ dành cho nhân viên DCMS.</Typography.Paragraph>
       </>} />
     </Card>;
   }

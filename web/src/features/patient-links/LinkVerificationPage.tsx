@@ -5,6 +5,7 @@ import { useAuth } from '../authentication/AuthContext';
 import ReviewDrawer from './ReviewDrawer';
 import FamilyRecordReviews from './FamilyRecordReviews';
 import { formatTime, statusColors, statusLabels, type LinkQueueItem, type LinkQueuePage, type LinkStatus } from './types';
+import { errorMessage } from '../../services/errors';
 
 type Filters = { status: LinkStatus | 'ALL'; from: string; to: string; keyword: string };
 const initialFilters: Filters = { status: 'PENDING', from: '', to: '', keyword: '' };
@@ -35,7 +36,7 @@ function SelfLinkQueue() {
     setBusy(true); setError(null);
     api<LinkQueuePage>(`/api/patient-link-reviews?${query}`)
       .then(result => { if (active) setData(result); })
-      .catch(failure => { if (active) { setError((failure as Error).message); void auth.refresh().catch(() => {}); } })
+      .catch(failure => { if (active) { setError(errorMessage(failure)); void auth.refresh().catch(() => {}); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [filters, page, pageSize, revision]);

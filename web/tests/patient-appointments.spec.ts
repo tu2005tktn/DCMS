@@ -105,7 +105,7 @@ test('tab shows the nearest unperformed plan item, jumps to the first day the de
   await expect(drawer.getByText(/Gợi ý ngày gần nhất/)).toHaveCount(0);
   expect(sent.filter(x => x.command === 'availability').every(x => x.dentistId === '5')).toBe(true);
   await drawer.getByRole('button', { name: '09:00', exact: true }).click();
-  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0912345678');
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0912345678');
   await expect(drawer.getByRole('button', { name: 'Xác nhận đặt lịch' })).toBeDisabled();
   expect(sent.some(value => value.command === 'appointment')).toBe(false);
   await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
@@ -137,7 +137,7 @@ test('only days within 4 days of the planned date are offered, nearest first wit
   expect(sent.filter(x => x.command === 'availability').every(x => x.date >= '2099-01-06' && x.date <= '2099-01-14')).toBe(true);
   await days.getByRole('button', { name: /12\/01\/2099/ }).click();
   await drawer.getByRole('button', { name: '09:00', exact: true }).click();
-  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0912345678');
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0912345678');
   await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
   await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
   const sync = page.getByRole('dialog').filter({ hasText: 'Cập nhật ngày dự kiến theo lịch hẹn' });
@@ -166,7 +166,7 @@ test('keeping the planned dates after booking sends no update', async ({ page })
   await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
   const drawer = page.getByRole('dialog').filter({ hasText: 'Đặt lịch theo kế hoạch điều trị' });
   await drawer.getByRole('button', { name: '09:00', exact: true }).click();
-  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0912345678');
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0912345678');
   await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
   await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
   const sync = page.getByRole('dialog').filter({ hasText: 'Cập nhật ngày dự kiến theo lịch hẹn' });
@@ -217,7 +217,7 @@ test('booking network retry preserves patient consent and the request key', asyn
   await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
   const drawer = page.getByRole('dialog').filter({ hasText: 'Đặt lịch theo kế hoạch điều trị' });
   await drawer.getByRole('button', { name: '09:00', exact: true }).click();
-  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0912345678');
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0912345678');
   await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
   await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
   await expect(drawer.getByRole('alert')).toBeVisible();
@@ -236,7 +236,7 @@ test('edited appointment duration reloads slots and books the dossier with that 
   const duration = drawer.getByRole('spinbutton', { name: 'Thời lượng (phút)', exact: true });
   await expect(duration).toHaveValue('30');
   await drawer.getByRole('button', { name: '09:00', exact: true }).click();
-  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0912345678');
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0912345678');
   await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
   await duration.fill('37');
   await expect(drawer.getByRole('button', { name: 'Xác nhận đặt lịch' })).toBeDisabled();
@@ -291,6 +291,53 @@ test('a late response for the previous duration cannot replace the new slots', a
   await expect(drawer.getByText(/09:00–10:00/)).toBeVisible();
 });
 
+test('clinic assistant with appointments.create can see NextVisitPanel and book without treatment permissions or calling planned-date-preview', async ({ page }) => {
+  const sent: any[] = [];
+  let previewCalled = false;
+  let booked = false;
+  const candidate = { dossierId: 'd1', dossierCode: 'DT-001', itemId: 'i1', serviceId: 3, serviceName: 'Trám răng', region: '26',
+    estimatedStart: '2099-01-10', durationMinutes: 30, dentistId: 5, dentistName: 'Bác sĩ A', branchId: 1, status: 'Ready',
+    appointment: null, targetOn: '2099-01-10', windowFrom: '2099-01-06', windowTo: '2099-01-14' };
+  await page.addInitScript(() => sessionStorage.setItem('dcms.web.access-token', 'fixture'));
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url()), method = route.request().method();
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname === '/api/auth/me') return json({ id: 3, userName: 'assistant', fullName: 'Assistant', accountType: 'Staff',
+      roles: ['ClinicAssistant'], effectiveRoles: ['ClinicAssistant'], permissions: ['patients.read', 'appointments.read', 'appointments.create'], hasVerifiedPatientLink: false });
+    if (url.pathname === '/api/patients/7') return json({ id: 7, patientCode: 'P-FIXTURE', fullName: 'Synthetic patient',
+      isArchived: false, createdAt: '2026-10-19T00:00:00Z', updatedAt: '2026-10-19T00:00:00Z', version: 1, link: {}, intakeHistory: [] });
+    if (url.pathname === '/api/patients/7/appointments') return json({ items: [], total: 0, page: 1, pageSize: 20 });
+    if (url.pathname === '/api/patients/7/next-visit-candidates') {
+      return json({ items: [booked ? { ...candidate, status: 'Booked', appointment: { id: 'ap-1', code: 'AP-NEXT', startAt: '2099-01-12T02:00:00Z' } } : candidate] });
+    }
+    if (url.pathname === '/api/availability') {
+      const day = url.searchParams.get('date') ?? '';
+      const slots = day === '2099-01-12' ? [{ start: '2099-01-12T02:00:00Z', end: '2099-01-12T02:30:00Z', chairId: 1,
+        dentistId: 5, assistantId: null, scheduleVersion: 1, assistantScheduleVersion: null, bookingSettingsVersion: 1 }] : [];
+      return json({ slots });
+    }
+    if (url.pathname.includes('/planned-date-preview')) { previewCalled = true; return json({ code: 'MSG05', message: 'Không có quyền.' }, 403); }
+    if (url.pathname === '/api/appointments' && method === 'POST') {
+      sent.push(route.request().postDataJSON()); booked = true;
+      return json({ appointmentId: 'ap-1', code: 'AP-NEXT', version: 1, status: 'Confirmed', startAt: '2099-01-12T02:00:00Z', endAt: '2099-01-12T02:30:00Z',
+        notification: { code: 'MSG24', message: 'Đã đặt lịch.' } });
+    }
+    return json({});
+  });
+  await page.goto('/patients/7');
+  await page.getByRole('tab', { name: 'Lịch hẹn', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Hạng mục kế tiếp cần hẹn' })).toBeVisible();
+  await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
+  const drawer = page.getByRole('dialog').filter({ hasText: 'Đặt lịch theo kế hoạch điều trị' });
+  await drawer.getByRole('button', { name: '09:00', exact: true }).click();
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0912345678');
+  await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
+  await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
+  await expect(drawer).toBeHidden();
+  expect(previewCalled).toBe(false);
+  expect(sent[0]).toMatchObject({ kind: 'FollowUp', dossierId: 'd1', serviceId: 3, dentistId: 5, durationMinutes: 30, patientConsentConfirmed: true });
+});
+
 test('changing duration after a lost booking response uses a new request key and keeps the instruction', async ({ page }) => {
   const sent = await setupNextVisit(page); const requests: any[] = [];
   await page.route('**/api/appointments', async route => {
@@ -302,7 +349,7 @@ test('changing duration after a lost booking response uses a new request key and
   await page.getByRole('button', { name: 'Đặt lịch', exact: true }).click();
   const drawer = page.getByRole('dialog').filter({ hasText: 'Đặt lịch theo kế hoạch điều trị' });
   await drawer.getByRole('button', { name: '09:00', exact: true }).click();
-  await drawer.getByLabel('SĐT (10 số) hoặc email').fill('0912345678');
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ').fill('0912345678');
   await drawer.getByRole('checkbox', { name: 'Đã có sự đồng ý của bệnh nhân', exact: true }).check();
   await drawer.getByRole('button', { name: 'Xác nhận đặt lịch' }).click();
   await expect(drawer.getByRole('alert')).toBeVisible();

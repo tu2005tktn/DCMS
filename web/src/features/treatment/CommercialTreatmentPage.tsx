@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 import type { ServicePrice } from './types';
 import { money } from './types';
 import './treatment.css';
+import { errorMessage } from '../../services/errors';
 
 export default function CommercialTreatmentPage() {
   const has = usePermissions();
@@ -23,7 +24,7 @@ export default function CommercialTreatmentPage() {
     let active = true;
     api<ServicePrice[]>('/api/service-prices')
       .then(catalog => { if (active) { setPrices(catalog); setError(null); } })
-      .catch(failure => { if (active) setError((failure as Error).message); });
+      .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
   }, []);
 
@@ -36,7 +37,7 @@ export default function CommercialTreatmentPage() {
           referenceUnitPriceVnd: values.referenceUnitPriceVnd ?? null, unit: values.unit, requestKey: requestKey.current }) });
       requestKey.current = crypto.randomUUID(); setPriceEditing(null); setNotice('Đã cập nhật giá tham chiếu. Kế hoạch cũ giữ nguyên snapshot.');
       await reload();
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
 
@@ -57,7 +58,9 @@ export default function CommercialTreatmentPage() {
       <Form form={priceForm} layout="vertical" onFinish={values => void savePrice(values)}>
         <Form.Item name="unit" label="Đơn vị dịch vụ"><Select options={['lần','răng','hàm','gói','g','ml'].map(v => ({ value: v, label: v }))} /></Form.Item>
         <Form.Item name="referenceUnitPriceVnd" label="Giá tham chiếu mỗi đơn vị (VND)">
-          <InputNumber min={0} precision={0} className="treatment-number-full" /></Form.Item>
+          <InputNumber<number> min={0} precision={0} decimalSeparator="," className="treatment-number-full"
+            formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+            parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} /></Form.Item>
       </Form></Modal>
   </main>;
 }

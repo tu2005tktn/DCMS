@@ -4,6 +4,7 @@ import { ApiError } from '../../services/api';
 import { customerCareApi } from './customerCare.api';
 import { channelLabels, clinicTime, contactResultChoices, contactResultLabels, customerCode, statusColors, statusLabels, type CareStaff, type CareTaskDetail,
   type CareWorklistItem } from './types';
+import { errorMessage } from '../../services/errors';
 
 // S60 ngăn chi tiết (docs/specs/S60-CUSTOMER-CARE-WEB.vi.md §5). A contact never sends a message, books or completes clinical work.
 type ContactValues = { channel: string; result: string; nextAction?: string };
@@ -21,7 +22,7 @@ export default function CareTaskDrawer({ item, staff, canManage, onClose, onEdit
   useEffect(() => {
     if (!item) { setDetail(null); return; }
     let live = true; setLoadError(undefined); setError(undefined);
-    customerCareApi.detail(item.task.id).then(d => { if (live) setDetail(d); }).catch(e => { if (live) { setDetail(null); setLoadError((e as Error).message); } });
+    customerCareApi.detail(item.task.id).then(d => { if (live) setDetail(d); }).catch(e => { if (live) { setDetail(null); setLoadError(errorMessage(e)); } });
     return () => { live = false; };
   }, [item?.task.id, revision]);
   useEffect(() => { keys.current = {}; form.resetFields(); form.setFieldsValue({ channel: 'Phone' }); }, [item?.task.id]);

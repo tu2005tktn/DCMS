@@ -88,7 +88,9 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(x => x.Id, ct);
         return new(await db.Set<SchedulingBranch>().Where(x => branches.Contains(x.Id)).Select(x => new BranchOption(x.Id, x.Name)).ToArrayAsync(ct),
             members.Select(x => new EmployeeOption(x.EmployeeId, x.BranchId, employees[x.EmployeeId].FullName, true, false, false)).ToArray(), [],
-            await db.Set<SchedulingService>().Where(x => branches.Contains(x.BranchId) && x.Active && x.PublicBookable && x.IsInitialExamination).Select(x => new ServiceOption(x.Id, x.BranchId, "Khám", x.PublicDurationMinutes)).ToArrayAsync(ct));
+            await db.Set<SchedulingService>().Where(x => branches.Contains(x.BranchId) && x.Active && x.PublicBookable)
+                .OrderByDescending(x => x.IsInitialExamination).ThenBy(x => x.Name)
+                .Select(x => new ServiceOption(x.Id, x.BranchId, x.IsInitialExamination ? "Khám" : x.Name, x.PublicDurationMinutes)).ToArrayAsync(ct));
     }
     private async Task Lock(CancellationToken ct) => await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(90403)", ct);
 
@@ -146,19 +148,19 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         var service = q.ServiceId.HasValue
             ? await db.Set<SchedulingService>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == q.ServiceId && x.BranchId == q.BranchId && x.Active, ct)
             : null;
-        if ((q.ServiceId.HasValue && service == null) || (isPublic && (service == null || !service.IsInitialExamination || !service.PublicBookable || service.PublicDurationMinutes != q.DurationMinutes))) throw Error("MSG40");
+        if ((q.ServiceId.HasValue && service == null) || (isPublic && (service == null || !service.PublicBookable || service.PublicDurationMinutes != q.DurationMinutes))) throw Error("MSG40");
     }
-    private async Task<AvailabilityResult> Query(AvailabilityQuery q, bool isPublic, CancellationToken ct, RecurringCommand? recurringDraft = null)
+    private async Task<AvailabilityResult> Query(AvailabilityQuery q, bool isPublic, CancellationToken ct)
     {
         await ValidateQuery(q, isPublic, ct);
         var slots = new List<AvailabilitySlot>();
         // Load resources once per query; candidate starts all share the same resource snapshot.
-        var data = await Load(q, ct, recurringDraft);
+        var data = await Load(q, ct);
         var now = clock.GetUtcNow();
         foreach (var minute in CandidateMinutes(q, data))
         {
             var start = Local(q.Date, minute);
-            if (recurringDraft == null && start <= now) continue; // never offer slots that already passed
+            if (start <= now) continue; // never offer slots that already passed
             var slot = Evaluate(q, isPublic, start, null, null, null, data);
             if (slot != null) slots.Add(slot);
         }

@@ -2,6 +2,7 @@ import { Alert, AutoComplete, Button, Checkbox, Input, InputNumber, Modal, Selec
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../services/api';
 import { clinicToday } from '../appointments/types';
+import { genderLabels, type Gender } from '../patients/types';
 import './labOrder.css';
 
 // Phiếu labo của một dòng quá trình điều trị. Quy tắc: docs/specs/LAB-ORDER.md.
@@ -34,7 +35,8 @@ const fromOrder = (o: Order): Form => ({ code: o.code ?? '', orderedOn: o.ordere
   labWorkTypeId: o.labWorkTypeId ?? undefined, workName: o.workName, marginOuter: o.marginOuter ?? undefined, marginInner: o.marginInner ?? undefined, marginSide: o.marginSide ?? undefined,
   bridgeShapes: o.bridgeShapes, isChild: o.isChild, teeth: o.teeth, shade: o.shade, note: o.note ?? '', material: o.material ?? '', quantity: o.quantity, totalFeeVnd: o.totalFeeVnd,
   paidVnd: o.paidVnd, warranty: o.warranty ?? '' });
-const gender = (g: string | null) => g === 'Male' ? 'Nam' : g === 'Female' ? 'Nữ' : g ? 'Khác' : '—';
+// Patients store MALE / FEMALE / OTHER (patients/types.ts).
+const gender = (g: string | null) => g ? genderLabels[g as Gender] ?? g : '—';
 
 export default function LabOrderModal({ dossierId, activityId, serviceName, canEdit, onClose, onSaved }: {
   dossierId: string; activityId: string; serviceName: string; canEdit: boolean; onClose: () => void; onSaved: () => void;
@@ -42,6 +44,7 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
   const url = `/api/dossiers/${dossierId}/sheet-activities/${activityId}/lab-order`;
   const [ctx, setCtx] = useState<Context>(), [form, setForm] = useState<Form>(), [initial, setInitial] = useState(''), [loadError, setLoadError] = useState<string>();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>(), [attempt, setAttempt] = useState(0), [submitted, setSubmitted] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false), [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => {
     let current = true; setCtx(undefined); setLoadError(undefined);
     api<Context>(url).then(c => { if (!current) return; const f = c.order ? fromOrder(c.order) : blank(c); setCtx(c); setForm(f); setInitial(JSON.stringify(f)); })
@@ -70,8 +73,9 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
   }
   function toggle(list: string[], value: string) { return list.includes(value) ? list.filter(x => x !== value) : [...list, value]; }
   function close() {
-    if (!dirty || busy) { if (!busy) onClose(); return; }
-    Modal.confirm({ title: 'Phiếu labo có thay đổi chưa lưu. Đóng không lưu?', okText: 'Đóng không lưu', cancelText: 'Ở lại', onOk: onClose });
+    if (busy) return;
+    if (!dirty) { onClose(); return; }
+    setConfirmClose(true);
   }
   async function save() {
     if (!canEdit || busy) return;
@@ -98,15 +102,22 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
   const lock = !canEdit || busy;
   const err = (key: string) => submitted && problems[key] ? <div className="lab-order-error" role="alert">{problems[key]}</div> : null;
   const field = (label: string, node: React.ReactNode, key?: string, cls?: string) => <div className={`lab-order-field ${cls ?? ''}`}><label>{label}</label><div>{node}{key && err(key)}</div></div>;
-  return <Modal open width={960} className="lab-order-modal" title={null} footer={null} closable={false} maskClosable={false} onCancel={close} destroyOnClose>
-    {loadError ? <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => setAttempt(a => a + 1)}>Thử lại</Button>} />
-      : !ctx || !form ? <Skeleton active /> : <div className="lab-order-form">
-      <div className="lab-order-actions lab-order-noprint">
-        <Button onClick={() => window.print()}>IN</Button>
-        {canEdit && ctx.order && <Button danger disabled={busy} onClick={() => Modal.confirm({ title: 'Xóa phiếu labo này?', okText: 'Xóa', okButtonProps: { danger: true }, cancelText: 'Không', onOk: remove })}>XÓA</Button>}
-        {canEdit && <Button type="primary" loading={busy} onClick={() => void save()}>LƯU LẠI</Button>}
-        <Button aria-label="Đóng" onClick={close}>✕</Button>
+  return <>
+    <Modal open width={960} className="lab-order-modal" wrapClassName="lab-order-print-wrap" title={null} footer={null} closable={false} maskClosable={!busy} keyboard={!busy} onCancel={close} destroyOnClose>
+      {loadError ? <div>
+        <div className="lab-order-actions lab-order-noprint"><Button aria-label="Đóng" onClick={onClose}>✕</Button></div>
+        <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => setAttempt(a => a + 1)}>Thử lại</Button>} />
       </div>
+        : !ctx || !form ? <div>
+          <div className="lab-order-actions lab-order-noprint"><Button aria-label="Đóng" onClick={onClose}>✕</Button></div>
+          <Skeleton active />
+        </div> : <div className="lab-order-form">
+        <div className="lab-order-actions lab-order-noprint">
+          <Button onClick={() => window.print()}>IN</Button>
+          {canEdit && ctx.order && <Button danger disabled={busy} onClick={() => setConfirmDelete(true)}>XÓA</Button>}
+          {canEdit && <Button type="primary" loading={busy} onClick={() => void save()}>LƯU LẠI</Button>}
+          <Button aria-label="Đóng" onClick={close}>✕</Button>
+        </div>
       <div className="lab-order-head">
         <h2>PHIẾU LABO</h2>
         <div className="lab-order-head-fields">
@@ -144,10 +155,15 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
       <div className="lab-order-money">
         <label>Chất liệu<AutoComplete aria-label="Chất liệu" disabled={lock} style={{ width: 150 }} options={materials} value={form.material} onChange={material => set({ material })} /></label>
         <label>Số lượng<InputNumber aria-label="Số lượng" min={1} max={999} precision={0} disabled={lock} value={form.quantity} onChange={v => set({ quantity: v ?? 1 })} /></label>
-        <label>Tổng phí (₫)<InputNumber aria-label="Tổng phí" min={0} precision={0} disabled={lock} style={{ width: 140 }} formatter={dots} parser={undot} value={form.totalFeeVnd} onChange={v => set({ totalFeeVnd: v ?? 0 })} />{err('paidVnd')}</label>
-        <label>Đã trả (₫)<InputNumber aria-label="Đã trả" min={0} precision={0} disabled={lock} style={{ width: 140 }} formatter={dots} parser={undot} value={form.paidVnd} onChange={v => set({ paidVnd: v ?? 0 })} /></label>
+        <label>Tổng phí (₫)<InputNumber<number> aria-label="Tổng phí" min={0} precision={0} decimalSeparator="," disabled={lock} style={{ width: 140 }} formatter={dots} parser={undot} value={form.totalFeeVnd} onChange={v => set({ totalFeeVnd: v ?? 0 })} />{err('paidVnd')}</label>
+        <label>Đã trả (₫)<InputNumber<number> aria-label="Đã trả" min={0} precision={0} decimalSeparator="," disabled={lock} style={{ width: 140 }} formatter={dots} parser={undot} value={form.paidVnd} onChange={v => set({ paidVnd: v ?? 0 })} /></label>
       </div>
       {field('Bảo hành', <Input aria-label="Bảo hành" maxLength={100} disabled={lock} placeholder="Ví dụ: Trọn đời, 7 năm, 24 tháng..." value={form.warranty} onChange={e => set({ warranty: e.target.value })} />)}
     </div>}
-  </Modal>;
+    </Modal>
+    <Modal open={confirmClose} title="Phiếu labo có thay đổi chưa lưu. Đóng không lưu?" okText="Đóng không lưu" cancelText="Ở lại"
+      onCancel={() => setConfirmClose(false)} onOk={() => { setConfirmClose(false); onClose(); }} />
+    <Modal open={confirmDelete} title="Xóa phiếu labo này?" okText="Xóa" okButtonProps={{ danger: true, loading: busy }} cancelText="Không"
+      onCancel={() => setConfirmDelete(false)} onOk={() => { setConfirmDelete(false); void remove(); }} />
+  </>;
 }

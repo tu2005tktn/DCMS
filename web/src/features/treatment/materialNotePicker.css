@@ -1,27 +1,22 @@
+/* Modal "Vật liệu dùng". Ô ghi chú có nút vật liệu trong bảng phiếu nằm ở treatmentSheet.css. */
+.material-note-modal .ant-modal-title { font-size: 17px; }
+.material-note-modal .ant-modal-body > p:first-child { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #eff4ff; color: #344054; }
+.material-note-modal .ant-modal-body > .ant-alert { margin-bottom: 12px; }
 .material-note-columns, .material-note-line { display: grid; grid-template-columns: minmax(0,1fr) 130px 36px; gap: 10px; align-items: start; }
-.material-note-columns { font-weight: 600; margin: 18px 0 8px; }
-.material-note-line { margin-bottom: 12px; }
+.material-note-columns { margin: 16px 0 8px; padding: 8px 10px; border-radius: 8px; background: #f8fafc; color: #667085; font-size: 12px; font-weight: 600; }
+.material-note-line { margin-bottom: 10px; padding: 0 10px; }
 .material-note-select { min-width: 0; }
 .material-note-select .ant-select, .material-note-line > .ant-input-number { width: 100%; }
+.material-note-line > .ant-input-number { border-radius: 8px; }
 .material-note-line-error { grid-column: 1 / -1; color: #b42318; }
-.material-note-help { color: #667085; margin-top: 16px; margin-bottom: 0; }
+.material-note-modal .ant-modal-body > .ant-btn { margin: 4px 0 0 10px; border-style: dashed; border-radius: 8px; color: #175cd3; border-color: #c7d7fe; background: #eff4ff; }
+.material-note-help { color: #667085; margin-top: 16px; margin-bottom: 0; font-size: 12.5px; }
 .material-note-select .ant-alert { margin-top: 8px; }
 .material-note-select-footer { text-align: center; padding: 4px; }
-.material-note-modal .ant-modal-body > .ant-alert { margin-bottom: 12px; }
-.treatment-sheet-note-input { display: flex; gap: 3px; align-items: flex-start; }
-.treatment-sheet-note-input > .ant-form-item { min-width: 0; flex: 1; }
-.treatment-sheet-note-input .material-note-trigger.ant-btn { flex: 0 0 28px; min-width: 28px; height: 28px; padding: 3px; }
-/* Saved rows: icon sits in the top-right corner of the note cell. */
-.treatment-sheet-actual-table .treatment-sheet-note-input { position: relative; display: block; padding-right: 32px; min-height: 28px; }
-.treatment-sheet-actual-table .treatment-sheet-note-input .material-note-trigger.ant-btn { position: absolute; top: 0; right: 0; }
 @media(max-width:600px) {
   .material-note-columns, .material-note-line { grid-template-columns: minmax(0,1fr) 90px 32px; gap: 6px; }
   .material-note-columns { font-size: 12px; }
+  .material-note-line { padding: 0; }
 }
 
 .material-note-select-popup .ant-select-item-option-content { white-space: normal; overflow-wrap: anywhere; }
-.treatment-sheet-actual-table td:nth-child(4) { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-.treatment-sheet-lab-cell { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
-.treatment-sheet-lab-cell > span { min-width: 0; overflow-wrap: anywhere; }
-.treatment-sheet-lab-cell .lab-order-trigger.ant-btn { flex: 0 0 28px; min-width: 28px; height: 28px; padding: 3px; }

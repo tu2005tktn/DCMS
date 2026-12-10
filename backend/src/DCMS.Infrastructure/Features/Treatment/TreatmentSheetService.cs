@@ -142,7 +142,7 @@ public sealed partial class TreatmentDossierService
             foreach (var row in rows)
             {
                 try {
-                    var input = new SheetRow(row.Date, row.ServiceId, dossier.DentistId, JsonSerializer.Deserialize<string[]>(row.TeethJson), 1, row.CostVnd, row.Note, row.AssistantId,
+                    var input = new SheetRow(null, row.ServiceId, dossier.DentistId, [], 1, row.CostVnd, row.Note, null,
                         null, "VND", 0, null, row.CostVnd, null, row.EstimatedMinutes);
                     // Reuse all sheet limits, not just the catalog's more permissive tooth limits.
                     input = ReadRow(JsonSerializer.SerializeToElement(input, Json));
@@ -205,7 +205,7 @@ public sealed partial class TreatmentDossierService
             where member.BranchId == dossier.BranchId && member.Active
             select new SheetMember(staff.Id, staff.FullName, member.CanDentist)).ToListAsync(ct);
         var visits = await db.Visits.AsNoTracking().Where(x => x.PatientId == dossier.PatientId && x.BranchId == dossier.BranchId
-            && x.Status == "InProgress" && x.DentistId == employee)
+            && (x.Status == "InProgress" || x.Status == "Queued" && x.Purpose == "TreatmentContinuation") && x.DentistId == employee)
             .OrderByDescending(x => x.ArrivalAt)
             .Select(x => new SheetVisit(x.Id, x.Version, x.ArrivalAt, x.DentistId)).ToListAsync(ct);
         var actions = new List<string>();

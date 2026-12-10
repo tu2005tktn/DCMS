@@ -1,0 +1,73 @@
+/* Shared A4 portrait print sheet for clinical forms (phiếu đồng ý điều trị, phiếu chỉ định cận lâm sàng).
+   The modal gets className="print-sheet-modal" and wrapClassName="print-sheet-wrap"; .print-noprint is screen only. */
+.print-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 12px; }
+.print-loading { display: grid; place-items: center; min-height: 200px; }
+.print-edit { margin-bottom: 14px; }
+.print-edit-fields { display: grid; gap: 10px; }
+.print-edit-fields > label { display: grid; gap: 4px; font-weight: 500; }
+.print-edit-fields p { margin: 0; color: #475467; font-size: 13px; }
+.print-pages { display: grid; gap: 18px; }
+.print-sheet {
+  padding: 22px 26px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff;
+  color: #101828; font-family: "Times New Roman", Times, serif; font-size: 14px; line-height: 1.45;
+}
+.print-sheet p { margin: 0; }
+.print-sheet h3 { margin: 10px 0 4px; font-family: inherit; font-size: 14.5px; font-weight: 700; }
+.print-head { display: flex; justify-content: space-between; gap: 24px; }
+.print-unit { max-width: 65%; }
+.print-book { text-align: right; font-size: 13px; }
+.print-title { margin: 12px 0 6px; text-align: center; }
+.print-title h2 { margin: 0; font-family: inherit; font-size: 20px; font-weight: 700; letter-spacing: .5px; }
+.print-copy { font-size: 12px; font-style: italic; color: #475467; }
+.print-line { margin: 3px 0 !important; }
+.print-line > span:first-child { color: #344054; }
+.print-dots, .print-empty { color: #98a2b3; letter-spacing: 1px; }
+.print-text { margin: 3px 0 !important; text-align: justify; white-space: pre-line; }
+.print-table { width: 100%; margin: 6px 0; border-collapse: collapse; font-size: 13px; }
+.print-table th, .print-table td { padding: 4px 6px; border: 1px solid #98a2b3; text-align: left; vertical-align: top; }
+.print-table th:first-child, .print-table td:first-child { width: 38px; text-align: center; }
+.print-table .num { text-align: right; white-space: nowrap; }
+.print-table tr { break-inside: avoid; }
+.print-clauses { margin: 2px 0 4px; padding-left: 20px; text-align: justify; }
+.print-clauses li { margin: 2px 0; }
+.print-date { margin-top: 10px !important; text-align: right; }
+.print-signs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; text-align: center; font-size: 13px; break-inside: avoid; }
+.print-signs > div { display: grid; grid-template-rows: 22px 18px 72px auto; align-items: start; }
+.print-signs em { font-size: 11.5px; color: #475467; }
+.print-sign-name { grid-row: 4; font-weight: 600; }
+.print-signs-right > div { grid-column: 2; }
+.print-table small { color: #475467; }
+
+@media screen and (max-width: 700px) {
+  .print-sheet { padding: 14px; font-size: 13px; }
+  .print-head { display: block; }
+  .print-unit { max-width: none; }
+  .print-book { margin-top: 8px; text-align: left; }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  /* The modal is portalled under <body>: drop every other top-level block (the page behind would add blank pages)
+     and hide the mask/chrome. The visible rule repeats body:has(...) so it outranks the hidden one. */
+  body:has(.print-sheet-modal) { overflow: visible !important; }
+  body:has(.print-sheet-modal) > :not(:has(.print-sheet-modal)) { display: none !important; }
+  body:has(.print-sheet-modal) * { visibility: hidden !important; }
+  body:has(.print-sheet-modal) .print-sheet-modal, body:has(.print-sheet-modal) .print-sheet-modal * { visibility: visible !important; }
+  .print-sheet-wrap { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; overflow: visible !important; }
+  .print-sheet-modal .ant-modal-body { max-height: none !important; overflow: visible !important; }
+  .print-sheet-modal { position: absolute !important; inset: 0 auto auto 0; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; top: 0 !important; }
+  .print-sheet-modal .ant-modal-content { box-shadow: none !important; padding: 0 !important; }
+  .print-sheet-modal .ant-modal-close, .print-noprint { display: none !important; }
+  .print-pages { display: block; }
+  /* Compact enough for one A4 page per copy with a plan of up to about eight lines. */
+  .print-sheet { border: none; padding: 0; font-size: 12.5px; line-height: 1.35; }
+  .print-sheet h3 { margin: 6px 0 2px; font-size: 13px; }
+  .print-title { margin: 6px 0 2px; }
+  .print-title h2 { font-size: 18px; }
+  .print-table { margin: 4px 0; font-size: 12px; }
+  .print-table th, .print-table td { padding: 2px 5px; }
+  .print-clauses li { margin: 1px 0; }
+  .print-date { margin-top: 6px !important; }
+  .print-signs > div { grid-template-rows: 20px 16px 58px auto; }
+  .print-sheet + .print-sheet { break-before: page; }
+}

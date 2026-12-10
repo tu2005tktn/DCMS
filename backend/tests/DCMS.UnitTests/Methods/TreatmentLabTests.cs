@@ -1,6 +1,7 @@
 using DCMS.Application.Common;
 using DCMS.Application.Features.Settings;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Scheduling;
@@ -17,7 +18,7 @@ namespace DCMS.UnitTests.Methods;
 
 /// <summary>
 /// Method-level tests of the lab-order part of TreatmentDossierService (TreatmentLabOrders.cs, TreatmentLabWork.cs):
-/// LabOrdersAsync, LabOrderContextAsync, SaveLabOrderAsync, DeleteLabOrderAsync, LabWorkAsync, LabWorkHistoryAsync, ChangeLabStatusAsync
+/// LabOrdersAsync, LabOrderContextAsync, SaveLabOrderAsync, DeleteLabOrderAsync, LabWorkAsync, ChangeLabStatusAsync
 /// and helpers (IsOverdue, WithPatientPayment, LabPatientPaymentsAsync, PatientPaidLabAsync).
 /// </summary>
 [Collection(PostgresCollection.Name)]
@@ -27,9 +28,10 @@ public sealed class TreatmentLabTests
     private static readonly DateTimeOffset Now = new(2030, 1, 10, 2, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Today = new(2030, 1, 10);
 
-    private sealed class LabAccess(int[] branches, params string[] denied) : ISettingsAccess
+    // Branch scope is per actor: the service authorizes by the access group's branches (grant-driven staff).
+    private sealed class LabAccess(Func<int, int[]> branchesOf, params string[] denied) : ISettingsAccess
     {
-        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, false, [], [], branches)); // role-based staff: branch membership decides
+        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, true, [], [], branchesOf(actorId)));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
             denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
@@ -44,7 +46,7 @@ public sealed class TreatmentLabTests
         public DcmsDbContext Db => Pg.Db;
         public ValueTask DisposeAsync() => Pg.DisposeAsync();
         public TreatmentDossierService Svc(int[]? branches = null, params string[] denied) =>
-            new(Db, CreateTestKit.NewRoleUserManager(Db), new TestClock(Now), new UnavailableTreatmentFinancialSummaryPort(), null!, new LabAccess(branches ?? [N], denied));
+            new(Db, CreateTestKit.NewRoleUserManager(Db), new TestClock(Now), new UnavailableTreatmentFinancialSummaryPort(), null!, new LabAccess(id => branches ?? (id == Elsewhere ? [Other] : [N]), denied));
 
         public SaveLabOrderRequest Req(Func<SaveLabOrderRequest, SaveLabOrderRequest>? change = null)
         {
@@ -69,12 +71,8 @@ public sealed class TreatmentLabTests
             tune?.Invoke(o);
             Db.LabOrders.Add(o); await Db.SaveChangesAsync(); return o;
         }
-        public Task Ledger(Guid orderId, long amount, string key = "labLines", string action = "TreatmentCashPayment", Guid? dossier = null, int? patient = null, int? branch = null) =>
-            Db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "AUDIT_LOG" ("StorageId","AuditType","Action","Target","PatientId","BranchId","PayloadJson")
-                VALUES ({Guid.NewGuid()}, 'FinanceLedger', {action}, {(dossier ?? DossierId).ToString()}, {patient ?? PatientId}, {branch ?? N},
-                  CAST({"{\"" + key + "\":[{\"labOrderId\":\"" + orderId + "\",\"amountVnd\":" + amount + "}]}"} AS jsonb))
-                """);
+        public Task Ledger(Guid orderId, long amount, string kind = PaymentKinds.TreatmentPayment, Guid? dossier = null, int? patient = null, int? branch = null) =>
+            Db.AddPaymentAsync(dossier ?? DossierId, patient ?? PatientId, branch ?? N, kind, labs: [(orderId, amount)]);
     }
 
     private static async Task<Env> NewEnv()
@@ -290,7 +288,7 @@ public sealed class TreatmentLabTests
         Assert.DoesNotContain(env.Supplier, empty.Options.Labs.Select(x => x.Id));
         Assert.DoesNotContain(env.InactiveLab, empty.Options.Labs.Select(x => x.Id));
         Assert.Contains(env.Lab, empty.Options.Labs.Select(x => x.Id));
-        var type = Assert.Single(empty.Options.WorkTypes.Where(x => x.Id == env.WorkType));
+        var type = Assert.Single(empty.Options.WorkTypes, x => x.Id == env.WorkType);
         Assert.Equal((400000L, "12 tháng"), (type.ReferencePrice, type.Warranty));
         await env.Save();
         Assert.Equal("Mão sứ", (await env.Svc().LabOrderContextAsync(env.Dentist, env.DossierId, env.ActivityId, default)).Order!.WorkName);
@@ -329,7 +327,7 @@ public sealed class TreatmentLabTests
     {
         await using var env = await NewEnv();
         var dto = await env.Save();
-        await env.Ledger(dto.Id, 1000, key: "labPriority");
+        await env.Ledger(dto.Id, 1000, PaymentKinds.AdvanceReceived);
         await Rejects(() => env.Svc().DeleteLabOrderAsync(env.Dentist, env.DossierId, env.ActivityId, default), 409, "MSG41");
         Assert.True(await env.Db.LabOrders.AnyAsync(x => x.Id == dto.Id));
     }
@@ -411,9 +409,8 @@ public sealed class TreatmentLabTests
         var unpaid = await env.SeedOrder(code: "U", fee: 100000);
         var free = await env.SeedOrder(code: "F", fee: 0);
         var over = await env.SeedOrder(code: "O", fee: 100000);
-        await env.Ledger(paid.Id, 100000); await env.Ledger(partial.Id, 30000); await env.Ledger(partial.Id, 20000, key: "labPriority", action: "AdvanceApplied");
+        await env.Ledger(paid.Id, 100000); await env.Ledger(partial.Id, 30000); await env.Ledger(partial.Id, 20000, PaymentKinds.AdvanceApplied);
         await env.Ledger(over.Id, 250000);                                              // more than the fee -> clamped
-        await env.Ledger(unpaid.Id, 99999, action: "Refund");                           // action not counted
         var stranger = new PatientProfile { PatientCode = "BX" + env.N, FullName = "Người khác", NormalizedName = "NGUOI KHAC", CreatedAt = Now, UpdatedAt = Now };
         env.Db.Patients.Add(stranger); await env.Db.SaveChangesAsync();
         await env.Ledger(unpaid.Id, 99999, patient: stranger.Id);                       // other patient
@@ -424,25 +421,6 @@ public sealed class TreatmentLabTests
         Assert.Equal((0L, "Unpaid"), (items["U"].PatientPaidVnd, items["U"].PatientPaymentStatus));
         Assert.Equal((0L, "NoFee"), (items["F"].PatientPaidVnd, items["F"].PatientPaymentStatus));
         Assert.Equal((100000L, "Paid"), (items["O"].PatientPaidVnd, items["O"].PatientPaymentStatus));
-    }
-
-    // ================= LabWorkHistoryAsync =================
-    [Fact]
-    public async Task LabWorkHistory_UT_LAB_44_returns_logs_newest_first_with_actor_names()
-    {
-        await using var env = await NewEnv();
-        var name = (await env.Db.Employees.SingleAsync(x => x.Id == env.DentistEmp)).FullName;
-        var order = await env.SeedOrder(logs: [
-            new LabOrderStatusLog { ToStatus = "NotSent", ChangedAt = Now.AddHours(-3), ChangedBy = env.Dentist },
-            new LabOrderStatusLog { FromStatus = "NotSent", ToStatus = "Sent", ChangedAt = Now.AddHours(-1), ChangedBy = env.Dentist, Note = "Gửi lab" },
-            new LabOrderStatusLog { FromStatus = "Sent", ToStatus = "Received", ChangedAt = Now.AddHours(-2), ChangedBy = 987654 }]);
-        var logs = await env.Svc().LabWorkHistoryAsync(env.Dentist, order.Id, default);
-        Assert.Equal(["Sent", "Received", "NotSent"], logs.Select(x => x.ToStatus));
-        Assert.Equal((name, "Gửi lab", "NotSent"), (logs[0].ChangedByName, logs[0].Note, logs[0].FromStatus));
-        Assert.Equal("", logs[1].ChangedByName);                                          // unknown account -> empty name
-        await Rejects(() => env.Svc().LabWorkHistoryAsync(env.Dentist, Guid.NewGuid(), default), 404, "MSG42");
-        await Rejects(() => env.Svc(branches: [env.Other]).LabWorkHistoryAsync(env.Dentist, order.Id, default), 404, "MSG42");
-        await Rejects(() => env.Svc(null, "treatment.lab.read").LabWorkHistoryAsync(env.Dentist, order.Id, default), 403, "MSG05");
     }
 
     // ================= ChangeLabStatusAsync =================

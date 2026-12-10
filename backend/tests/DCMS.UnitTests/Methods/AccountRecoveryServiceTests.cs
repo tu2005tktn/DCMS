@@ -18,8 +18,8 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Core method-level tests of AccountRecoveryService (UC-02 password recovery, self-service and Admin-assisted):
-/// RequestAsync, ResendAsync, VerifyAsync, ResetAsync, RequestForAccountAsync, VerifyForAccountAsync, ResetForAccountAsync, and GetStatusAsync. Runs on PostgreSQL.
+/// Core method-level tests of AccountRecoveryService (UC-02 self-service password recovery):
+/// RequestAsync, ResendAsync, VerifyAsync and ResetAsync. Runs on PostgreSQL.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class AccountRecoveryServiceTests
@@ -47,7 +47,6 @@ public sealed class AccountRecoveryServiceTests
         public required CreateTestKit.PostgresDb Pg;
         public required int Tag;
         public required UserManager<ApplicationUser> Users;
-        public required int Admin;
         public readonly RecoverySettings Settings = new() { ResendCooldownMinutes = 0, RateLimitPerAccountPerHour = 1000, RateLimitPerIpPerHour = 1000 };
         public readonly FakeDelivery Delivery = new();
         public readonly MemoryCache Cache = new(new MemoryCacheOptions { SizeLimit = 1000 });
@@ -57,7 +56,7 @@ public sealed class AccountRecoveryServiceTests
         public AccountRecoveryService Svc()
         {
             Db.ChangeTracker.Clear();
-            return new AccountRecoveryService(Db, Users, Delivery, Options.Create(Settings), Cache, NullLogger<AccountRecoveryService>.Instance, new CreateTestKit.AllowAll());
+            return new AccountRecoveryService(Db, Users, Delivery, Options.Create(Settings), Cache, NullLogger<AccountRecoveryService>.Instance);
         }
 
         public string UserName(int i) => $"rcv{Tag}u{i}";
@@ -110,9 +109,7 @@ public sealed class AccountRecoveryServiceTests
             .AddRoles<IdentityRole<int>>().AddUserStore<AccountUserStore>().AddRoleStore<AccountRoleStore>().AddDefaultTokenProviders();
         var users = services.BuildServiceProvider().GetRequiredService<UserManager<ApplicationUser>>();
 
-        var admin = new ApplicationUser { UserName = $"rcvadm{tag}", FullName = "Quản trị", AccountType = "Staff", IsActive = true, AssignedRoles = [AccountRoles.Admin] };
-        Assert.True((await users.CreateAsync(admin, Password)).Succeeded);
-        var env = new Env { Pg = pg, Tag = tag, Users = users, Admin = admin.Id };
+        var env = new Env { Pg = pg, Tag = tag, Users = users };
         tune?.Invoke(env.Settings);
         return env;
     }

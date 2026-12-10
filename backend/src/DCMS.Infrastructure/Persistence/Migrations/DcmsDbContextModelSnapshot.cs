@@ -731,6 +731,281 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.ToTable("FAMILY_RECORD_ACCESS", (string)null);
                 });
 
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("ActorId")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("BankBin")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CancelledBy")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DossierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("OrderCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PatientId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PaymentLinkId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("QrCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("CancelledBy");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("OrderCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYOS_ORDER_OrderCode");
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("DossierId", "Purpose", "CreatedAt");
+
+                    b.ToTable("PAYOS_ORDER", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_CANCEL", "(\"CancelledAt\" IS NULL) = (\"CancelledBy\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_PURPOSE", "\"Purpose\" IN ('Treatment','Advance')");
+                        });
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrderLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActivityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("LabOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivityId");
+
+                    b.HasIndex("OrderId", "ActivityId")
+                        .IsUnique()
+                        .HasFilter("\"ActivityId\" IS NOT NULL");
+
+                    b.HasIndex("OrderId", "LabOrderId")
+                        .IsUnique()
+                        .HasFilter("\"LabOrderId\" IS NOT NULL");
+
+                    b.ToTable("PAYOS_ORDER_LINE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_LINE_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYOS_ORDER_LINE_TARGET", "(\"ActivityId\" IS NULL) <> (\"LabOrderId\" IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("DossierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ExpectedVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("LegacyTable")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Method")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PatientId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("PayOsOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("ReceiptNo")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("App");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("PayOsOrderId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYMENT_PayOsOrderId")
+                        .HasFilter("\"PayOsOrderId\" IS NOT NULL");
+
+                    b.HasIndex("RequestKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYMENT_RequestKey")
+                        .HasFilter("\"RequestKey\" IS NOT NULL");
+
+                    b.HasIndex("BranchId", "ReceiptNo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PAYMENT_Branch_ReceiptNo")
+                        .HasFilter("\"ReceiptNo\" IS NOT NULL");
+
+                    b.HasIndex("BranchId", "RecordedAt");
+
+                    b.HasIndex("DossierId", "RecordedAt");
+
+                    b.ToTable("PAYMENT", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYMENT_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYMENT_FORFEIT", "\"Kind\" <> 'AdvanceForfeited' OR (\"Note\" IS NOT NULL AND \"ExpectedVersion\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PAYMENT_KIND", "\"Kind\" IN ('TreatmentPayment','AdvanceReceived','AdvanceApplied','AdvanceForfeited')");
+
+                            t.HasCheckConstraint("CK_PAYMENT_METHOD", "(\"Kind\" IN ('TreatmentPayment','AdvanceReceived') AND \"Method\" IN ('Cash','Transfer')) OR (\"Kind\" IN ('AdvanceApplied','AdvanceForfeited') AND \"Method\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_PAYMENT_PAYOS", "\"PayOsOrderId\" IS NULL OR \"Method\" = 'Transfer'");
+
+                            t.HasCheckConstraint("CK_PAYMENT_RECEIPT_NO", "\"ReceiptNo\" IS NULL OR (\"ReceiptNo\" > 0 AND \"Kind\" IN ('TreatmentPayment','AdvanceReceived'))");
+
+                            t.HasCheckConstraint("CK_PAYMENT_SOURCE", "(\"Source\" = 'App' AND \"LegacyTable\" IS NULL) OR (\"Source\" = 'Legacy' AND \"LegacyTable\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PaymentAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActivityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("LabOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivityId");
+
+                    b.HasIndex("LabOrderId");
+
+                    b.HasIndex("PaymentId", "ActivityId")
+                        .IsUnique()
+                        .HasFilter("\"ActivityId\" IS NOT NULL");
+
+                    b.HasIndex("PaymentId", "LabOrderId")
+                        .IsUnique()
+                        .HasFilter("\"LabOrderId\" IS NOT NULL");
+
+                    b.ToTable("PAYMENT_ALLOCATION", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PAYMENT_ALLOCATION_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_PAYMENT_ALLOCATION_TARGET", "(\"ActivityId\" IS NULL) <> (\"LabOrderId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("DCMS.Domain.Features.PatientLinks.PatientAccountLink", b =>
                 {
                     b.Property<int>("Id")
@@ -1023,6 +1298,11 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)");
 
+                    b.Property<long>("LastPaymentReceiptNo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -1091,6 +1371,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("SCHEDULING_BRANCH", null, t =>
                         {
+                            t.HasCheckConstraint("CK_BRANCH_RECEIPT_COUNTER", "\"LastPaymentReceiptNo\" >= 0");
+
                             t.HasCheckConstraint("CK_BRANCH_SLOT_INTERVAL", "\"SlotIntervalMinutes\" BETWEEN 1 AND 120 AND \"Version\" > 0");
                         });
                 });
@@ -2157,19 +2439,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         {
                             b1.IsRequired();
 
-                            b1.Property<int?>("AssistantId");
-
-                            b1.Property<string>("AssistantName");
-
                             b1.Property<long>("CostVnd");
 
-                            b1.Property<DateOnly?>("Date");
-
                             b1.Property<DateTimeOffset?>("DeletedAt");
-
-                            b1.Property<int?>("DentistId");
-
-                            b1.Property<string>("DentistName");
 
                             b1.Property<int?>("EstimatedMinutes");
 
@@ -2182,9 +2454,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                             b1.Property<int>("ServiceId");
 
                             b1.Property<string>("ServiceName")
-                                .IsRequired();
-
-                            b1.Property<string>("TeethJson")
                                 .IsRequired();
 
                             b1.Property<Guid>("TemplateId");
@@ -2441,8 +2710,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorId")
@@ -2483,9 +2752,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("TargetId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("TargetId");
-
-                    b.HasIndex("ActorId");
+                        .HasColumnName("SubjectNo");
 
                     b.HasIndex("TargetId", "OccurredAt");
 
@@ -2503,14 +2770,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<string>("ActorKind")
                         .IsRequired()
@@ -2522,49 +2789,28 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AppointmentId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("AppointmentId");
+                        .HasColumnName("SubjectId");
 
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
                         .HasColumnName("LegacyId");
 
-                    b.Property<int?>("NewChairId")
-                        .HasColumnType("integer")
-                        .HasColumnName("NewChairId");
-
-                    b.Property<int?>("NewDentistId")
-                        .HasColumnType("integer")
-                        .HasColumnName("NewDentistId");
-
-                    b.Property<DateTimeOffset?>("NewEnd")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("NewEnd");
-
-                    b.Property<DateTimeOffset?>("NewStart")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("NewStart");
+                    b.Property<string>("New")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("AfterJson");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("OccurredAt");
 
-                    b.Property<int>("OldChairId")
-                        .HasColumnType("integer")
-                        .HasColumnName("OldChairId");
-
-                    b.Property<int>("OldDentistId")
-                        .HasColumnType("integer")
-                        .HasColumnName("OldDentistId");
-
-                    b.Property<DateTimeOffset>("OldEnd")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("OldEnd");
-
-                    b.Property<DateTimeOffset>("OldStart")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("OldStart");
+                    b.Property<string>("Old")
+                        .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("BeforeJson");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -2574,13 +2820,15 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("Reason");
 
                     b.Property<Guid>("RequestKey")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("RequestKey");
+                        .HasColumnName("RefId");
 
                     b.Property<string>("RequesterVerification")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
-                        .HasColumnName("RequesterVerification");
+                        .HasColumnName("Detail");
 
                     b.HasIndex("ActorAccountId", "RequestKey")
                         .IsUnique()
@@ -2602,14 +2850,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int?>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<string>("ActorKind")
                         .IsRequired()
@@ -2621,7 +2869,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AppointmentId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("AppointmentId");
+                        .HasColumnName("RefId");
 
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnUpdateSometimes()
@@ -2629,9 +2877,10 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("LegacyId");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("Notes");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("Reason");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .ValueGeneratedOnUpdateSometimes()
@@ -2639,12 +2888,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("OccurredAt");
 
                     b.Property<Guid>("RequestId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("RequestId");
-
-                    b.HasIndex("ActorAccountId");
-
-                    b.HasIndex("AppointmentId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("RequestId", "OccurredAt");
 
@@ -2662,8 +2908,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int?>("ActorId")
@@ -2673,9 +2919,10 @@ namespace DCMS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ChannelType")
                         .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("ChannelType");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("Code");
 
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -2697,16 +2944,15 @@ namespace DCMS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Result")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("Result");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("Detail");
 
                     b.Property<int>("TargetId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("TargetId");
-
-                    b.HasIndex("ActorId");
+                        .HasColumnName("SubjectNo");
 
                     b.HasIndex("TargetId", "OccurredAt");
 
@@ -2737,8 +2983,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int?>("ActorId")
@@ -2747,8 +2993,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("ActorId");
 
                     b.Property<Guid>("DocumentId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("DocumentId");
+                        .HasColumnName("SubjectId");
 
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -2757,9 +3004,10 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasDefaultValueSql("nextval('audit_log_number_seq')");
 
                     b.Property<string>("Note")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("Note");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("Reason");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .ValueGeneratedOnUpdateSometimes()
@@ -2780,20 +3028,21 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasBaseType("DCMS.Domain.Common.AuditRecord");
 
                     b.Property<Guid>("AccessId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("AccessId");
+                        .HasColumnName("SubjectId");
 
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -2812,8 +3061,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("Reason");
 
-                    b.HasIndex("ActorAccountId");
-
                     b.HasIndex("AccessId", "OccurredAt");
 
                     b.HasIndex(new[] { "AuditType", "Id" }, "UX_FamilyRecordAudit_LegacyId")
@@ -2830,14 +3077,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<string>("AfterJson")
                         .IsRequired()
@@ -2872,8 +3119,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("Reason");
 
-                    b.HasIndex("ActorAccountId");
-
                     b.HasIndex("LinkId", "OccurredAt");
 
                     b.HasIndex(new[] { "AuditType", "Id" }, "UX_PatientLinkAudit_LegacyId")
@@ -2890,19 +3135,20 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<string>("ChangesJson")
                         .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("jsonb")
-                        .HasColumnName("ChangesJson");
+                        .HasColumnName("AfterJson");
 
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -2916,16 +3162,15 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("OccurredAt");
 
                     b.Property<int>("PatientId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("PatientId");
+                        .HasColumnName("SubjectNo");
 
                     b.Property<string>("Reason")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("Reason");
-
-                    b.HasIndex("ActorAccountId");
 
                     b.HasIndex("PatientId", "OccurredAt");
 
@@ -2943,8 +3188,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorId")
@@ -2961,7 +3206,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("At")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("At");
+                        .HasColumnName("OccurredAt");
 
                     b.Property<string>("BeforeJson")
                         .IsRequired()
@@ -2970,8 +3215,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("BeforeJson");
 
                     b.Property<int>("BranchId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("BranchId");
+                        .HasColumnName("RefNo");
 
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnUpdateSometimes()
@@ -2986,15 +3232,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("Reason");
 
                     b.Property<Guid?>("TemplateId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("TemplateId");
+                        .HasColumnName("RefId");
 
                     b.Property<Guid?>("VisitId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("VisitId");
-
-                    b.HasIndex("ActorId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex(new[] { "AuditType", "Id" }, "UX_PrescriptionAudit_LegacyId")
                         .IsUnique()
@@ -3010,8 +3255,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorId")
@@ -3028,7 +3273,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("At")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("At");
+                        .HasColumnName("OccurredAt");
 
                     b.Property<string>("BeforeJson")
                         .IsRequired()
@@ -3055,21 +3300,22 @@ namespace DCMS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Section")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("Section");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("Code");
 
                     b.Property<string>("Target")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("Target");
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("Detail");
 
                     b.Property<int>("Version")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("Version");
-
-                    b.HasIndex("ActorId");
+                        .HasColumnName("RefNo");
 
                     b.HasIndex("Section", "At");
 
@@ -3100,15 +3346,17 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("ActorId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("EventActorId");
+                        .HasColumnName("ActorId");
 
                     b.Property<Guid>("DossierId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("DossierId");
+                        .HasColumnName("SubjectId");
 
                     b.Property<int>("DossierVersion")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("DossierVersion");
+                        .HasColumnName("RefNo");
 
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnUpdateSometimes()
@@ -3120,7 +3368,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
-                        .HasColumnName("Kind");
+                        .HasColumnName("Action");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .ValueGeneratedOnUpdateSometimes()
@@ -3131,7 +3379,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("jsonb")
-                        .HasColumnName("PayloadJson");
+                        .HasColumnName("AfterJson");
 
                     b.HasIndex("DossierId", "OccurredAt");
 
@@ -3149,11 +3397,12 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("ActorId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("EventActorId");
+                        .HasColumnName("ActorId");
 
                     b.Property<Guid>("AggregateId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("AggregateId");
+                        .HasColumnName("SubjectId");
 
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnUpdateSometimes()
@@ -3165,7 +3414,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
-                        .HasColumnName("Kind");
+                        .HasColumnName("Action");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .ValueGeneratedOnUpdateSometimes()
@@ -3176,16 +3425,17 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("jsonb")
-                        .HasColumnName("PayloadJson");
+                        .HasColumnName("AfterJson");
 
                     b.Property<string>("StableKey")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)")
-                        .HasColumnName("StableKey");
+                        .HasColumnName("Code");
 
                     b.HasIndex("StableKey")
                         .IsUnique()
-                        .HasFilter("\"AuditType\" = 'TreatmentProgressionEvent' AND \"StableKey\" IS NOT NULL");
+                        .HasFilter("\"AuditType\" = 'TreatmentProgressionEvent' AND \"Code\" IS NOT NULL");
 
                     b.HasIndex("AggregateId", "OccurredAt");
 
@@ -3203,14 +3453,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Action")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("Action");
 
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<string>("AfterJson")
                         .IsRequired()
@@ -3225,8 +3475,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("BeforeJson");
 
                     b.Property<int?>("DecidingDentistId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("DecidingDentistId");
+                        .HasColumnName("RefNo");
 
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnUpdateSometimes()
@@ -3248,11 +3499,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("VisitId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("VisitId");
-
-                    b.HasIndex("ActorAccountId");
-
-                    b.HasIndex("DecidingDentistId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("VisitId", "OccurredAt");
 
@@ -3270,20 +3517,18 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<Guid>("AppointmentId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("AppointmentId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("ActorAccountId");
 
-                    b.HasIndex("AppointmentId");
-
                     b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_AppointmentChangeReceipt_Scope")
                         .IsUnique()
-                        .HasDatabaseName("UX_RECEIPT_ActorAccountId_RequestKey");
+                        .HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
 
                     b.HasDiscriminator().HasValue("AppointmentChangeReceipt");
                 });
@@ -3294,16 +3539,15 @@ namespace DCMS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ActorScope")
                         .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasMaxLength(96)
                         .HasColumnType("character varying(96)")
-                        .HasColumnName("ActorScope");
+                        .HasColumnName("Code");
 
                     b.Property<Guid>("AppointmentId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("AppointmentId");
-
-                    b.HasIndex("AppointmentId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex(new[] { "ReceiptType", "RequestKey" }, "UX_AppointmentReceipt_Scope")
                         .IsUnique()
@@ -3319,17 +3563,18 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<Guid>("SupportRequestId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("SupportRequestId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("ActorAccountId");
 
                     b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_SupportRequestReceipt_Scope")
                         .IsUnique()
-                        .HasDatabaseName("UX_RECEIPT_ActorAccountId_RequestKey");
+                        .HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
 
                     b.HasDiscriminator().HasValue("SupportRequestReceipt");
                 });
@@ -3339,23 +3584,18 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasBaseType("DCMS.Domain.Common.CommandReceiptRecord");
 
                     b.Property<int>("ExpectedVersion")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ExpectedVersion");
-
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("Id");
+                        .HasColumnName("RefNo");
 
                     b.Property<Guid>("SessionId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("SessionId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("SessionId", "RequestKey")
-                        .IsUnique();
-
-                    b.HasIndex(new[] { "ReceiptType", "Id" }, "UX_StaffActivityCommandReceipt_Scope")
                         .IsUnique()
-                        .HasDatabaseName("UX_RECEIPT_Id");
+                        .HasFilter("\"ReceiptType\" = 'StaffActivityCommandReceipt'");
 
                     b.HasDiscriminator().HasValue("StaffActivityCommandReceipt");
                 });
@@ -3388,9 +3628,7 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("VisitId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("VisitId");
-
-                    b.HasIndex("VisitId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex(new[] { "ReceiptType", "ActorId", "RequestKey" }, "UX_ExaminationReceipt_Scope")
                         .IsUnique()
@@ -3406,17 +3644,18 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("CreatedAt");
+                        .HasColumnName("OccurredAt");
 
                     b.Property<int>("OwnerAccountId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("OwnerAccountId");
+                        .HasColumnName("ActorId");
 
                     b.HasIndex("OwnerAccountId");
 
                     b.HasIndex(new[] { "ReceiptType", "OwnerAccountId", "RequestKey" }, "UX_FamilyMemberReceipt_Scope")
                         .IsUnique()
-                        .HasDatabaseName("UX_RECEIPT_OwnerAccountId_RequestKey");
+                        .HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
 
                     b.HasDiscriminator().HasValue("FamilyMemberReceipt");
                 });
@@ -3426,21 +3665,20 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasBaseType("DCMS.Domain.Common.CommandReceiptRecord");
 
                     b.Property<Guid>("AccessId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("AccessId");
+                        .HasColumnName("SubjectId");
 
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
-
-                    b.HasIndex("AccessId");
+                        .HasColumnName("ActorId");
 
                     b.HasIndex("ActorAccountId");
 
                     b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_FamilyRecordReceipt_Scope")
                         .IsUnique()
-                        .HasDatabaseName("UX_RECEIPT_ActorAccountId_RequestKey");
+                        .HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
 
                     b.HasDiscriminator().HasValue("FamilyRecordReceipt");
                 });
@@ -3457,15 +3695,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("CreatedAt");
+                        .HasColumnName("OccurredAt");
 
                     b.Property<int>("PatientId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("PatientId");
+                        .HasColumnName("RefNo");
 
                     b.HasIndex("ActorId");
-
-                    b.HasIndex("PatientId");
 
                     b.HasIndex(new[] { "ReceiptType", "ActorId", "RequestKey" }, "UX_PatientCreateReceipt_Scope")
                         .IsUnique()
@@ -3484,12 +3721,11 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasColumnName("ActorId");
 
                     b.Property<Guid>("PrescriptionId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("PrescriptionId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("ActorId");
-
-                    b.HasIndex("PrescriptionId");
 
                     b.HasIndex(new[] { "ReceiptType", "ActorId", "RequestKey" }, "UX_PatientPrescriptionReceipt_Scope")
                         .IsUnique()
@@ -3550,17 +3786,19 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Command")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(48)
-                        .HasColumnType("character varying(48)")
-                        .HasColumnName("Command");
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("Code");
 
                     b.Property<DateTimeOffset>("OccurredAt")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("OccurredAt");
 
                     b.Property<Guid>("ResourceId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("ResourceId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("ResourceId", "OccurredAt");
 
@@ -3583,13 +3821,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Command")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(48)
-                        .HasColumnType("character varying(48)")
-                        .HasColumnName("Command");
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("Code");
 
                     b.Property<Guid>("ResultId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("ResultId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex(new[] { "ReceiptType", "RequestKey" }, "UX_ClinicalCommandReceipt_Scope")
                         .IsUnique()
@@ -3610,9 +3849,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Command")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(48)
-                        .HasColumnType("character varying(48)")
-                        .HasColumnName("Command");
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("Code");
 
                     b.HasIndex(new[] { "ReceiptType", "RequestKey" }, "UX_TreatmentProgressionReceipt_Scope")
                         .IsUnique()
@@ -3633,15 +3872,14 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("Command")
                         .IsRequired()
                         .ValueGeneratedOnUpdateSometimes()
-                        .HasMaxLength(48)
-                        .HasColumnType("character varying(48)")
-                        .HasColumnName("Command");
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("Code");
 
                     b.Property<Guid>("DossierId")
+                        .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("DossierId");
-
-                    b.HasIndex("DossierId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex(new[] { "ReceiptType", "RequestKey" }, "UX_TreatmentReceipt_Scope")
                         .IsUnique()
@@ -3657,20 +3895,18 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("ActorAccountId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("integer")
-                        .HasColumnName("ActorAccountId");
+                        .HasColumnName("ActorId");
 
                     b.Property<Guid>("VisitId")
                         .ValueGeneratedOnUpdateSometimes()
                         .HasColumnType("uuid")
-                        .HasColumnName("VisitId");
+                        .HasColumnName("SubjectId");
 
                     b.HasIndex("ActorAccountId");
 
-                    b.HasIndex("VisitId");
-
                     b.HasIndex(new[] { "ReceiptType", "ActorAccountId", "RequestKey" }, "UX_ReceptionReceipt_Scope")
                         .IsUnique()
-                        .HasDatabaseName("UX_RECEIPT_ActorAccountId_RequestKey");
+                        .HasDatabaseName("UX_RECEIPT_ActorId_RequestKey");
 
                     b.HasDiscriminator().HasValue("ReceptionReceipt");
                 });
@@ -4066,6 +4302,102 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
+                {
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Scheduling.SchedulingBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Treatment.TreatmentDossier", null)
+                        .WithMany()
+                        .HasForeignKey("DossierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Patients.PatientProfile", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrderLine", b =>
+                {
+                    b.HasOne("DCMS.Domain.Features.Treatment.ClinicalActivity", null)
+                        .WithMany()
+                        .HasForeignKey("ActivityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Finance.PayOsOrder", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.Payment", b =>
+                {
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Scheduling.SchedulingBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Treatment.TreatmentDossier", null)
+                        .WithMany()
+                        .HasForeignKey("DossierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Patients.PatientProfile", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Finance.PayOsOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PayOsOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PaymentAllocation", b =>
+                {
+                    b.HasOne("DCMS.Domain.Features.Treatment.ClinicalActivity", null)
+                        .WithMany()
+                        .HasForeignKey("ActivityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Treatment.LabOrder", null)
+                        .WithMany()
+                        .HasForeignKey("LabOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DCMS.Domain.Features.Finance.Payment", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DCMS.Domain.Features.PatientLinks.PatientAccountLink", b =>
                 {
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
@@ -4319,96 +4651,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Accounts.AccountAudit", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("TargetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Appointments.AppointmentChange", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.Appointments.Appointment", null)
-                        .WithMany()
-                        .HasForeignKey("AppointmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Appointments.AppointmentSupportHistory", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("DCMS.Domain.Features.Appointments.Appointment", null)
-                        .WithMany()
-                        .HasForeignKey("AppointmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Authentication.RecoveryAudit", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("TargetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Examinations.DocumentAudit", b =>
-                {
-                    b.HasOne("DCMS.Domain.Features.Examinations.ClinicalDocument", null)
-                        .WithMany()
-                        .HasForeignKey("DocumentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.FamilyMembers.FamilyRecordAudit", b =>
-                {
-                    b.HasOne("DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess", null)
-                        .WithMany()
-                        .HasForeignKey("AccessId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("DCMS.Domain.Features.PatientLinks.PatientLinkAudit", b =>
                 {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("DCMS.Domain.Features.PatientLinks.PatientAccountLink", "Link")
                         .WithMany()
                         .HasForeignKey("LinkId")
@@ -4418,89 +4662,11 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Navigation("Link");
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Patients.PatientAudit", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.Patients.PatientProfile", null)
-                        .WithMany()
-                        .HasForeignKey("PatientId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Prescriptions.PrescriptionAudit", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Settings.SettingsAudit", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Treatment.TreatmentEvent", b =>
-                {
-                    b.HasOne("DCMS.Domain.Features.Treatment.TreatmentDossier", null)
-                        .WithMany()
-                        .HasForeignKey("DossierId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Visits.VisitAudit", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.Accounts.EmployeeProfile", null)
-                        .WithMany()
-                        .HasForeignKey("DecidingDentistId")
-                        .HasPrincipalKey("Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("DCMS.Domain.Features.Visits.Visit", null)
-                        .WithMany()
-                        .HasForeignKey("VisitId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("DCMS.Domain.Features.Appointments.AppointmentChangeReceipt", b =>
                 {
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.Appointments.Appointment", null)
-                        .WithMany()
-                        .HasForeignKey("AppointmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Appointments.AppointmentReceipt", b =>
-                {
-                    b.HasOne("DCMS.Domain.Features.Appointments.Appointment", null)
-                        .WithMany()
-                        .HasForeignKey("AppointmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4510,15 +4676,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("DCMS.Domain.Features.Examinations.ExaminationReceipt", b =>
-                {
-                    b.HasOne("DCMS.Domain.Features.Visits.Visit", null)
-                        .WithMany()
-                        .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4534,12 +4691,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("DCMS.Domain.Features.FamilyMembers.FamilyRecordReceipt", b =>
                 {
-                    b.HasOne("DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess", null)
-                        .WithMany()
-                        .HasForeignKey("AccessId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("ActorAccountId")
@@ -4554,12 +4705,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ActorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.Patients.PatientProfile", null)
-                        .WithMany()
-                        .HasForeignKey("PatientId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("DCMS.Domain.Features.Prescriptions.PatientPrescriptionReceipt", b =>
@@ -4567,12 +4712,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.Prescriptions.PatientPrescription", null)
-                        .WithMany()
-                        .HasForeignKey("PrescriptionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4595,26 +4734,11 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.Treatment.TreatmentReceipt", b =>
-                {
-                    b.HasOne("DCMS.Domain.Features.Treatment.TreatmentDossier", null)
-                        .WithMany()
-                        .HasForeignKey("DossierId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("DCMS.Domain.Features.Visits.ReceptionReceipt", b =>
                 {
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("ActorAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.Visits.Visit", null)
-                        .WithMany()
-                        .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4669,6 +4793,16 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BranchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.Payment", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("DCMS.Domain.Features.Treatment.TreatmentDossier", b =>

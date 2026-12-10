@@ -19,6 +19,8 @@ using DCMS.Infrastructure.Features.Notifications;
 using DCMS.Application.Features.SupportRequests;
 using DCMS.Application.Features.Treatment;
 using DCMS.Infrastructure.Features.Treatment;
+using DCMS.Application.Features.Finance;
+using DCMS.Infrastructure.Features.Finance;
 
 namespace DCMS.Infrastructure;
 
@@ -106,6 +108,7 @@ public static class DependencyInjection
         services.AddScoped<Features.SystemSettings.DevelopmentLabSeeder>();
         services.AddScoped<Features.SystemSettings.DevelopmentMedicineSeeder>();
         services.AddScoped<Features.Prescriptions.DevelopmentPrescriptionSeeder>();
+        services.AddScoped<Features.Settings.DevelopmentAccessGroupSeeder>();
         services.AddScoped<IAppointmentNotificationDispatcher, AppointmentNotificationDispatcher>();
         services.AddScoped<IExternalNotificationAdapter, FirebasePushAdapter>();
         // S03 recovery delivery: a configured SMTP server sends real email in any environment; otherwise
@@ -141,6 +144,12 @@ public static class DependencyInjection
         services.AddScoped<DCMS.Application.Features.FamilyMembers.IFamilyMemberService, Features.FamilyMembers.FamilyMemberService>();
         services.AddScoped<DCMS.Application.Features.FamilyMembers.IFamilyRecordService, Features.FamilyMembers.FamilyRecordService>();
         services.AddScoped<DCMS.Application.Features.Treatment.IItemPlanService, Features.Treatment.ItemPlanService>();
+        services.AddScoped<IFinanceStatisticsService, FinanceStatisticsService>();
+        services.AddScoped<ITreatmentPaymentService, TreatmentPaymentService>();
+        services.AddScoped<IPaymentReceiptService, PaymentReceiptService>();
+        services.AddScoped<ITreatmentPayOsService, TreatmentPayOsService>();
+        services.AddSingleton<ITreatmentPayOsGateway, TreatmentPayOsGateway>();
+        services.AddHostedService<TreatmentPayOsWorker>();
         return services;
     }
 }

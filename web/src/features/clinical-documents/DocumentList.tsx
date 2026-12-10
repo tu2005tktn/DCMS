@@ -16,7 +16,7 @@ const POLL_LIMIT = 24; // about two minutes of waiting for scans
 
 const loadMessage = (e: ApiError) => e.status === 401 ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
   : e.status === 403 ? 'Bạn không có quyền xem tài liệu của bệnh nhân này.'
-  : e.status === 404 ? 'Chưa kết nối được API tài liệu (DCMS-95) hoặc không tìm thấy bệnh nhân.' : e.message;
+  : e.status === 404 ? 'Không tìm thấy bệnh nhân hoặc chưa tải được tài liệu.' : e.message;
 
 // S20 list, reused by the patient profile tab and the S20 page (and later the S19 workspace) so there is one list/viewer.
 export default function DocumentList({ patientId, contexts, filters, onFiltersChange, uploadContext, review, lockedVisitId }: {
@@ -73,7 +73,7 @@ export default function DocumentList({ patientId, contexts, filters, onFiltersCh
         {canUpload && <Button type="primary" onClick={() => setUploading(true)}>Tải tài liệu lên</Button>}
       </Space>
     </div>
-    {error ? <Alert type="error" showIcon message={error} description="Chưa tải được danh sách — đây không phải là danh sách trống."
+    {error ? <Alert type="error" showIcon message={error}
       action={<Button size="small" onClick={reload}>Thử lại</Button>} />
       : <Table<DocumentItem> rowKey="documentId" loading={loading} dataSource={data?.items ?? []} scroll={{ x: 900 }}
         rowClassName={() => 'link-row'} onRow={item => ({ onClick: () => setSelected(item.documentId) })}
@@ -92,9 +92,12 @@ export default function DocumentList({ patientId, contexts, filters, onFiltersCh
           { title: 'Bác sĩ xem kết quả', render: (_, d) => d.reviews?.some(r => r.visitId === lockedVisitId)
             ? <Tag color="green">Đã review trong lượt này</Tag> : <Space><Tag>Chưa review</Tag>{review && has('documents.review') && <Button size="small" disabled={d.fileState !== 'Ready'}
               onClick={e => { e.stopPropagation(); void review(d).then(reload).catch(() => {}); }}>Xác nhận đã xem</Button>}</Space> },
+          { title: '', width: 72, render: (_, d) => <Button size="small" type="link" disabled={d.fileState !== 'Ready'}
+              onClick={e => { e.stopPropagation(); setSelected(d.documentId); }}>Xem</Button> },
         ]} />}
     <DocumentDetailDrawer documentId={selected} onClose={() => setSelected(null)} />
     <UploadDrawer open={uploading} patientId={patientId} contexts={contexts} initialContext={{ ...uploadContext, visitId: uploadContext.visitId ?? filters.visitId }}
-      lockedVisitId={lockedVisitId} constraints={data?.constraints ?? defaultConstraints} onClose={() => { setUploading(false); reload(); }} onUploaded={reload} />
+      lockedVisitId={lockedVisitId} constraints={data?.constraints ?? defaultConstraints} onClose={() => { setUploading(false); reload(); }} onUploaded={reload}
+      onViewDocument={docId => { setUploading(false); reload(); setSelected(docId); }} />
   </>;
 }

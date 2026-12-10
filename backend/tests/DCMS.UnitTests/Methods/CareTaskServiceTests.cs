@@ -27,6 +27,7 @@ public sealed class CareTaskServiceTests
     private static readonly DateTimeOffset Now = new(2030, 1, 10, 2, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Due = new(2030, 1, 12, 9, 0, 0, TimeSpan.FromHours(7));
 
+    // assigned = false models staff outside any access group: they are authorized by role, not by grants.
     private sealed class Access(bool owner, int[] branches, bool assigned = true) : ISettingsAccess
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(owner, assigned, [], [], branches));
@@ -131,7 +132,6 @@ public sealed class CareTaskServiceTests
     {
         await using var env = await NewEnv();
         var admin = await CreateTestKit.SeedStaffAsync(env.Db, "ad" + env.N, AccountRoles.Admin, env.N);
-        // Not in an access group, so the role decides; an Admin is neither dentist nor assistant.
         await Rejects(() => env.Svc(assigned: false).ListAsync(admin.Id, env.N, null, null, CancellationToken.None), 403, "MSG05");
     }
 

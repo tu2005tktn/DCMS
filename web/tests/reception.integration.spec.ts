@@ -49,12 +49,13 @@ test('real check-in appears once in queue and assigned dentist opens the identic
   await page.getByRole('button', { name: 'Xác nhận Check-in', exact: true }).dblclick(); const saved = await (await savedResponse).json();
   expect(saved.status).toBe('Queued'); expect(saved.patientId).toBe(p.id); expect(saved.appointmentId).toBe(booked.appointmentId);
   await page.getByRole('link', { name: 'Xem hàng chờ', exact: true }).click(); await page.getByRole('tab', { name: 'Hàng chờ và lượt khám' }).click();
-  const row = page.getByRole('row').filter({ hasText: p.patientCode }); await expect(row).toHaveCount(1); await expect(row).toContainText('Chờ khám');
-  await row.getByRole('link', { name: 'Mở lượt khám' }).click(); await expect(page).toHaveURL(new RegExp(`/visits/${saved.visitId}$`));
-  await expect(page.getByRole('heading', { name: `${p.patientCode} · ${p.fullName}` })).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: p.patientCode }); await expect(row).toHaveCount(1); await expect(row).toContainText('Chờ điều trị');
+  await row.getByRole('link', { name: 'Mở phiếu điều trị' }).click(); await expect(page).toHaveURL(new RegExp(`/patients/${p.id}\\?tab=treatment`));
+  await expect(page.getByText(`${p.patientCode}`, { exact: false }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('visit-handoff.png'), fullPage: true });
   const doctorContext = await browser.newContext(); const doctor = await doctorContext.newPage(); await login(doctor, 'dentist.demo');
-  await doctor.goto(`/visits/${saved.visitId}`); await expect(doctor.getByRole('heading', { name: `${p.patientCode} · ${p.fullName}` })).toBeVisible();
+  await doctor.goto(`/visits/${saved.visitId}`); await expect(doctor).toHaveURL(new RegExp(`/patients/${p.id}\\?tab=treatment`));
+  await expect(doctor.getByText(`${p.patientCode}`, { exact: false }).first()).toBeVisible();
   const repeated = await request.post(`${apiUrl}/api/reception/appointments/${booked.appointmentId}/check-in`, { headers: c.headers, data: {
     patientId: p.id, expectedVersion: booked.version, requestKey: crypto.randomUUID(), identityConfirmed: true, purpose: 'TreatmentContinuation',
   } }); expect(repeated.ok()).toBeTruthy(); expect((await repeated.json()).visitId).toBe(saved.visitId);
@@ -104,8 +105,8 @@ test('future appointment shows clinic-day reason and never offers a check-in com
 test('walk-in uses the real S11 booking form then returns to reception', async ({ page, request }) => {
   const c = await context(request); const p = await patient(request, c); await login(page); await page.goto('/reception');
   await page.getByRole('button', { name: 'Xếp lịch khách vãng lai', exact: true }).click(); const drawer = page.getByRole('dialog');
-  await expect(drawer.getByText('Đặt lịch tại quầy (S11)', { exact: true })).toBeVisible();
-  await drawer.getByLabel('Họ tên người đặt', { exact: true }).fill('SYNTHETIC lễ tân'); await drawer.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0912345678');
+  await expect(drawer.getByText('Đặt lịch tại quầy', { exact: true })).toBeVisible();
+  await drawer.getByLabel('SĐT (10 số) hoặc email liên hệ', { exact: true }).fill('0912345678');
   const patientSelect = drawer.getByLabel('Hồ sơ bệnh nhân có sẵn (tùy chọn)', { exact: true }); await patientSelect.fill(p.patientCode);
   await page.locator('.ant-select-dropdown:visible').getByText(new RegExp(p.patientCode)).click();
   await drawer.getByLabel('Dịch vụ', { exact: true }).click(); await page.locator('.ant-select-dropdown:visible').getByText('Khám · 1 phút', { exact: true }).click();

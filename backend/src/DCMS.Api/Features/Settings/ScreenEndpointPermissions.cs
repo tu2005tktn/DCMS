@@ -88,7 +88,7 @@ public static class ScreenEndpointPermissions
             return Need(method == "DELETE" ? "treatment.dossiers.delete" : "treatment.dossiers.update");
         }
         if (p.StartsWith("/api/patients/")) {
-            if (p.EndsWith("/next-visit-candidates")) return Need("treatment.read");
+            if (p.EndsWith("/next-visit-candidates")) return ScreenEndpointRule.Any("appointments.create", "treatment.read");
             if (p.Contains("/dossiers")) return Need(read ? "treatment.read" : "treatment.dossiers.create");
             if (p.EndsWith("/examinations")) return Need("examinations.read");
             if (p.EndsWith("/document-contexts")) return Need("documents.read");

@@ -42,8 +42,6 @@
 .staff-content > h2.ant-typography, .staff-content .page-heading h2 { margin-top: 0; color: #101828; font-size: 22px; font-weight: 700; letter-spacing: -.4px; margin-bottom: 8px; }
 .staff-content .page-heading { margin-bottom: 16px; }
 .staff-content .ant-card { border-color: #eaecf0; border-radius: 10px; box-shadow: 0 1px 2px rgba(16,24,40,.06); }
-.staff-content .ant-table-thead > tr > th { background: #f4f7fb; color: #4b5d76; font-size: 12px; font-weight: 600; }
-.staff-content .ant-table-tbody > tr > td { border-bottom-color: #edf0f5; }
 .staff-content .ant-table-wrapper { min-width: 0; }
 .staff-content .ant-table-container { overflow-x: auto; }
 .staff-menu-toggle.ant-btn { display: none; }
@@ -72,7 +70,6 @@
 .staff-patient-page .staff-patient-table-panel .ant-card-body { padding: 0; }
 .staff-patient-table-heading { display: flex; align-items: center; gap: 12px; padding: 12px 20px 0; }
 .staff-patient-table-heading strong { font-size: 16px; }
-.staff-patient-table-panel .ant-table-tbody > tr > td { padding: 18px 16px; }
 .staff-patient-table-panel .ant-table-pagination { padding: 0 20px 8px; }
 .staff-patient-code { color: #175cd3 !important; }
 .staff-patient-status { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 3px 10px; border-radius: 6px; }
@@ -139,19 +136,4 @@ body:has(.patient-treatment-shell) .staff-header { display: flex; }
 }
 @media(prefers-reduced-motion:reduce) { .staff-workspace *, .staff-mobile-navigation * { transition: none !important; animation: none !important; } }
 
-/* Kiểu bảng dùng chung: viền đậm, chữ đậm (08/11/2026) — xem docs/specs/TABLE-STYLE.md */
-.staff-content .ant-table-wrapper .ant-table { border: 1px solid #98a2b3; border-radius: 8px; overflow: hidden; }
-.staff-content .ant-table-wrapper .ant-table-thead > tr > th { color: #1d2939; font-weight: 700; background: #d3deec; border-bottom: 2px solid #98a2b3; border-inline-end: 2px solid #98a2b3; }
-.staff-content .ant-table-wrapper .ant-table-thead > tr > th:last-child { border-inline-end: 0; }
-.staff-content .ant-table-wrapper .ant-table-tbody > tr > td { color: #1d2939; font-weight: 500; border-bottom: 2px solid #98a2b3; border-inline-end: 2px solid #98a2b3; }
-.staff-content .ant-table-wrapper .ant-table-tbody > tr > td:last-child { border-inline-end: 0; }
-.staff-content .ant-table-wrapper .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
-.staff-content .ant-table-wrapper .ant-table-placeholder > td { border-inline-end: 0; font-weight: 400; }
-
-.staff-content .ant-table-wrapper .ant-table-thead > tr > th::before { display: none; }
-
-/* Đường kẻ dọc giữa các cột rõ hơn (14/11/2026); chỉ ở dạng bảng, không áp cho dạng thẻ trên màn hình hẹp */
-@media screen and (min-width: 1001px) {
-  .staff-content .ant-table-wrapper .ant-table .ant-table-thead > tr > th:not(:last-child),
-  .staff-content .ant-table-wrapper .ant-table .ant-table-tbody > tr:not(.ant-table-placeholder) > td:not(:last-child) { border-inline-end: 1px solid #98a2b3 !important; }
-}
+/* Kiểu bảng dùng chung: xem app/table.css và docs/specs/TABLE-STYLE.md (29/11/2026). */

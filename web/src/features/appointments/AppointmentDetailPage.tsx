@@ -6,6 +6,7 @@ import RequestDrawer from '../support-inbox/RequestDrawer';
 import { supportInboxApi } from '../support-inbox/supportInbox.api';
 import { kindLabels, statusColors, statusLabels, type SupportRequestDto, type SupportRequestPage } from '../support-inbox/types';
 import AppointmentDetailContent from './AppointmentDetailContent';
+import { errorMessage } from '../../services/errors';
 
 export default function AppointmentDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -39,7 +40,7 @@ function AppointmentRequests({ id, revision, onChanged }: { id: string; revision
     supportInboxApi.listRequestsForStaff({ appointmentId: id,
       statuses: ['Pending', 'Resolved', 'Rejected', 'Withdrawn'], page, pageSize: 10 })
       .then(value => { if (active) setResult(value); })
-      .catch(failure => { if (active) setError((failure as Error).message); })
+      .catch(failure => { if (active) setError(errorMessage(failure)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, page, revision]);

@@ -17,16 +17,10 @@ public sealed class TreatmentTemplateItem
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid TemplateId { get; set; }
     public int Position { get; set; }
-    public DateOnly? Date { get; set; }
-    public string TeethJson { get; set; } = "[]";
     public int ServiceId { get; set; }
     public string ServiceName { get; set; } = "";
     public int? EstimatedMinutes { get; set; }
     public string? Note { get; set; }
-    public int? DentistId { get; set; }
-    public string? DentistName { get; set; }
-    public int? AssistantId { get; set; }
-    public string? AssistantName { get; set; }
     public long CostVnd { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
 }

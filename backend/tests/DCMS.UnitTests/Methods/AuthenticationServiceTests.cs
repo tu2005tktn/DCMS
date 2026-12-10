@@ -141,7 +141,7 @@ public sealed class AuthenticationServiceTests
         Assert.False(result.User.HasVerifiedPatientLink);
         Assert.Contains(AccountRoles.Guest, result.User.EffectiveRoles);               // Patient includes Guest
         var session = Assert.Single((await env.Reload(user.Id)).Sessions);
-        Assert.Equal(("Patient", Now.AddMinutes(15), "Unknown device"), (session.ClientKind, session.ExpiresAt, session.DeviceLabel));
+        Assert.Equal(("Patient", Now.AddDays(30), "Unknown device"), (session.ClientKind, session.ExpiresAt, session.DeviceLabel));
     }
 
     [Fact]
@@ -200,6 +200,28 @@ public sealed class AuthenticationServiceTests
 
     // ================= ValidateSessionAsync =================
     [Fact]
+    public async Task ValidateSession_customer_idle_uses_the_clinic_setting_and_only_interactive_requests_extend_it()
+    {
+        await using var env = await NewEnv();
+        var user = await env.User("Public", [AccountRoles.Patient]);
+        var signed = await env.SignIn(user.UserName!);
+        await env.Mutate(user.Id, u => u.Sessions[0].LastInteractiveActivityAt = Now.AddMinutes(-2));
+        Assert.NotNull(await env.Svc().ValidateSessionAsync(user.Id, signed.SessionId, default));               // background poll
+        Assert.Equal(Now.AddMinutes(-2), (await env.Reload(user.Id)).Sessions[0].LastInteractiveActivityAt);
+        Assert.NotNull(await env.Svc().ValidateSessionAsync(user.Id, signed.SessionId, default, interactive: true));
+        Assert.Equal(Now, (await env.Reload(user.Id)).Sessions[0].LastInteractiveActivityAt);
+
+        await env.Mutate(user.Id, u => u.Sessions[0].LastInteractiveActivityAt = Now.AddDays(-1));               // idle past the setting
+        Assert.Null(await env.Svc().ValidateSessionAsync(user.Id, signed.SessionId, default, interactive: true));
+        Assert.NotNull((await env.Reload(user.Id)).Sessions[0].RevokedAt);
+
+        var staff = await env.User("Staff"); var s = await env.SignIn(staff.UserName!);
+        await env.Mutate(staff.Id, u => u.Sessions[0].LastInteractiveActivityAt = Now.AddMinutes(-2));
+        Assert.NotNull(await env.Svc().ValidateSessionAsync(staff.Id, s.SessionId, default, interactive: true)); // staff web reports activity itself
+        Assert.Equal(Now.AddMinutes(-2), (await env.Reload(staff.Id)).Sessions[0].LastInteractiveActivityAt);
+    }
+
+    [Fact]
     public async Task ValidateSession_UT_AUT_19_accepts_a_live_session_and_refreshes_last_seen()
     {
         await using var env = await NewEnv();
@@ -229,7 +251,7 @@ public sealed class AuthenticationServiceTests
     }
 
     [Fact]
-    public async Task ValidateSession_UT_AUT_21_an_idle_staff_session_expires_but_a_public_one_does_not()
+    public async Task ValidateSession_UT_AUT_21_idle_staff_and_customer_sessions_both_expire()
     {
         await using var env = await NewEnv();
         var idle = await new StaffIdleService(env.Db, new TestClock(Now)).MinutesAsync(default);
@@ -242,11 +264,13 @@ public sealed class AuthenticationServiceTests
         Assert.NotNull((await env.Reload(staff.Id)).Sessions[0].RevokedAt);
         var patient = await env.User("Public");
         var ps = await env.SignIn(patient.UserName!);
-        await env.Mutate(patient.Id, u => u.Sessions[0].LastInteractiveActivityAt = Now.AddDays(-30));
+        await env.Mutate(patient.Id, u => u.Sessions[0].LastInteractiveActivityAt = Now.AddMinutes(-idle + 1));
         Assert.NotNull(await env.Svc().ValidateSessionAsync(patient.Id, ps.SessionId, default));
+        await env.Mutate(patient.Id, u => u.Sessions[0].LastInteractiveActivityAt = Now.AddMinutes(-idle));   // same clinic setting
+        Assert.Null(await env.Svc().ValidateSessionAsync(patient.Id, ps.SessionId, default));
     }
 
-    // ================= SignOutAsync / SignOutAllAsync / ListSessionsAsync =================
+    // ================= SignOutAsync =================
     [Fact]
     public async Task SignOut_UT_AUT_22_revokes_the_session_and_its_tokens_once()
     {
@@ -334,7 +358,7 @@ public sealed class AuthenticationServiceTests
     }
 
     [Fact]
-    public async Task Refresh_UT_AUT_32_a_public_session_gets_a_short_expiry_and_a_staff_session_a_long_one()
+    public async Task Refresh_UT_AUT_32_public_and_staff_sessions_both_live_as_long_as_the_refresh_token()
     {
         await using var env = await NewEnv();
         var staff = await env.User("Staff"); var s = await env.SignIn(staff.UserName!);
@@ -344,7 +368,7 @@ public sealed class AuthenticationServiceTests
         var rp = await env.Svc().RefreshAsync(new RefreshRequest(p.RefreshToken), default);
         var staffSession = (await env.Reload(staff.Id)).Sessions[0]; var pubSession = (await env.Reload(pub.Id)).Sessions[0];
         Assert.InRange((staffSession.ExpiresAt - DateTimeOffset.UtcNow).TotalDays, 29.9, 30.1);
-        Assert.InRange((pubSession.ExpiresAt - DateTimeOffset.UtcNow).TotalMinutes, 14, 16);
+        Assert.InRange((pubSession.ExpiresAt - DateTimeOffset.UtcNow).TotalDays, 29.9, 30.1);   // idle sign-out, not expiry, ends it
         Assert.InRange((rs.ExpiresAt - DateTimeOffset.UtcNow).TotalMinutes, 14, 16);
         Assert.Equal(pub.Id.ToString(), new JwtSecurityTokenHandler().ReadJwtToken(rp.AccessToken).Subject);
     }

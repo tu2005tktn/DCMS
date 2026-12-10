@@ -25,11 +25,15 @@ x-api-env: &api-env
   DentalAi__BaseUrl: ${DENTAL_AI_BASE_URL:-}
   DentalAi__ApiKey: ${DENTAL_AI_API_KEY:-}
   DentalAi__TimeoutSeconds: ${DENTAL_AI_TIMEOUT_SECONDS:-120}
+  # Push notifications (FCM). The deploy workflow writes the service account from the GitHub secret
+  # FIREBASE_SERVICE_ACCOUNT_JSON into DCMS_SECRETS_DIR and sets this path; empty disables push.
+  Firebase__ServiceAccountPath: ${FIREBASE_SERVICE_ACCOUNT_PATH:-}
   TZ: Asia/Ho_Chi_Minh
 x-api-volumes: &api-volumes
   - dcms_clinical_documents:/data/clinical-documents
   - dcms_branch_assets:/data/branch-assets
   - dcms_dataprotection:/home/app/.aspnet
+  - ${DCMS_SECRETS_DIR:-/opt/dcms/secrets}:/run/dcms-secrets:ro
 services:
   postgres:
     image: postgres:17-alpine

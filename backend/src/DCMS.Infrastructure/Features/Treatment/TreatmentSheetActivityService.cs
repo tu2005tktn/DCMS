@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DCMS.Application.Common;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;
@@ -73,6 +74,8 @@ public sealed partial class TreatmentDossierService
         {
             var (_, before) = await EditableSheetActivityAsync(actorId, dossier, activityId, request.ExpectedVersion,
                 request.ExpectedActivityVersion, request.ExpectedSheetVersion, ct);
+            if (await ActivityHasPaymentAsync(dossier, activityId, ct))
+                throw new BusinessException(409, new("PAID_ITEM_LOCKED", "Không thể xóa mục điều trị đã được thanh toán hoặc đã trả trước một phần."));
             var after = before with { SheetVersion = before.SheetVersion + 1, SheetDeleted = true };
             dossier.Version++; dossier.UpdatedAt = clock.GetUtcNow();
             Event(dossier, actorId, "SheetActivityDeleted", new { activityId, after.SheetVersion, activity = after, before });
@@ -81,6 +84,39 @@ public sealed partial class TreatmentDossierService
             await db.SaveChangesAsync(ct);
             return new ConfirmSheetActualResult(await DetailAsync(dossier, ct), after);
         }, ct);
+
+    private async Task<bool> ActivityHasPaymentAsync(TreatmentDossier dossier, Guid activityId, CancellationToken ct)
+    {
+        var activityPaid = (await DCMS.Infrastructure.Features.Finance.PaymentLedger.PaidByActivityAsync(db, [dossier.Id], ct))
+            .GetValueOrDefault(activityId);
+        if (activityPaid > 0) return true;
+        var labOrderIds = await db.LabOrders.AsNoTracking()
+            .Where(x => x.ActivityId == activityId)
+            .Select(x => x.Id)
+            .ToArrayAsync(ct);
+        foreach (var labId in labOrderIds)
+        {
+            if (await PatientPaidLabAsync(labId, ct) > 0) return true;
+        }
+        return false;
+    }
+
+    private async Task<bool> DossierDepositLocksPlanItemAsync(TreatmentDossier dossier, TreatmentItem deletingItem, CancellationToken ct)
+    {
+        var advanceBalance = await DCMS.Infrastructure.Features.Finance.PaymentLedger.AdvanceBalanceAsync(db, dossier.Id, ct);
+        if (advanceBalance <= 0) return false;
+        long remainingPlanTotal = 0;
+        foreach (var item in dossier.Items)
+        {
+            if (item.Id == deletingItem.Id) continue;
+            var gross = TreatmentPlanRules.Gross(item.Quantity, item.AgreedUnitPriceVnd);
+            var discount = item.DiscountType is "Fixed" or "Percent" && item.DiscountValue is > 0
+                ? TreatmentPlanRules.Discount(gross, item.DiscountType, item.DiscountValue.Value)
+                : 0L;
+            remainingPlanTotal = checked(remainingPlanTotal + Math.Max(0, gross - discount));
+        }
+        return remainingPlanTotal < advanceBalance;
+    }
 
     private void RecordSheetFeeCorrection(int actorId, TreatmentDossier dossier, ActivityDto before, ActivityDto after)
     {

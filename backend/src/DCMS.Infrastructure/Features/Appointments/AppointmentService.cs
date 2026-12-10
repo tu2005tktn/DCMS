@@ -153,7 +153,7 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
         if (kind != "FollowUp")
         {
             var serviceMinutes = await db.Set<SchedulingService>().AsNoTracking()
-                .Where(s => s.Id == request.ServiceId && s.BranchId == request.BranchId && s.Active && s.IsInitialExamination)
+                .Where(s => s.Id == request.ServiceId && s.BranchId == request.BranchId && s.Active && (s.PublicBookable || s.IsInitialExamination))
                 .Select(s => (int?)s.PublicDurationMinutes).SingleOrDefaultAsync(ct) ?? throw Error("MSG40");
             // A counter booking takes the service duration; only a replacement may differ, to fit the freed time.
             // Public bookings are held to the same duration by the availability check.
@@ -190,7 +190,8 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
             request.AssistantScheduleVersion, Public: !staff, BookingSettingsVersion: request.BookingSettingsVersion), ct);
 
         var id = Guid.NewGuid();
-        var code = "AP-" + id.ToString("N").ToUpperInvariant();
+        var code = await DCMS.Domain.Common.ShortCode.NewUniqueAsync("LH", now,
+            (c, token) => db.Appointments.AnyAsync(x => x.Code == c, token), ct);
         var startUtc = slot.Start.ToUniversalTime();
         var endUtc = slot.End.ToUniversalTime();
         var appointment = new Appointment

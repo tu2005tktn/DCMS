@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import { usePermissions } from '../authentication/usePermissions';
 import { familyDate, relationshipLabel, clinicToday } from '../family-members/types';
 import { accessLabels, scopeLabels, recordDateTime, type FamilyAccess, type FamilyCandidate, type FamilyReview, type RecordPage } from '../family-members/recordTypes';
+import { errorMessage } from '../../services/errors';
 
 type QueueRow = { id: string; code: string; accountUserName: string; accountFullName: string; fullName: string; status: string; requestedAt: string };
 type Audit = { action: string; actorName: string; reason: string | null; occurredAt: string };
@@ -18,7 +19,7 @@ export default function FamilyRecordReviews() {
   useEffect(() => {
     let active = true; setBusy(true); setError(''); setData(null);
     void api<RecordPage<QueueRow>>(`/api/family-record-reviews?${new URLSearchParams({ status, keyword: query, page: String(page), pageSize: '20' })}`)
-      .then(value => { if (active) setData(value); }).catch(failure => { if (active) setError((failure as Error).message); }).finally(() => { if (active) setBusy(false); });
+      .then(value => { if (active) setData(value); }).catch(failure => { if (active) setError(errorMessage(failure)); }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [status, query, page, revision]);
   return <section>
@@ -51,14 +52,14 @@ function FamilyReviewContent({ id, onChanged }: { id: string; onChanged: () => v
   useEffect(() => {
     let active = true; setBusy(true); setError(''); setDetail(null); setCandidates([]); setPatientId(null); setAudit(null); form.resetFields();
     void api<FamilyReview>(`/api/family-record-reviews/${id}`).then(value => { if (active) setDetail(value); })
-      .catch(failure => { if (active) setError((failure as Error).message); }).finally(() => { if (active) setBusy(false); });
+      .catch(failure => { if (active) setError(errorMessage(failure)); }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; generation.current++; };
   }, [id, revision, form]);
   async function search(keyword: string) {
     if (!keyword.trim()) { setError('Nhập mã hồ sơ hoặc họ tên để tra cứu.'); return; }
     const current = ++generation.current; setSearching(true); setError(''); setCandidates([]); setPatientId(null); form.setFieldValue('branchId', undefined);
     try { const value = await api<FamilyCandidate[]>(`/api/family-record-reviews/${id}/patients?keyword=${encodeURIComponent(keyword.trim())}`); if (current === generation.current) setCandidates(value); }
-    catch (failure) { if (current === generation.current) setError((failure as Error).message); }
+    catch (failure) { if (current === generation.current) setError(errorMessage(failure)); }
     finally { if (current === generation.current) setSearching(false); }
   }
   async function submit(action: string, payload: object) {
@@ -68,12 +69,12 @@ function FamilyReviewContent({ id, onChanged }: { id: string; onChanged: () => v
     try {
       await api<FamilyAccess>(`/api/family-record-reviews/${id}/${action}`, { method: 'POST', body: JSON.stringify({ ...payload, expectedVersion: detail.access.version, requestKey: pending.current.key }) });
       pending.current = null; setDecisionReason(''); setPublicNote(''); setRevision(v => v + 1); onChanged();
-    } catch (failure) { setError((failure as Error).message); }
+    } catch (failure) { setError(errorMessage(failure)); }
     finally { sending.current = false; setSaving(false); }
   }
   async function loadAudit() {
     try { setAudit(await api<Audit[]>(`/api/family-record-reviews/${id}/audit`)); }
-    catch (failure) { setError((failure as Error).message); }
+    catch (failure) { setError(errorMessage(failure)); }
   }
   const patient = candidates.find(x => x.id === patientId);
   const matches = !!(detail && patient && nameKey(patient.fullName) === nameKey(detail.access.fullName)

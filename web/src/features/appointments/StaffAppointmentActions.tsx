@@ -4,6 +4,7 @@ import { api, ApiError } from '../../services/api';
 import { usePermissions } from '../authentication/usePermissions';
 import { clinicToday, formatClock, formatDate, localDate, newRequestKey, type AppointmentListItem, type AppointmentOptions, type AvailabilitySlot, type StaffAppointmentDetail } from './types';
 import ReplacementBooking from './ReplacementBooking';
+import { errorMessage } from '../../services/errors';
 
 type Mode = 'edit' | 'rebook' | 'cancel' | 'no-show' | 'undo-no-show';
 type ChangeResult = { notification: { message: string } };
@@ -76,7 +77,7 @@ function ChangeForm({ appointment, mode, onClose, onChanged }: {
     if (!moving) return;
     let active = true; const controller = new AbortController(); setOptionsError('');
     void api<AppointmentOptions>('/api/appointments/options', { signal: controller.signal }).then(value => { if (active) setOptions(value); })
-      .catch(failure => { if (active) setOptionsError((failure as Error).message); });
+      .catch(failure => { if (active) setOptionsError(errorMessage(failure)); });
     return () => { active = false; controller.abort(); };
   }, [moving, revision]);
   useEffect(() => {

@@ -8,7 +8,7 @@ import { api } from '../../services/api';
 import BookingDrawer, { type BookingPrefill } from '../appointments/BookingDrawer';
 import StaffAppointmentActions from '../appointments/StaffAppointmentActions';
 import { formatClock, formatDate, localDate, statusLabels, statusView, type AppointmentListItem } from '../appointments/types';
-import { arrivalClock, purposeLabels, visitLabels, type PageResult, type ReceptionAppointment, type ReceptionOptions, type VisitResult } from './types';
+import { arrivalClock, openVisitLabel, purposeLabels, visitLabels, visitStatusLabel, type PageResult, type ReceptionAppointment, type ReceptionOptions, type VisitResult } from './types';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
 
 function withLabels<R>(columns: ColumnType<R>[]): ColumnType<R>[] {
@@ -43,7 +43,7 @@ export default function ReceptionPage() {
   useEffect(() => { let active = true;
     api<ReceptionOptions>('/api/reception/options').then(result => {
       if (active) { setOptions(result); setBranch(result.calendar.branches[0]?.id); setDate(result.clinicDate); }
-    }).catch(e => { if (active) setError((e as Error).message); });
+    }).catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, []);
   useEffect(() => { const timer = window.setInterval(() => setRevision(x => x + 1), 20000); return () => window.clearInterval(timer); }, []);
@@ -55,7 +55,7 @@ export default function ReceptionPage() {
     const load = tab === 'appointments'
       ? api<PageResult<ReceptionAppointment>>(`/api/reception/appointments?${query}`).then(result => { if (active) setAppointments(result); })
       : api<PageResult<VisitResult>>(`/api/reception/queue?${query}`).then(result => { if (active) setQueue(result); });
-    void load.catch(e => { if (active) { setError((e as Error).message); setAppointments(undefined); setQueue(undefined); } })
+    void load.catch(e => { if (active) { setError(errorMessage(e)); setAppointments(undefined); setQueue(undefined); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [branchId, date, dentistId, keyword, tab, status, page, pageSize, revision]);
@@ -69,7 +69,7 @@ export default function ReceptionPage() {
     if (open) { setBusy(true); setError(undefined); }
     api<PageResult<ReceptionAppointment>>(`/api/reception/overdue?${query}`)
       .then(result => { if (active) setOverdue(result); })
-      .catch(e => { if (active) { setOverdue(undefined); if (open) setError((e as Error).message); } })
+      .catch(e => { if (active) { setOverdue(undefined); if (open) setError(errorMessage(e)); } })
       .finally(() => { if (active && open) setBusy(false); });
     return () => { active = false; };
   }, [branchId, dentistId, keyword, tab, page, pageSize, revision]);
@@ -107,9 +107,9 @@ export default function ReceptionPage() {
         rowClassName={row => closedStatuses.includes(row.status) ? 'reception-row-closed' : ''} columns={withLabels<ReceptionAppointment>([
           { title: 'Lịch', key: 'time', render: (_, row) => <>{formatClock(row.startAt)}–{formatClock(row.endAt)}</> },
           { title: 'Người khám', key: 'patient', render: (_, row) => <strong>{row.attendeeName}</strong> },
-          { title: 'Người đặt', dataIndex: 'bookerName' }, { title: 'Bác sĩ', dataIndex: 'dentistName' }, { title: 'Ghế', dataIndex: 'chairName' },
+          { title: 'Người đặt', dataIndex: 'bookerName' }, { title: 'Bác sĩ', dataIndex: 'dentistName' },
           { title: 'Trạng thái', key: 'status', render: (_, row) => statusTag(row) },
-          { title: 'Thao tác', key: 'action', render: (_, row) => row.visitId ? <Link to={`/visits/${row.visitId}`}>Mở lượt khám</Link>
+          { title: 'Thao tác', key: 'action', render: (_, row) => row.visitId ? <Link to={row.openVisitPath ?? `/visits/${row.visitId}`}>{openVisitLabel(row.visitPurpose)}</Link>
             : <div className="reception-actions"><Link to={`/reception/appointments/${row.appointmentId}`}>{row.canCheckIn ? 'Tiếp nhận' : 'Xem điều kiện tiếp nhận'}</Link>{attendance(row)}</div> },
         ])} /> },
       { key: 'queue', label: 'Hàng chờ và lượt khám', children: !error && <Table<VisitResult> rowKey="visitId" loading={busy}
@@ -118,8 +118,8 @@ export default function ReceptionPage() {
           { title: 'Giờ đến', dataIndex: 'arrivalAt', render: arrivalClock },
           { title: 'Chờ', key: 'wait', render: (_, row) => row.status === 'Queued' ? `${row.waitingMinutes} phút` : '—' },
           { title: 'Bác sĩ', dataIndex: 'dentistName' }, { title: 'Lý do đến', dataIndex: 'purpose', render: value => purposeLabels[value] ?? value },
-          { title: 'Trạng thái lượt', dataIndex: 'status', render: value => <Tag color={value === 'Queued' ? 'blue' : undefined}>{visitLabels[value] ?? value}</Tag> },
-          { title: 'Thao tác', key: 'open', render: (_, row) => <Link to={row.openVisitPath}>Mở lượt khám</Link> },
+          { title: 'Trạng thái lượt', dataIndex: 'status', render: (value, row) => <Tag color={value === 'Queued' ? 'blue' : value === 'Completed' ? 'green' : undefined}>{visitStatusLabel(value, row.purpose)}</Tag> },
+          { title: 'Thao tác', key: 'open', render: (_, row) => <Link to={row.openVisitPath}>{openVisitLabel(row.purpose)}</Link> },
         ])} /> },
       { key: 'overdue', label: `Quá giờ chưa xử lý${overdue ? ` (${overdue.total})` : ''}`, children: !error && <Table<ReceptionAppointment> rowKey="appointmentId" loading={busy}
         dataSource={overdue?.items} pagination={{ ...pagination, total: overdue?.total ?? 0 }} className="reception-table"
@@ -136,3 +136,4 @@ export default function ReceptionPage() {
   </>;
 }
 import { usePermissions } from '../authentication/usePermissions';
+import { errorMessage } from '../../services/errors';

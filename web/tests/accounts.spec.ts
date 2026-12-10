@@ -69,7 +69,7 @@ test('admin creates, edits roles, locks, unlocks, searches and reads audit throu
   await editor.getByLabel('Lý do', { exact: true }).fill('Kiểm thử UI mở khóa');
   await editor.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(editor).not.toBeVisible(); await expect(row).toContainText('Hoạt động');
-  await row.getByRole('button', { name: 'Audit', exact: true }).click();
+  await row.getByRole('button', { name: 'Lịch sử', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Kiểm thử UI nhiều vai trò');
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await search.fill(`does-not-exist-${suffix}`); await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
@@ -143,8 +143,8 @@ test('S04 searches staff code, filters roles/status, sorts on server and opens r
   const drawer = page.getByRole('dialog');
   await expect(drawer).toContainText(account.employeeCode);
   await expect(drawer).toContainText(account.email);
-  await expect(drawer).toContainText('Phiên bản');
-  await expect(drawer.getByRole('button', { name: 'Hỗ trợ khôi phục (S03 chưa sẵn sàng)' })).toBeDisabled();
+  await expect(drawer).not.toContainText('Phiên bản');
+  await expect(drawer.getByRole('button', { name: /Hỗ trợ khôi phục/ })).toHaveCount(0);
   await expect(page.locator('.ant-drawer-content-wrapper')).toHaveCSS('transform', 'none');
   await page.screenshot({ path: 'test-results/s04-detail.png', fullPage: true });
   await page.getByRole('button', { name: 'Close', exact: true }).click();

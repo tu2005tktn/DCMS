@@ -8,6 +8,7 @@ import { customerApi } from '../../services/customerApi';
 import { CustomerGoogleButton } from './CustomerGoogleButton';
 import { useCustomerAuth } from './CustomerAuthContext';
 import NotificationBell from '../customer-notifications/NotificationBell';
+import { errorMessage } from '../../services/errors';
 
 type Registration = { fullName: string; phoneNumber: string; email: string; password: string; confirmPassword: string };
 type CredentialPolicy = { requiredLength: number; maximumLength: number; requireDigit: boolean;
@@ -136,7 +137,7 @@ export function CustomerSignInPage() {
   async function submit(values: { userName: string; password: string }) {
     setBusy(true); setError(null);
     try { await signIn(values.userName, values.password); navigate('/customer/home', { replace: true }); }
-    catch (failure) { setError((failure as Error).message); }
+    catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
   async function google(idToken: string) {
@@ -194,7 +195,7 @@ export function CustomerRegisterPage() {
       setSuccess(result.notification.message);
       window.setTimeout(() => navigate('/customer/sign-in', { replace: true }), 1200);
     } catch (failure) {
-      const message = (failure as Error).message;
+      const message = errorMessage(failure);
       if (failure instanceof ApiError && failure.code === 'MSG46') {
         setDuplicateContact(true);
         setError(message);
@@ -253,7 +254,6 @@ export function CustomerRegisterPage() {
         </Form.Item>
         <Button type="primary" htmlType="submit" block loading={busy}>Đăng ký</Button>
       </Form>
-      <Typography.Paragraph className="customer-form-note">Không cần mã xác nhận khi đăng ký.</Typography.Paragraph>
   </CustomerAuthFrame>;
 }
 

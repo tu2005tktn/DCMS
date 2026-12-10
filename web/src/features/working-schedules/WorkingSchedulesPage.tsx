@@ -1,11 +1,12 @@
 import { usePermissions } from '../authentication/usePermissions';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
-import { Alert, Button, Card, Empty, Input, Modal, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Button, Empty, Input, Modal, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd';
 import { CalendarOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../services/api';
 import type { Affected, CapacityConflict, Options, Period } from './contracts';
+import { statusLabels, type AppointmentStatus } from '../appointments/types';
 import './workingSchedules.css';
 import { validateSchedulePeriods } from './validation';
 
@@ -43,7 +44,7 @@ export default function WorkingSchedulesPage() {
   // Results of "Kiểm tra ảnh hưởng" / "Lưu và công bố" appear as pop-ups, not as banners at the top of the page.
   useEffect(() => { if (success) { void toast.success(success); setSuccess(''); } }, [success, toast]);
   useEffect(() => {
-    if (affected && affected.length === 0) { void toast.info('Không có lịch Confirmed bị ảnh hưởng tại thời điểm kiểm tra.'); setAffected(undefined); }
+    if (affected && affected.length === 0) { void toast.info('Không có lịch hẹn đã xác nhận nào bị ảnh hưởng tại thời điểm kiểm tra.'); setAffected(undefined); }
   }, [affected, toast]);
   const canPickBranch = useCanPickBranch();
   const [viewBranch, setViewBranch] = useState<number>();
@@ -168,7 +169,7 @@ export default function WorkingSchedulesPage() {
   const revision = kind === 'Template' ? saved?.template : saved?.exception;
   return <Space direction="vertical" size="middle" style={{ width: '100%' }}>
     <Typography.Title level={2}>Lịch làm việc</Typography.Title>
-    <Modal open={!!error} title={`${error?.status === 403 ? 'Không có quyền truy cập' : error?.status === 409 ? 'Xung đột · Cần kiểm tra lại' : error?.status === 400 ? 'Dữ liệu chưa hợp lệ' : 'Lỗi kết nối hoặc dịch vụ'} · ${error?.code}`} onCancel={() => setError(undefined)}
+    <Modal open={!!error} title={error?.status === 403 ? 'Không có quyền truy cập' : error?.status === 409 ? 'Xung đột · Cần kiểm tra lại' : error?.status === 400 ? 'Dữ liệu chưa hợp lệ' : 'Lỗi kết nối hoặc dịch vụ'} onCancel={() => setError(undefined)}
       footer={<Space><Button disabled={busy} onClick={() => { if (discardOkay()) void (options ? load() : loadOptions()); }}>Tải lại</Button><Button type="primary" onClick={() => setError(undefined)}>Đóng</Button></Space>}>{<div style={{ whiteSpace: 'pre-line' }}>{error?.message}</div>}</Modal>
     {toastContext}
     <Space wrap align="end" className="ws-filters">
@@ -183,7 +184,6 @@ export default function WorkingSchedulesPage() {
     {options && !options.employees.some(e => (e.canView ?? e.canEdit)) && <Empty description="Chưa có nhân viên được phân quyền" />}
     {saved && <>
       <Space wrap><Tag color={revision ? 'green' : 'default'}>{revision ? 'Đã công bố' : 'Chưa công bố'}</Tag>{dirty && <Typography.Text>Có thay đổi chưa lưu</Typography.Text>}</Space>
-      {!!saved.futureChanges.length && <Card size="small" title="Thay đổi đã công bố trong tương lai">{saved.futureChanges.map(r => <div key={r.id}>{r.date} · {r.kind === 'Template' ? 'Mẫu lặp' : 'Ngoại lệ'} · Version {r.version}{r.reason ? ` · ${r.reason}` : ''}</div>)}</Card>}
       {kind === 'Exception' && <label>Lý do ngoại lệ <Input aria-label="Lý do ngoại lệ" value={reason} maxLength={500} disabled={!has('working-schedules.manage') || busy} onChange={e => { setReason(e.target.value); clearResults(); }} /></label>}
       <section className="working-week-editor" aria-label="Chỉnh lịch làm việc">
         <div className="working-week-heading">
@@ -229,7 +229,7 @@ export default function WorkingSchedulesPage() {
         <Typography.Text type="secondary">Hãy chọn khung giờ khác, hoặc nhờ quản lý tăng số ghế / đổi ca của bác sĩ khác.</Typography.Text>
       </Modal>
       <Modal open={!!affected?.length} title="Có lịch hẹn bị ảnh hưởng" width={720} onCancel={() => setAffected(undefined)}
-        footer={<Button type="primary" onClick={() => setAffected(undefined)}>Đóng</Button>}><Alert type="warning" message={`MSG32 · Có ${affected?.length} lịch Confirmed bị ảnh hưởng. Giải quyết tại S12 trước khi công bố.`} /><Table rowKey="id" dataSource={affected} columns={[{ title: 'Mã lịch', dataIndex: 'code', render: (value: string, row: Affected) => <Link to={`/appointments/${row.id}`}>{value} · S12</Link> }, { title: 'Bắt đầu', dataIndex: 'start', render: clinicTime }, { title: 'Kết thúc', dataIndex: 'end', render: clinicTime }, { title: 'Người đến', dataIndex: 'attendee' }, { title: 'Trạng thái', dataIndex: 'status' }]} /></Modal>
+        footer={<Button type="primary" onClick={() => setAffected(undefined)}>Đóng</Button>}><Alert type="warning" message={`Có ${affected?.length} lịch hẹn đã xác nhận bị ảnh hưởng. Hãy xử lý các lịch này (đổi lịch hoặc hủy) trước khi công bố.`} /><Table rowKey="id" dataSource={affected} columns={[{ title: 'Mã lịch', dataIndex: 'code', render: (value: string, row: Affected) => <Link to={`/appointments/${row.id}`}>{value}</Link> }, { title: 'Bắt đầu', dataIndex: 'start', render: clinicTime }, { title: 'Kết thúc', dataIndex: 'end', render: clinicTime }, { title: 'Người đến', dataIndex: 'attendee' }, { title: 'Trạng thái', dataIndex: 'status', render: (value: string) => statusLabels[value as AppointmentStatus] ?? value }]} /></Modal>
     </>}
   </Space>;
 }

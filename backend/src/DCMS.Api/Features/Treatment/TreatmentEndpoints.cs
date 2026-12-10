@@ -37,7 +37,7 @@ public static class TreatmentEndpoints
         });
         endpoints.MapGet("/api/patients/{patientId:int}/next-visit-candidates", async (HttpContext context, int patientId,
             ITreatmentDossierService service, CancellationToken ct) => Results.Ok(await service.NextVisitCandidatesAsync(
-                AuthenticationEndpoints.AccountId(context.User), patientId, ct))).RequireAuthorization(DentistPolicy)
+                AuthenticationEndpoints.AccountId(context.User), patientId, ct))).RequireAuthorization()
             .WithTags("Next plan item to book");
 
         var dossier = endpoints.MapGroup("/api/dossiers/{dossierId:guid}")
@@ -46,7 +46,9 @@ public static class TreatmentEndpoints
             Results.Ok(await service.ImportItemPlanAsync(AuthenticationEndpoints.AccountId(context.User), dossierId, request, ct)));
         dossier.MapGet("/", async (HttpContext context, Guid dossierId, ITreatmentDossierService service, CancellationToken ct) =>
             Results.Ok(await service.GetAsync(AuthenticationEndpoints.AccountId(context.User), dossierId, ct)));
-        dossier.MapGet("/sheet-context", async (HttpContext context, Guid dossierId, ITreatmentDossierService service, CancellationToken ct) =>
+        dossier.MapGet("/consent-form", async (HttpContext context, Guid dossierId, ITreatmentDossierService service, CancellationToken ct) =>
+            Results.Ok(await service.ConsentFormAsync(AuthenticationEndpoints.AccountId(context.User), dossierId, ct)));
+        dossier.MapGet("/sheet-context",async (HttpContext context, Guid dossierId, ITreatmentDossierService service, CancellationToken ct) =>
             Results.Ok(await service.SheetContextAsync(AuthenticationEndpoints.AccountId(context.User), dossierId, ct)));
         dossier.MapGet("/activities", async (HttpContext context, Guid dossierId, Guid? visitId, DateOnly? from, DateOnly? to,
             int? page, int? pageSize, ITreatmentDossierService service, CancellationToken ct) => Results.Ok(await service.ActivitiesAsync(
@@ -61,8 +63,6 @@ public static class TreatmentEndpoints
         labWork.MapGet("", async (HttpContext context, string? status, int? branchId, Guid? labProviderId, int? dentistId, DateOnly? from, DateOnly? to,
             string? q, ITreatmentDossierService service, CancellationToken ct, int page = 1, int pageSize = 20) =>
             Results.Ok(await service.LabWorkAsync(AuthenticationEndpoints.AccountId(context.User), status, branchId, labProviderId, dentistId, from, to, q, page, pageSize, ct)));
-        labWork.MapGet("/{id:guid}/history", async (HttpContext context, Guid id, ITreatmentDossierService service, CancellationToken ct) =>
-            Results.Ok(await service.LabWorkHistoryAsync(AuthenticationEndpoints.AccountId(context.User), id, ct)));
         labWork.MapPut("/{id:guid}/status", async (HttpContext context, Guid id, ChangeLabStatusRequest request, ITreatmentDossierService service, CancellationToken ct) =>
             Results.Ok(await service.ChangeLabStatusAsync(AuthenticationEndpoints.AccountId(context.User), id, request, ct)));
         dossier.MapGet("/lab-orders", async (HttpContext context, Guid dossierId, ITreatmentDossierService service, CancellationToken ct) =>

@@ -31,8 +31,6 @@ builder.Logging.AddConsole();
 builder.Logging.AddDebug();
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
-builder.Services.AddSingleton<DCMS.Api.Features.Finance.TreatmentPayOsGateway>();
-builder.Services.AddHostedService<DCMS.Api.Features.Finance.TreatmentPayOsWorker>();
 builder.Services.AddOpenApi();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
@@ -54,7 +52,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                 || !Guid.TryParse(context.Principal?.FindFirstValue("sid"), out var sessionId))
             { context.Fail("Invalid session"); return; }
             var service = context.HttpContext.RequestServices.GetRequiredService<IAuthenticationService>();
-            var current = await service.ValidateSessionAsync(accountId, sessionId, context.HttpContext.RequestAborted);
+            var current = await service.ValidateSessionAsync(accountId, sessionId, context.HttpContext.RequestAborted,
+                SessionActivity.IsInteractive(context.HttpContext.Request));
             if (current == null) { context.Fail("Unavailable account or session"); return; }
             // Trust current database roles, never a stale JWT role claim.
             var identity = new ClaimsIdentity([
@@ -142,6 +141,8 @@ if (args.Contains("--migrate") || args.Contains("--seed-demo"))
         Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
         await scope.ServiceProvider.GetRequiredService<DevelopmentPatientLinkSeeder>().SeedAsync();
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Scheduling.DevelopmentSchedulingSeeder>().SeedAsync();
+        // Access groups need the branch memberships seeded just above (docs/specs/PERMISSION-MATRIX-SEED.md).
+        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Appointments.DevelopmentAppointmentSeeder>().SeedAsync();
         Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Prescriptions.DevelopmentPrescriptionSeeder>().SeedAsync());
     }
@@ -153,6 +154,15 @@ if (args.Contains("--seed-clinic-medicines"))
     if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
     using var medicineScope = app.Services.CreateScope();
     Console.WriteLine(await medicineScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
+    return;
+}
+
+// Dynamic permissions from docs/specs/PERMISSION-MATRIX-SEED.md: one access group per staff role, demo staff assigned.
+if (args.Contains("--seed-access-groups"))
+{
+    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
+    using var accessScope = app.Services.CreateScope();
+    Console.WriteLine(await accessScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
     return;
 }
 

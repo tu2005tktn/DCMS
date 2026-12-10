@@ -18,7 +18,7 @@ namespace DCMS.UnitTests.Methods;
 
 /// <summary>
 /// Method-level tests of PrescriptionService: OptionsAsync, PatientContextAsync, PatientProfilePrescriptionsAsync,
-/// PatientProfilePrescriptionAsync, SavePatientProfilePrescriptionAsync, OwnPatientPrescriptionsAsync, OwnPatientPrescriptionAsync.
+/// SavePatientProfilePrescriptionAsync, OwnPatientPrescriptionsAsync, OwnPatientPrescriptionAsync.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class PrescriptionServiceTests
@@ -28,10 +28,13 @@ public sealed class PrescriptionServiceTests
     private static readonly DateOnly Today = new(2030, 1, 10);
 
     /// <summary>Permission fake: fixed roles/branches; a denied permission or a branch outside the list throws MSG06 (403).</summary>
+    // Staff without the Dentist role are modelled outside any access group, so the role check applies to them;
+    // dentists stay grant-driven (assigned) as before.
     private sealed class RxAccess(string[] roles, int[] branches, params string[] denied) : ISettingsAccess
     {
         private static BusinessException Forbidden() => new(403, SystemMessages.Get("MSG05"));
-        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, false, roles, [], branches)); // role-based staff (not in an access group)
+        public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) =>
+            Task.FromResult(new PermissionState(false, roles.Contains(AccountRoles.Dentist), roles, [], branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
             denied.Contains(permission) ? throw Forbidden() : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) =>

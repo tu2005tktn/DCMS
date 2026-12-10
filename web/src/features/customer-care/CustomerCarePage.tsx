@@ -9,6 +9,7 @@ import { customerCareApi } from './customerCare.api';
 import './customerCare.css';
 import { clinicTime, contactResultLabels, customerCode, statusColors, statusFilters, statusLabels, type CareOptions, type CareWorklistItem, type CareWorklistPage,
   type StatusFilter, type WorklistFilter } from './types';
+import { errorMessage } from '../../services/errors';
 
 // S60 Chăm sóc khách hàng (docs/specs/S60-CUSTOMER-CARE-WEB.vi.md). Assistants work in their branches; the owner reads every
 // branch, may pick one, and does not write (§2).
@@ -45,7 +46,7 @@ export default function CustomerCarePage() {
       // Only the owner picks a branch (default: all); other staff read every branch they are assigned to.
       setBranchId(current => o.allBranches && current && o.branches.some(b => b.id === current) ? current : undefined);
       setFrom(current => current || o.clinicDate); setTo(current => current || o.clinicDate);
-    }).catch(e => { if (live) setOptionsError((e as Error).message); });
+    }).catch(e => { if (live) setOptionsError(errorMessage(e)); });
     return () => { live = false; };
   }, [allowed, optionsRevision]);
 
@@ -58,7 +59,7 @@ export default function CustomerCarePage() {
       if (!live) return;
       if (!v.items.length && v.total && page > 1) { setPage(Math.max(1, Math.ceil(v.total / pageSize))); return; }
       setData(v);
-    }).catch(e => { if (live) { setData(null); setError((e as Error).message); } }).finally(() => { if (live) setLoading(false); });
+    }).catch(e => { if (live) { setData(null); setError(errorMessage(e)); } }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [branchId, from, to, ownerAccountId, type, status, search, page, pageSize, revision, rangeError]);
 
@@ -81,7 +82,7 @@ export default function CustomerCarePage() {
       const url = URL.createObjectURL(await customerCareApi.export(filter));
       Object.assign(document.createElement('a'), { href: url, download: `cham-soc-khach-hang-${from.replaceAll('-', '')}-${to.replaceAll('-', '')}.xlsx` }).click();
       URL.revokeObjectURL(url);
-    } catch (e) { setExportError((e as Error).message); } finally { setExporting(false); }
+    } catch (e) { setExportError(errorMessage(e)); } finally { setExporting(false); }
   }
 
   return <main className="page care-page">

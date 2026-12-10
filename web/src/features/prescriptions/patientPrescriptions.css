@@ -72,3 +72,15 @@
   .rx-lines { padding: 8px; gap: 8px; }
   .rx-line { padding: 8px; }
 }
+
+@media print {
+  body:has(.rx-print-wrap) * { visibility: hidden !important; }
+  body:has(.rx-print-wrap) .rx-print-wrap, body:has(.rx-print-wrap) .rx-print-wrap * { visibility: visible !important; }
+  .rx-print-wrap { position: absolute !important; inset: 0 !important; overflow: visible !important; }
+  .rx-print-wrap .ant-modal { top: 0 !important; width: 100% !important; max-width: none !important; margin: 0 auto !important; padding: 0 !important; }
+  .rx-print-wrap .ant-modal-content { padding: 0 !important; box-shadow: none !important; }
+  .rx-print-wrap .ant-modal-header, .rx-print-wrap .ant-modal-footer, .rx-print-wrap .ant-modal-close { display: none !important; }
+  .rx-print-wrap .ant-modal-body { max-height: none !important; overflow: visible !important; padding: 0 !important; }
+  .rx-print-wrap .rx-sheet { max-width: 190mm; margin: 0 auto; padding: 8mm; }
+  .rx-print-wrap .rx-section { break-inside: avoid; }
+}

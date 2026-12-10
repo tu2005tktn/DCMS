@@ -1,0 +1,57 @@
+/* Phiếu thu nội bộ – mẫu gọn cho hộ kinh doanh, in khổ A4 dọc. */
+.receipt-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 12px; }
+.receipt-loading { display: grid; place-items: center; min-height: 200px; }
+.receipt-pages { display: grid; gap: 18px; }
+.receipt-sheet {
+  padding: 22px 26px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff;
+  color: #101828; font-family: "Times New Roman", Times, serif; font-size: 14px; line-height: 1.45;
+}
+.receipt-sheet p { margin: 0; }
+.receipt-head { display: flex; justify-content: space-between; gap: 24px; }
+.receipt-unit { max-width: 65%; }
+.receipt-title { margin: 12px 0 10px; text-align: center; }
+.receipt-title h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 1px; font-family: inherit; }
+.receipt-copy { font-size: 12px; font-style: italic; color: #475467; }
+.receipt-book { text-align: right; font-size: 13px; }
+.receipt-line { margin: 3px 0 !important; }
+.receipt-line > span:first-child { color: #344054; }
+.receipt-dots { color: #98a2b3; letter-spacing: 1px; }
+.receipt-amount strong { font-size: 15px; }
+.receipt-table { width: 100%; margin: 8px 0; border-collapse: collapse; font-size: 13px; }
+.receipt-table th, .receipt-table td { padding: 4px 8px; border: 1px solid #98a2b3; text-align: left; }
+.receipt-table th:first-child, .receipt-table td:first-child { width: 44px; text-align: center; }
+.receipt-table .num { text-align: right; white-space: nowrap; }
+.receipt-balance { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 6px 0; font-size: 13px; }
+.receipt-signs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 16px; text-align: center; font-size: 13px; }
+.receipt-signs > div { display: grid; grid-template-rows: 22px 18px 64px auto; align-items: start; }
+.receipt-signs strong { white-space: nowrap; }
+.receipt-signs em { font-size: 11.5px; color: #475467; }
+.receipt-sign-name { grid-row: 4; font-weight: 600; }
+.receipt-internal { margin-top: 8px !important; font-size: 11.5px; font-style: italic; color: #475467; text-align: center; }
+.receipt-list { width: 100%; border-collapse: collapse; }
+.receipt-list th, .receipt-list td { padding: 8px 10px; border-bottom: 1px solid #eaecf0; text-align: left; }
+.receipt-list .num { text-align: right; white-space: nowrap; }
+
+@media screen and (max-width: 700px) {
+  .receipt-sheet { padding: 14px; font-size: 13px; }
+  .receipt-head { display: block; }
+  .receipt-unit { max-width: none; }
+  .receipt-book { margin-top: 8px; text-align: left; }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  /* The visible rule repeats body:has(...) so it outranks the hidden one; the page and the payment modal
+     behind the portalled receipt are dropped so they add no blank pages. */
+  body:has(.receipt-print-modal) { overflow: visible !important; }
+  body:has(.receipt-print-modal) > :not(:has(.receipt-print-modal)) { display: none !important; }
+  body:has(.receipt-print-modal) * { visibility: hidden !important; }
+  body:has(.receipt-print-modal) .receipt-print-modal, body:has(.receipt-print-modal) .receipt-print-modal * { visibility: visible !important; }
+  .receipt-print-wrap { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; overflow: visible !important; }
+  .receipt-print-modal { position: absolute !important; inset: 0 auto auto 0; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; top: 0 !important; }
+  .receipt-print-modal .ant-modal-content { box-shadow: none !important; padding: 0 !important; }
+  .receipt-print-modal .ant-modal-close, .receipt-noprint { display: none !important; }
+  .receipt-pages { display: block; }
+  .receipt-sheet { border: none; padding: 0; break-inside: avoid; }
+  .receipt-sheet + .receipt-sheet { break-before: page; }
+}

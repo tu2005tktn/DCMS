@@ -327,7 +327,7 @@ public sealed class PatientServiceTests
         var p = result.Patient;
         Assert.Equal(source.Name, p.Source!.Name);
         Assert.Equal((group.Name, job.Name, "Dị ứng penicillin"), (p.CustomerGroup!.Name, p.Occupation!.Name, p.IntakeHistoryOther));
-        Assert.Equal([history.Id], p.IntakeHistory.Select(x => x.Id));
+        Assert.Equal([history.Id], p.IntakeHistory!.Select(x => x.Id));
         Assert.Equal("ow" + env.N, p.IntakeRecordedByName);
         var audit = (await env.Svc().AuditAsync(env.Actor, p.Id, CancellationToken.None)).Single();
         Assert.Contains(audit.Changes, c => c.Field == "Nguồn" && c.After == source.Name);

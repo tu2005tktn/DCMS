@@ -26,7 +26,7 @@ public sealed class GeneralSettingsServiceTests
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(owner, false, [], permissions, []));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
+            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -122,7 +122,7 @@ public sealed class GeneralSettingsServiceTests
     public async Task UT_SET_12_GetAsync_khong_co_quyen_doc_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc(denied: "settings.general.read").GetAsync(env.Owner, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc(denied: "settings.general.read").GetAsync(env.Owner, CancellationToken.None), 403, "MSG06");
     }
 
     // ================= SaveAsync =================
@@ -182,7 +182,7 @@ public sealed class GeneralSettingsServiceTests
     public async Task UT_SET_26_SaveAsync_khong_co_quyen_quan_ly_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc(denied: "settings.general.manage").SaveAsync(env.Owner, new(0, Guid.NewGuid(), "x", GeneralSettings.Default), CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc(denied: "settings.general.manage").SaveAsync(env.Owner, new(0, Guid.NewGuid(), "x", GeneralSettings.Default), CancellationToken.None), 403, "MSG06");
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public sealed class GeneralSettingsServiceTests
     {
         await using var env = await NewEnv();
         await Rejects(() => env.Svc().PreviewAsync(env.Owner, new(0, null), CancellationToken.None), 400, "MSG04");
-        await Rejects(() => env.Svc(denied: "settings.general.manage").PreviewAsync(env.Owner, new(0, GeneralSettings.Default), CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc(denied: "settings.general.manage").PreviewAsync(env.Owner, new(0, GeneralSettings.Default), CancellationToken.None), 403, "MSG06");
     }
 
     // ================= RestorePreviewAsync / RestoreAsync =================
@@ -269,7 +269,7 @@ public sealed class GeneralSettingsServiceTests
         await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(99, 1, Guid.NewGuid(), "x"), CancellationToken.None), 404, "MSG42");
         await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(1, 1, Guid.NewGuid(), "x"), CancellationToken.None), 400, "MSG88");
         await Rejects(() => env.Svc().RestoreAsync(env.Owner, new(1, 5, Guid.NewGuid(), "x"), CancellationToken.None), 409, "MSG41");
-        await Rejects(() => env.Svc(denied: "settings.general.manage").RestorePreviewAsync(env.Owner, new(1, 1), CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc(denied: "settings.general.manage").RestorePreviewAsync(env.Owner, new(1, 1), CancellationToken.None), 403, "MSG06");
     }
 
     // ================= HistoryAsync =================
@@ -305,7 +305,7 @@ public sealed class GeneralSettingsServiceTests
         Assert.Equal("BN", dto.Prefix);
         Assert.True(dto.NextNumber >= 1);
         Assert.Equal($"BN{dto.NextNumber:000000}", dto.NextCode);
-        await Rejects(() => env.Svc(denied: "settings.general.read").SequenceAsync(env.Owner, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc(denied: "settings.general.read").SequenceAsync(env.Owner, CancellationToken.None), 403, "MSG06");
     }
 
     [Fact]

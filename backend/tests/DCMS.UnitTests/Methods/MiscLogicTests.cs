@@ -75,7 +75,7 @@ public sealed class MiscLogicTests
     [InlineData("UT-MSC-11 Quyền vật liệu cho Bác sĩ", "materials.stock.read", new[] { AccountRoles.Dentist }, true)]
     [InlineData("UT-MSC-12 Quyền vật liệu cho Trợ lý bị chặn", "materials.stock.read", new[] { AccountRoles.ClinicAssistant }, false)]
     [InlineData("UT-MSC-13 Cấu hình chung cho Admin", "settings.general.manage", new[] { AccountRoles.Admin }, true)]
-    [InlineData("UT-MSC-14 Danh mục thuốc: bác sĩ được quản lý (891bd9c)", "catalog.medicines.create", new[] { AccountRoles.Dentist }, true)]
+    [InlineData("UT-MSC-14 Bác sĩ được thêm thuốc vào danh mục khi kê đơn", "catalog.medicines.create", new[] { AccountRoles.Dentist }, true)]
     [InlineData("UT-MSC-15 Danh mục vật liệu cho Bác sĩ", "catalog.materials.create", new[] { AccountRoles.Dentist }, true)]
     [InlineData("UT-MSC-16 Đọc tài liệu lâm sàng chỉ Bác sĩ", "documents.review", new[] { AccountRoles.ClinicAssistant }, false)]
     [InlineData("UT-MSC-17 Tải tài liệu cho Trợ lý", "documents.upload", new[] { AccountRoles.ClinicAssistant }, true)]
@@ -107,12 +107,14 @@ public sealed class MiscLogicTests
         Assert.False(SettingsGrants.IsSettings("patients.read"));
         Assert.True(ScreenGrants.LegacySettings("catalog.providers.read", [AccountRoles.Dentist]));
         Assert.True(ScreenGrants.LegacySettings("catalog.medicines.read", [AccountRoles.Dentist]));
+        Assert.False(ScreenGrants.LegacySettings("catalog.medicines.update", [AccountRoles.Dentist]));
 
         var ownerLegacy = SettingsGrants.Legacy([AccountRoles.ClinicOwner]);
         Assert.Contains("finance.costs.read", ownerLegacy);
         var dentistLegacy = SettingsGrants.Legacy([AccountRoles.Dentist]);
         Assert.Contains("catalog.materials.read", dentistLegacy);
-        Assert.Contains("catalog.medicines.read", dentistLegacy); // dentists manage the medicine catalog since 891bd9c
+        Assert.Contains("catalog.medicines.read", dentistLegacy);
+        Assert.DoesNotContain("catalog.medicines.update", dentistLegacy);
         Assert.DoesNotContain("finance.costs.read", dentistLegacy);
     }
 

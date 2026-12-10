@@ -29,19 +29,18 @@ export default function ApplyItemPlanModal({ branchId, dossierId, version, onClo
     catch (e) { setError(e as ApiError); if (e instanceof ApiError && (e.code === 'MSG41' || e.status === 404)) setStale(true); }
     finally { guard.current = false; setBusy(false); }
   }
-  return <Modal open title="Chọn kế hoạch điều trị" width={1000} onCancel={() => { if (!busy) onClose(); }} keyboard={!busy} maskClosable={!busy}
+  return <Modal open title="Chọn kế hoạch điều trị mẫu" width={1000} className="apply-item-plan-modal" onCancel={() => { if (!busy) onClose(); }} keyboard={!busy} maskClosable={!busy}
     footer={<><Button disabled={busy} onClick={onClose}>Hủy</Button><Button type="primary" loading={busy} disabled={!source?.items.length || loading || stale} onClick={() => void apply()}>Áp dụng</Button></>}>
-    <p>Các hạng mục sẽ được thêm vào cuối bảng hiện tại. Bác sĩ phụ trách sử dụng bác sĩ của phiếu.</p>
+    <p>Các hạng mục sẽ được thêm vào cuối bảng hiện tại. Bác sĩ phụ trách là bác sĩ của phiếu; ngày, răng và phụ tá nhập trên phiếu sau khi áp dụng.</p>
     {error && <Alert type="error" showIcon message={error.message} action={<Button disabled={busy} onClick={() => { void onReload().then(() => { setRevision(x => x + 1); setError(null); }).catch(setError); }}>Tải lại nguồn</Button>} />}
-    <Select aria-label="Chọn kế hoạch điều trị" style={{ width: '100%' }} showSearch filterOption={false} placeholder="Tìm và chọn kế hoạch" value={id} disabled={busy} loading={loading}
+    <Select aria-label="Chọn kế hoạch điều trị mẫu" style={{ width: '100%' }} showSearch filterOption={false} placeholder="Tìm và chọn kế hoạch mẫu" value={id} disabled={busy} loading={loading}
       onSearch={value => { setKeyword(value); setPage(1); }} onChange={setId} options={(list?.items ?? []).map(x => ({ value: x.id, label: `${x.name} · ${x.itemCount} hạng mục` }))} />
     {!!list?.total && <Pagination current={page} total={list.total} pageSize={20} showSizeChanger={false} onChange={setPage} />}
     {loading && <Spin />}
-    {source && <><p><strong>{source.name}</strong> · Tổng chi phí: {planMoney(source.totalCostVnd)}</p><Table rowKey="id" size="small" pagination={false} dataSource={source.items} scroll={{ x: 1000 }}
-      locale={{ emptyText: <Empty description="Kế hoạch chưa có hạng mục." /> }} columns={[
-        { title: 'Ngày', render: (_, r) => r.date?.split('-').reverse().join('/') || '—' }, { title: 'Răng', render: (_, r) => r.teeth.join(', ') || '—' },
+    {source && <><p><strong>{source.name}</strong> · Tổng chi phí: {planMoney(source.totalCostVnd)}</p><Table rowKey="id" size="small" pagination={false} dataSource={source.items} scroll={{ x: 700 }}
+      locale={{ emptyText: <Empty description="Kế hoạch mẫu chưa có hạng mục." /> }} columns={[
         { title: 'Điều trị/dịch vụ', dataIndex: 'serviceName' }, { title: 'Thời gian dự kiến (phút)', dataIndex: 'estimatedMinutes' }, { title: 'Ghi chú', dataIndex: 'note' },
-        { title: 'Bác sĩ & phụ tá', render: (_, r) => <>Bác sĩ của phiếu{r.assistantName && <div>{r.assistantName}</div>}</> }, { title: 'Chi phí', dataIndex: 'costVnd', render: planMoney },
+        { title: 'Chi phí', dataIndex: 'costVnd', render: planMoney },
       ]} /></>}
   </Modal>;
 }

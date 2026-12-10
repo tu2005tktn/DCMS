@@ -164,18 +164,29 @@ public sealed class AppointmentChange : DCMS.Domain.Common.AuditRecord
     public int ActorAccountId { get; set; }
     public string ActorKind { get; set; } = "SELF";
     public string Action { get; set; } = "";
-    public DateTimeOffset OldStart { get; set; }
-    public DateTimeOffset OldEnd { get; set; }
-    public int OldDentistId { get; set; }
-    public int OldChairId { get; set; }
-    public DateTimeOffset? NewStart { get; set; }
-    public DateTimeOffset? NewEnd { get; set; }
-    public int? NewDentistId { get; set; }
-    public int? NewChairId { get; set; }
+    // Slot before and after the change; stored in AUDIT_LOG.BeforeJson / AfterJson (New is null for a cancel or no-show).
+    public AppointmentSlotSnapshot Old { get; set; } = new();
+    public AppointmentSlotSnapshot? New { get; set; }
+    public DateTimeOffset OldStart { get => Old.Start; set => Old.Start = value; }
+    public DateTimeOffset OldEnd { get => Old.End; set => Old.End = value; }
+    public int OldDentistId { get => Old.DentistId ?? 0; set => Old.DentistId = value; }
+    public int OldChairId { get => Old.ChairId ?? 0; set => Old.ChairId = value; }
+    public DateTimeOffset? NewStart { get => New?.Start; set { if (value is { } v) (New ??= new()).Start = v; } }
+    public DateTimeOffset? NewEnd { get => New?.End; set { if (value is { } v) (New ??= new()).End = v; } }
+    public int? NewDentistId { get => New?.DentistId; set { if (value is { } v) (New ??= new()).DentistId = v; } }
+    public int? NewChairId { get => New?.ChairId; set { if (value is { } v) (New ??= new()).ChairId = v; } }
     public string Reason { get; set; } = "";
     public string? RequesterVerification { get; set; }
     public Guid RequestKey { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
+}
+
+public sealed class AppointmentSlotSnapshot
+{
+    public DateTimeOffset Start { get; set; }
+    public DateTimeOffset End { get; set; }
+    public int? DentistId { get; set; }
+    public int? ChairId { get; set; }
 }
 
 public sealed class AppointmentChangeReceipt : DCMS.Domain.Common.CommandReceiptRecord

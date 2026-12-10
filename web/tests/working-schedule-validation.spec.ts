@@ -1,25 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { validateAvailabilityDuration, validateSchedulePeriods } from '../src/features/working-schedules/validation';
+import { validateSchedulePeriods } from '../src/features/working-schedules/validation';
 import type { Period } from '../src/features/working-schedules/contracts';
 
 const sample: Period[] = [
   { day: 0, startMinute: 480, endMinute: 1020, kind: 'Work', reason: '' },
   { day: 0, startMinute: 720, endMinute: 780, kind: 'Break', reason: 'Nghỉ trưa' },
-  { day: 0, startMinute: 900, endMinute: 930, kind: 'Block', reason: 'Họp nội bộ' },
+  { day: 0, startMinute: 900, endMinute: 930, kind: 'Break', reason: 'Họp nội bộ' },
 ];
-test('staff duration accepts flexible integer minutes and rejects invalid bounds', () => {
-  expect(validateAvailabilityDuration(70, false)).toBeNull();
-  for (const value of [null, 0, -15, 495, 30.5, NaN, Infinity]) expect(validateAvailabilityDuration(value, false)).not.toBeNull();
-  for (const value of [15, 30, 60, 75, 120, 480]) expect(validateAvailabilityDuration(value, false)).toBeNull();
-});
-test('public duration must equal the configurable service catalog value', () => {
-  expect(validateAvailabilityDuration(30, true, 30)).toBeNull();
-  expect(validateAvailabilityDuration(60, true, 60)).toBeNull();
-  expect(validateAvailabilityDuration(35, true, 35)).toBeNull();
-  for (const value of [15, 70, 75, 120]) expect(validateAvailabilityDuration(value, true, 30)).not.toBeNull();
-  expect(validateAvailabilityDuration(60, true, 30)).not.toBeNull();
-});
-test('reported Work Break Block sample is valid', () => expect(validateSchedulePeriods(sample)).toEqual([]));
+test('reported Work and Break sample is valid', () => expect(validateSchedulePeriods(sample)).toEqual([]));
 test('forgotten Work type identifies overlapping interval numbers and correction', () => {
   const errors = validateSchedulePeriods(sample.map((p, i) => i === 1 ? { ...p, kind: 'Work' } : p));
   expect(errors).toHaveLength(1); expect(errors[0]).toContain('Khoảng 1 (Thứ 2)'); expect(errors[0]).toContain('Khoảng 2 (Thứ 2)'); expect(errors[0]).toContain('đổi Loại khoảng');

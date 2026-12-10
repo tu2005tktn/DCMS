@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { documentsApi } from './documents.api';
 import { fileStateLabels, newRequestKey, type DocumentItem, type DocumentPage, type PatientDocumentContexts, type UploadMetadata } from './types';
 import './patientImageGallery.css';
+import { errorMessage } from '../../services/errors';
 
 const changedEvent = 'dcms:patient-images-changed';
 type UploadRow = { id: string; file: File; metadata: UploadMetadata; state: 'uploading' | 'done' | 'failed'; progress: number; error?: string };
@@ -89,7 +90,7 @@ export default function PatientImageGallery({ patientId, dossierId, canUpload = 
       if (controller.signal.aborted || batchGeneration !== generation.current) return;
       patch(row.id, { state: 'done', progress: 100 }); setPage(1);
       window.dispatchEvent(new CustomEvent(changedEvent, { detail: patientId }));
-    } catch (e) { if (!controller.signal.aborted) patch(row.id, { state: 'failed', error: (e as Error).message }); }
+    } catch (e) { if (!controller.signal.aborted) patch(row.id, { state: 'failed', error: errorMessage(e) }); }
     finally { sending.current.delete(row.id); controllers.current.delete(row.id); }
   }
   function select(files: File[]) {
@@ -115,7 +116,7 @@ export default function PatientImageGallery({ patientId, dossierId, canUpload = 
     try {
       await documentsApi.remove(removing.item.documentId, removing.item.version, reason, removing.key);
       setRemoving(undefined); window.dispatchEvent(new CustomEvent(changedEvent, { detail: patientId }));
-    } catch (e) { setRemoving(r => r && { ...r, busy: false, error: (e as Error).message }); }
+    } catch (e) { setRemoving(r => r && { ...r, busy: false, error: errorMessage(e) }); }
   }
   return <div className="patient-image-gallery">
     {canUpload && !dossierId && targetOptions.length > 0 && <div className="patient-image-target">

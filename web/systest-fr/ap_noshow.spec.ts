@@ -32,8 +32,7 @@ test.describe.serial('UC-18 Cancel Appointment or Mark No-show (time-dependent)'
     const row = page.locator('.ant-table-tbody > tr').filter({ hasText: target.code });
     await row.getByRole('button', { name: 'Đặt lịch thay thế', exact: true }).click();
     const form = page.getByRole('dialog', { name: 'Đặt lịch thay thế', exact: true });
-    await form.getByLabel('Họ tên người đặt', { exact: true }).fill('Khách vãng lai');
-    await form.getByLabel('SĐT (10 số) hoặc email', { exact: true }).fill('0987654321');
+    await form.getByLabel('SĐT (10 số) hoặc email liên hệ', { exact: true }).fill('0987654321');
     await form.getByLabel('Họ tên người khám', { exact: true }).fill('Khách thay thế ST');
     await shot(page, 'TC-AP-018-form');
     await form.getByRole('button', { name: 'Xem lại', exact: true }).click();

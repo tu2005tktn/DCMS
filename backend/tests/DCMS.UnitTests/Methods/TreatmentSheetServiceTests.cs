@@ -17,7 +17,7 @@ namespace DCMS.UnitTests.Methods;
 
 /// <summary>
 /// Method-level tests of the treatment-sheet part of TreatmentDossierService (TreatmentSheetService.cs): ConfirmSheetPlanAsync (+AddSheetItemAsync),
-/// ImportItemPlanAsync, SheetContextAsync, ActivitiesAsync (+ActivitySourceNamesAsync), ScheduleNoteAsync, SummaryAsync.
+/// ImportItemPlanAsync, SheetContextAsync, ActivitiesAsync (+ActivitySourceNamesAsync).
 /// ConfirmSheetActualAsync needs the clinical posting port and is not covered.
 /// </summary>
 [Collection(PostgresCollection.Name)]
@@ -225,7 +225,7 @@ public sealed class TreatmentSheetServiceTests
         var t = new TreatmentTemplate { BranchId = branch ?? env.N, Name = "Mẫu", Version = version, CreatedBy = env.Dentist, CreatedAt = Now };
         for (var i = 1; i <= rows; i++)
             t.Items.Add(new TreatmentTemplateItem { TemplateId = t.Id, Position = i, ServiceId = serviceId == 0 ? env.S1 : serviceId, ServiceName = "Tên mẫu " + i,
-                TeethJson = i == 1 ? "[\"11\",\"12\"]" : "[]", CostVnd = 100000 * i, Note = "n" + i, EstimatedMinutes = 20, AssistantId = i == 1 ? env.AssistantEmp : null });
+                CostVnd = 100000 * i, Note = "n" + i, EstimatedMinutes = 20 });
         env.Db.TreatmentTemplates.Add(t);
         await env.Db.SaveChangesAsync();
         return t;
@@ -243,7 +243,8 @@ public sealed class TreatmentSheetServiceTests
         var items = await env.Db.TreatmentItems.AsNoTracking().Where(x => x.DossierId == env.DossierId).OrderBy(x => x.PlannedOrder).ToListAsync();
         Assert.Equal(["Tên mẫu 1", "Tên mẫu 2"], items.Select(x => x.ServiceName));
         Assert.Equal([100000L, 200000L], items.Select(x => x.AgreedUnitPriceVnd));
-        Assert.Equal(("11, 12", env.AssistantEmp, env.DentistEmp), (items[0].Region, items[0].AssistantId, items[0].ResponsibleDentistId));
+        // A sample row has no teeth or staff: the sheet's dentist is used and teeth/assistant are chosen later on the sheet.
+        Assert.All(items, x => { Assert.True(string.IsNullOrEmpty(x.Region)); Assert.Null(x.AssistantId); Assert.Equal(env.DentistEmp, x.ResponsibleDentistId); });
         var kinds = env.Db.TreatmentEvents.Where(x => x.DossierId == env.DossierId).Select(x => x.Kind).ToList();
         Assert.Contains("ItemPlanImported", kinds);
         Assert.Contains("PlanCommitted", kinds);
@@ -393,5 +394,4 @@ public sealed class TreatmentSheetServiceTests
         var names = (await Activities(env)).Items.ToDictionary(x => x.Id, x => x.ServiceNameSnapshot);
         Assert.Equal(("Trám răng", "Tên trong kế hoạch", "Tên trước khi sửa", "Dịch vụ đã lưu"), (names[fromItem.Id], names[fromPlan.Id], names[fromBefore.Id], names[unknown.Id]));
     }
-
 }

@@ -6,6 +6,9 @@ import { api, type ApiError } from '../../services/api';
 import { useAuth } from '../authentication/AuthContext';
 import type { AppointmentOptions, DossierListItem, DossierPage, TreatmentChange, TreatmentDossier } from './types';
 import TreatmentSheet from './TreatmentSheet';
+import ConsentFormPrintModal from './ConsentFormPrintModal';
+import { errorMessage } from '../../services/errors';
+import './treatmentSheet.css';
 
 
 const displayTime = (value: string) => new Intl.DateTimeFormat('vi-VN', {
@@ -37,6 +40,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   // Cancelling cannot be undone, so it is confirmed first instead of running straight from the status menu.
   const [cancelTarget, setCancelTarget] = useState<DossierListItem | null>(null);
+  const [consentId, setConsentId] = useState<string | null>(null);
   const [createContext,setCreateContext] = useState<{dentistId:number;branches:{id:number;name:string}[]} | null>(null);
   const [branchId,setBranchId] = useState<number>();
   const [unsaved,setUnsaved] = useState(false);
@@ -85,7 +89,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
     setOptionsError(null);
     api<AppointmentOptions>('/api/appointments/options')
       .then(value => { if (active) setOptions(value); })
-      .catch(failure => { if (active) setOptionsError((failure as Error).message); });
+      .catch(failure => { if (active) setOptionsError(errorMessage(failure)); });
     return () => { active = false; };
   }, [canUse, revision]);
 
@@ -106,7 +110,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       const result=await api<TreatmentChange>(`/api/patients/${patientId}/dossiers/quick`,{method:'POST',body:JSON.stringify({...body,requestKey:createKey.current})});
       created.current={...result.dossier}; setPage(current=>({items:[created.current!,...(current?.items ?? []).filter(x=>x.id!==result.dossier.id)],total:(current?.total ?? 0)+1,page:1,pageSize:20})); setUnsaved(false);setSelected(result.dossier);setActiveId(result.dossier.id);setPageNumber(1);setRevision(v=>v+1);
       createKey.current=crypto.randomUUID();createPayload.current='';
-    } catch(e){setSaveError((e as Error).message);}finally{sending.current=false;setBusy(false);}
+    } catch(e){setSaveError(errorMessage(e));}finally{sending.current=false;setBusy(false);}
   }
   useEffect(()=>{if(activeId && (created.current?.id===activeId || initialDossierId===activeId) && page?.items.some(x=>x.id===activeId))document.getElementById(`treatment-sheet-${activeId}`)?.scrollIntoView({behavior:'smooth',block:'start'});},[activeId,page,initialDossierId]);
   async function deleteDossier() {
@@ -120,7 +124,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       if(created.current?.id===deleteTarget.id)created.current=null;
       setDeleteTarget(null); setSelected(null); setRevision(value => value + 1);
       deleteKey.current = crypto.randomUUID();
-    } catch (failure) { setDeleteError((failure as Error).message); }
+    } catch (failure) { setDeleteError(errorMessage(failure)); }
     finally { setDeleteBusy(false); }
   }
 
@@ -136,7 +140,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
         method: 'POST', body: JSON.stringify(payload),
       });
       setRevision(v => v + 1);
-    } catch (failure) { setStatusError({ id: item.id, message: (failure as Error).message }); }
+    } catch (failure) { setStatusError({ id: item.id, message: errorMessage(failure) }); }
     finally { setStatusBusyId(null); }
   }
 
@@ -151,7 +155,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       });
       setRevision(v => v + 1);
     } catch (failure) {
-      setStatusError({ id: item.id, message: (failure as Error).message });
+      setStatusError({ id: item.id, message: errorMessage(failure) });
     } finally {
       setStatusBusyId(null);
     }
@@ -192,10 +196,13 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
                   <path d="M3 4h10M6 4V2.5h4V4M5 5.5l.5 8h5l.5-8M7 7v4.5M9 7v4.5" />
                 </svg></Button>
-              <Button aria-label="In phiếu đang mở" onClick={() => window.print()} disabled={activeId !== item.id || selected?.id !== item.id}>
+              <Dropdown trigger={['click']} menu={{ items: [
+                { key: 'sheet', label: 'In phiếu điều trị', disabled: activeId !== item.id || selected?.id !== item.id, onClick: () => window.print() },
+                { key: 'consent', label: 'In phiếu đồng ý điều trị', onClick: () => setConsentId(item.id) },
+              ] }}><Button aria-label={`In phiếu ${item.code}`} title="In phiếu">
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
                   <path d="M4 5V2h8v3M4 11H2V6h12v5h-2M4 9h8v5H4zM11.5 7.5h.5" />
-                </svg></Button>
+                </svg></Button></Dropdown>
               <button type="button" className="treatment-sheet-toggle" aria-label={`${activeId === item.id ? 'Thu gọn' : 'Mở'} phiếu ${item.code}`}
                 aria-expanded={activeId === item.id} aria-controls={`treatment-sheet-${item.id}`}
                 onClick={() => { setActiveId(value => value === item.id ? null : item.id); setSelected(null); }}>
@@ -230,6 +237,6 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
       onCancel={() => setCancelTarget(null)}>
       <Typography.Paragraph>Phiếu đã hủy không mở lại được. Các khoản đã thu được giữ nguyên, phần chưa thu sẽ được xóa nợ.</Typography.Paragraph>
     </Modal>
-
+    <ConsentFormPrintModal dossierId={consentId} onClose={() => setConsentId(null)} />
   </section>;
 }

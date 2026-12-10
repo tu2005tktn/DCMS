@@ -129,7 +129,7 @@ test.describe('UC-13/14 family members and family record access', () => {
     for (const t of tabs) { await m.getByRole('tab', { name: t }).click(); await page.waitForTimeout(900); seen.push(`[${t}] ${(await m.getByRole('tabpanel').last().innerText()).replace(/\s+/g, ' ').slice(0, 120)}`); }
     await shot(page, 'TC-PR-020');
     note(`Approve with scopes Khám + Đơn thuốc, 90 days -> ${ok?.status() ?? 0}. Patient member view tabs: ${seen.join(' ')}`);
-    expect(ok?.status() ?? 0).toBeLessThan(300); expect(tabs.join(' ')).toMatch(/Lịch sử khám/); expect(tabs.join(' ')).not.toMatch(/Điều trị|Ảnh và tài liệu/);
+    expect(ok?.status() ?? 0).toBeLessThan(300); expect(tabs.join(' ')).toMatch(/Khám/); expect(tabs.join(' ')).not.toMatch(/Điều trị|Hình ảnh/);
   });
   test('TC-PR-021 access ended by the account; revoked by the clinic', async ({ page }) => {
     await customerLogin(page, st.phone, PWD); const m = await openMember(page, st.rel); const before = (await m.innerText()).replace(/\s+/g, ' ').slice(0, 160);

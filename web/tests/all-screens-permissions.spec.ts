@@ -33,7 +33,7 @@ test('every sidebar entry follows grants, even for an owner role', async ({ page
     ['appointments.read', 'Lịch hẹn'], ['working-schedules.read', 'Lịch làm việc'],
     ['booking-settings.read', 'Cài đặt đặt lịch'], ['patients.read', 'Bệnh nhân'],
     ['reception.read', 'Tiếp nhận và hàng chờ'], ['appointments.support.handle', 'Hộp thư hỗ trợ'],
-    ['treatment.templates.read', 'Kế hoạch điều trị'], ['treatment.prices.read', 'Dịch vụ'],
+    ['treatment.templates.read', 'Kế hoạch điều trị mẫu'], ['treatment.prices.read', 'Dịch vụ'],
     ['services.read', 'Dịch vụ cận lâm sàng'], ['finance.read', 'Thanh toán'],
     ['accounts.read', 'Quản lý tài khoản'], ['settings.read', 'Thiết lập hệ thống'],
     ['patient-links.read', 'Xác minh liên kết hồ sơ'],
@@ -97,7 +97,7 @@ test('treatment template reader can inspect templates without writing', async ({
     '/api/treatment-templates/item-plans/options': { services: [], members: [] },
   });
   await page.goto('/treatment-templates');
-  await expect(page.getByRole('heading', { name: 'Kế hoạch điều trị', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tạo kế hoạch', exact: true })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Kế hoạch điều trị mẫu', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tạo kế hoạch mẫu', exact: true })).toBeDisabled();
   await expect.poll(() => state.calls).toContain('/api/treatment-templates/item-plans');
 });

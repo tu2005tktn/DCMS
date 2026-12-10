@@ -11,9 +11,6 @@ export type TreatmentItem = {
 export type TreatmentDiscount = { type: 'Fixed' | 'Percent'; value: number; reason: string; amountVnd: number };
 export type ServicePrice = { unit?: string; serviceId: number; branchId: number; name: string;
   referenceUnitPriceVnd: number | null; priceVersion: number };
-export type PricePreview = { dossierId: string; dossierVersion: number; planVersion: number;
-  items: { itemId: string; grossVnd: number; approvedDiscountVnd: number; netVnd: number }[];
-  grossVnd: number; approvedDiscountVnd: number; netBeforeTaxVnd: number };
 export type TreatmentEvent = { id: string; kind: string; dossierVersion: number; actorId: number;
   occurredAt: string; payloadJson: string; actorName?: string };
 export type TreatmentDossier = {
@@ -36,7 +33,4 @@ export type AppointmentOptions = { branches: { id: number; name: string }[];
   dentists: { id: number; branchId: number; name: string }[];
   services: { id: number; branchId: number; name: string }[] };
 
-export const stateLabel: Record<TreatmentDossier['state'], string> = {
-  Open: 'Đang điều trị', Completed: 'Đã kết thúc', Stopped: 'Đã dừng', Cancelled: 'Hủy phiếu',
-};
 export const money = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amount)} ₫`;

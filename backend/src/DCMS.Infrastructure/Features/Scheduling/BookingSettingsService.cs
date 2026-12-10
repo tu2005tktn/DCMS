@@ -71,7 +71,7 @@ public sealed class BookingSettingsService(DcmsDbContext db, UserManager<Applica
             var service = item.Id == 0 ? new SchedulingService { BranchId = branchId } : existing.Single(x => x.Id == item.Id);
             service.Name = service.IsInitialExamination ? "Khám" : item.Name.Trim();
             service.PublicDurationMinutes = item.DurationMinutes; service.Active = item.Active;
-            service.PublicBookable = service.IsInitialExamination;
+            service.PublicBookable = service.IsInitialExamination || item.PublicBookable;
             if (item.Id == 0) db.Add(service);
         }
         if (!existing.Any(x => x.IsInitialExamination)) db.Add(new SchedulingService {
