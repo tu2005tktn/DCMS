@@ -7,16 +7,17 @@ using DCMS.Domain.Features.PatientLinks;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.PatientLinks;
 
 internal static class PatientLinkSupport
 {
     // Clinic dates are interpreted in Asia/Ho_Chi_Minh (UTC+7, no daylight saving).
-    public static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
+    public static readonly TimeSpan ClinicOffset = ClinicTime.Offset;
 
-    public static DateOnly ClinicToday() => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(ClinicOffset).DateTime);
-    public static DateTimeOffset ClinicStartOfDay(DateOnly date) => new(date.ToDateTime(TimeOnly.MinValue), ClinicOffset);
+    public static DateOnly ClinicToday() => ClinicTime.DateOf(DateTimeOffset.UtcNow);
+    public static DateTimeOffset ClinicStartOfDay(DateOnly date) => ClinicTime.StartOfDay(date);
 
     public static string? Required(string? value, string field, int max)
     {

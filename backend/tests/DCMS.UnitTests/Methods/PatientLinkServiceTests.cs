@@ -137,7 +137,10 @@ public sealed class PatientLinkServiceTests
 
         // Queue validation & filters.
         var today = PatientLinkSupport.ClinicToday();
-        Assert.Equal(TimeSpan.FromHours(7), PatientLinkSupport.ClinicStartOfDay(today).Offset);
+        // Clinic midnight as a UTC instant: Npgsql writes only offset-0 values to timestamptz.
+        var startOfDay = PatientLinkSupport.ClinicStartOfDay(today);
+        Assert.Equal(TimeSpan.Zero, startOfDay.Offset);
+        Assert.Equal(new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)), startOfDay);
         await Rejects(() => env.ReviewSvc().QueueAsync(null, null, null, null, 0, 20, CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.ReviewSvc().QueueAsync("INVALID", null, null, null, 1, 20, CancellationToken.None), 400, "MSG04");
         await Rejects(() => env.ReviewSvc().QueueAsync(null, today.AddDays(1), today, null, 1, 20, CancellationToken.None), 400, "MSG04");

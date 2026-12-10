@@ -12,6 +12,7 @@ using DCMS.Infrastructure.Features.PatientLinks;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using DCMS.Domain.Features.Treatment;
 
 namespace DCMS.Infrastructure.Features.FamilyMembers;
 
@@ -147,7 +148,7 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
     }
 
     private IQueryable<int> PatientBranches(int patientId) => db.Visits.Where(x => x.PatientId == patientId).Select(x => x.BranchId)
-        .Union(db.TreatmentDossiers.Where(x => x.PatientId == patientId && x.State != "Deleted").Select(x => x.BranchId));
+        .Union(db.TreatmentDossiers.Where(x => x.PatientId == patientId && x.State != TreatmentDossierStates.Deleted).Select(x => x.BranchId));
 
     public async Task<FamilyReviewDetail> DetailAsync(int actor, Guid requestId, CancellationToken ct)
     {
@@ -167,7 +168,7 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
         var branches = await StaffAsync(actor, "patient-links.verify", ct);
         var term = Text(keyword, 100, "keyword", true)!;
         var patientIds = db.Visits.Where(x => branches.Contains(x.BranchId)).Select(x => x.PatientId)
-            .Union(db.TreatmentDossiers.Where(x => branches.Contains(x.BranchId) && x.State != "Deleted").Select(x => x.PatientId));
+            .Union(db.TreatmentDossiers.Where(x => branches.Contains(x.BranchId) && x.State != TreatmentDossierStates.Deleted).Select(x => x.PatientId));
         var patients = await db.Patients.AsNoTracking().Where(x => !x.IsArchived && patientIds.Contains(x.Id)
             && (x.FullName.Contains(term) || x.PatientCode.Contains(term) || x.Phone != null && x.Phone.Contains(term)))
             .OrderBy(x => x.PatientCode).Take(20).ToArrayAsync(ct);

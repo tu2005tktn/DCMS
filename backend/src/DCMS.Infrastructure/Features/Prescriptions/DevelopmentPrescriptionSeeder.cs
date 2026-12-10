@@ -4,6 +4,7 @@ using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Features.PatientLinks;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Prescriptions;
 
@@ -86,7 +87,7 @@ public sealed class DevelopmentPrescriptionSeeder(DcmsDbContext db, TimeProvider
             .Where(x => medicineCodes.Contains(x.Code) && x.IsActive && x.PrescriptionEligible).ToDictionaryAsync(x => x.Code, ct);
         var ids = Prescriptions.Select(x => x.Id).ToArray();
         var existing = await db.PatientPrescriptions.AsNoTracking().Where(x => ids.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct);
-        var today = DateOnly.FromDateTime(now.ToOffset(TimeSpan.FromHours(7)).DateTime);
+        var today = ClinicTime.DateOf(now);
         var added = 0;
         foreach (var demo in Prescriptions)
         {

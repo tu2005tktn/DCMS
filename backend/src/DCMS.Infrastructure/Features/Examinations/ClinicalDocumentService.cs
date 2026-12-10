@@ -8,6 +8,7 @@ using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using static DCMS.Infrastructure.Features.Examinations.ClinicalAccess;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Examinations;
 
@@ -76,7 +77,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         var dossiers = await db.TreatmentDossiers.AsNoTracking().Where(x => x.PatientId == patientId && branches.Contains(x.BranchId)).ToArrayAsync(ct);
         if (visits.Length == 0 && dossiers.Length == 0) throw Error("MSG42", 404);
         // AcceptsUpload mirrors UploadAsync: only an open visit takes new documents (dossiers always do).
-        return new { patient, visits = visits.Select(x => new { x.Id, Label = $"Lượt {x.ArrivalAt.ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm}", Date = x.ArrivalAt,
+        return new { patient, visits = visits.Select(x => new { x.Id, Label = $"Lượt {x.ArrivalAt.ToOffset(ClinicTime.Offset):dd/MM/yyyy HH:mm}", Date = x.ArrivalAt,
                 AcceptsUpload = x.Status is VisitStatuses.Queued or VisitStatuses.InProgress or VisitStatuses.ExaminationConfirmed }),
             dossiers = dossiers.Select(x => new { x.Id, Label = x.Code }) };
     }
@@ -126,7 +127,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
     {
         if (m.RequestKey == Guid.Empty || files.Count is < 1 or > 10 || !Types.Contains(m.DocumentType) || !new[] {"Clinic","External"}.Contains(m.Source)
             || m.Description?.Length > 1000 || m.ConsentVersion != null || m.SourceDate.Year < 1900
-            || m.SourceDate > DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime)) throw Error("MSG04");
+            || m.SourceDate > ClinicTime.DateOf(clock.GetUtcNow())) throw Error("MSG04");
         await using var tx = await db.Database.BeginTransactionAsync(ct); await LockAsync(ct);
         var visit = await ContextAsync(actorId, m.PatientId, m.VisitId, m.DossierId, ct);
         InvestigationOrder? investigation = null;

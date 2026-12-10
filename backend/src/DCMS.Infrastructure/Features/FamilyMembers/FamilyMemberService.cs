@@ -7,6 +7,7 @@ using DCMS.Application.Features.FamilyMembers;
 using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.FamilyMembers;
 
@@ -40,7 +41,7 @@ public sealed class FamilyMemberService(DcmsDbContext db, TimeProvider clock) : 
         var clean = name?.Trim() ?? "";
         if (clean.Length is < 1 or > 100) throw Invalid("fullName");
         if (!Relations.Contains(relation)) throw Invalid("relationship");
-        if (birth > DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime)) throw Invalid("birthDate");
+        if (birth > ClinicTime.DateOf(clock.GetUtcNow())) throw Invalid("birthDate");
         return clean;
     }
     private IQueryable<FamilyMember> Owned(int actor) => db.Set<FamilyMember>().Where(x => x.OwnerAccountId == actor);

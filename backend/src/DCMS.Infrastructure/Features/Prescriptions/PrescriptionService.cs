@@ -14,6 +14,7 @@ using DCMS.Infrastructure.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Prescriptions;
 
@@ -70,7 +71,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
 
     private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private DateOnly ClinicToday() => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+    private DateOnly ClinicToday() => ClinicTime.DateOf(clock.GetUtcNow());
 
     // Active members allowed to examine (CanDentist) in the given branches, with an active account.
     private async Task<PrescriptionDoctorOption[]> DoctorOptionsAsync(int[] branchIds, CancellationToken ct) =>

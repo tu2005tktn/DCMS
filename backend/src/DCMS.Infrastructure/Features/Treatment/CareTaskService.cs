@@ -190,13 +190,13 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
     // S60 staff Web (docs/specs/S60-CUSTOMER-CARE-WEB.vi.md). Types created by ingestion are listed for filtering only.
     private static readonly Dictionary<string, string> SystemTypes = new()
     {
-        ["FollowUp"] = "Theo dõi tái khám", ["FollowUpDue"] = "Chỉ định đến hạn đặt lịch",
-        ["PrerequisiteBlocked"] = "Bị chặn bởi bước trước", ["LabBlocked"] = "Chờ labo",
-        ["MissedAppointment"] = "Vắng hẹn", ["MissedAppointmentUndone"] = "Vắng hẹn (đã hoàn tác)", ["MissedAppointmentRebooked"] = "Vắng hẹn (đã đổi lịch)"
+        [CareTaskTypes.FollowUp] = "Theo dõi tái khám", [CareTaskTypes.FollowUpDue] = "Chỉ định đến hạn đặt lịch",
+        [CareTaskTypes.PrerequisiteBlocked] = "Bị chặn bởi bước trước", [CareTaskTypes.LabBlocked] = "Chờ labo",
+        [CareTaskTypes.MissedAppointment] = "Vắng hẹn", [CareTaskTypes.MissedAppointmentUndone] = "Vắng hẹn (đã hoàn tác)", [CareTaskTypes.MissedAppointmentRebooked] = "Vắng hẹn (đã đổi lịch)"
     };
     private static readonly Dictionary<string, string> StatusLabels = new()
     {
-        ["Open"] = "Mở", ["InProgress"] = "Đang xử lý", ["Done"] = "Đã xong", ["Cancelled"] = "Đã hủy"
+        [CareTaskStatuses.Open] = "Mở", [CareTaskStatuses.InProgress] = "Đang xử lý", [CareTaskStatuses.Done] = "Đã xong", [CareTaskStatuses.Cancelled] = "Đã hủy"
     };
     private static readonly Dictionary<string, string> ContactLabels = new()
     {

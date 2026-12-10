@@ -173,7 +173,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
             OldChairId = appointment.ChairId, OldDentistId = appointment.DentistId,
             Reason = reason, RequestKey = request.RequestKey, OccurredAt = now
         });
-        await CloseMissedTasksAsync(appointment.Id, "MissedAppointmentUndone", ct);
+        await CloseMissedTasksAsync(appointment.Id, CareTaskTypes.MissedAppointmentUndone, ct);
         db.AppointmentOutboxEvents.Add(new AppointmentOutboxEvent
         {
             AggregateId = appointment.Id, EventType = "appointment.no_show_undone", OccurredAt = now,
@@ -196,7 +196,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
     // The callback task of a no-show is kept for history but retyped, so a later real no-show gets a new one.
     private async Task CloseMissedTasksAsync(Guid appointmentId, string type, CancellationToken ct)
     {
-        foreach (var task in await db.CareTasks.Where(x => x.AppointmentId == appointmentId && x.Type == "MissedAppointment").ToListAsync(ct))
+        foreach (var task in await db.CareTasks.Where(x => x.AppointmentId == appointmentId && x.Type == CareTaskTypes.MissedAppointment).ToListAsync(ct))
         {
             task.Type = type;
             if (!CareTaskStatuses.IsFinished(task.Status)) task.Status = CareTaskStatuses.Cancelled;
@@ -293,7 +293,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
             if (missed)
             {
                 appointment.Status = AppointmentStatuses.Confirmed;
-                await CloseMissedTasksAsync(appointment.Id, "MissedAppointmentRebooked", ct);
+                await CloseMissedTasksAsync(appointment.Id, CareTaskTypes.MissedAppointmentRebooked, ct);
             }
         }
         else

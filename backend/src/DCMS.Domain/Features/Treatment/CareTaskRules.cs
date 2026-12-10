@@ -14,6 +14,19 @@ public static class CareTaskStatuses
     public static bool IsFinished(string status) => status is Done or Cancelled;
 }
 
+// CareTask.Type. Staff may also type their own; these are the ones the system creates or names.
+public static class CareTaskTypes
+{
+    public const string FollowUp = "FollowUp";
+    public const string FollowUpDue = "FollowUpDue";
+    public const string PrerequisiteBlocked = "PrerequisiteBlocked";
+    public const string LabBlocked = "LabBlocked";
+    // Created for a no-show; retyped (and kept for history) when the no-show is undone or the booking is moved.
+    public const string MissedAppointment = "MissedAppointment";
+    public const string MissedAppointmentUndone = "MissedAppointmentUndone";
+    public const string MissedAppointmentRebooked = "MissedAppointmentRebooked";
+}
+
 // Follow-up contact attempts recorded on a care task.
 public static class CareContactRules
 {

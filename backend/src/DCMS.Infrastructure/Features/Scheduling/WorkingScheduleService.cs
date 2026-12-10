@@ -5,6 +5,7 @@ using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Scheduling;
 
@@ -13,7 +14,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
     public const long TransactionLock = 90403;
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
     private static DateOnly Monday(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
-    private static DateTimeOffset Local(DateOnly date, int minute = 0) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).AddMinutes(minute);
+    private static DateTimeOffset Local(DateOnly date, int minute = 0) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), ClinicTime.Offset).AddMinutes(minute);
     private static SchedulePeriod[] Periods(WorkingWeek? week) => week?.Periods.Select(p => new SchedulePeriod(p.Day, p.StartMinute, p.EndMinute, p.Kind, p.Reason)).ToArray() ?? [];
     private static ScheduleDto Dto(WorkingWeek? week, int branchId, int employeeId, DateOnly date) => new(week?.Id, branchId, employeeId, date,
         week?.Version ?? 0, week == null ? "Unpublished" : "Published", Periods(week), week?.PublishedBy, week?.PublishedAt);
@@ -217,7 +218,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         var a = await db.Appointments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == appointmentId, ct)
             ?? throw Error("MSG36", 409);
         if (a.Status != AppointmentStatuses.Confirmed) throw Error("MSG36", 409);
-        var start = a.StartAt.ToOffset(TimeSpan.FromHours(7));
+        var start = a.StartAt.ToOffset(ClinicTime.Offset);
         var q = new AvailabilityQuery(a.BranchId, a.DentistId, a.ServiceId, DateOnly.FromDateTime(start.DateTime),
             (int)(a.EndAt - a.StartAt).TotalMinutes);
         await ValidateQuery(q, false, ct);
@@ -231,7 +232,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         if (db.Database.CurrentTransaction.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.ReadCommitted)
             throw new InvalidOperationException("Resource checks require ReadCommitted isolation.");
         await Lock(ct);
-        var start = request.Start.ToOffset(TimeSpan.FromHours(7));
+        var start = request.Start.ToOffset(ClinicTime.Offset);
         var q = new AvailabilityQuery(request.BranchId, request.DentistId, request.ServiceId, DateOnly.FromDateTime(start.DateTime), request.DurationMinutes, request.AssistantId);
         if (request.BookingSettingsVersion.HasValue && request.BookingSettingsVersion != await db.Set<SchedulingBranch>()
             .Where(x => x.Id == q.BranchId).Select(x => x.Version).SingleOrDefaultAsync(ct)) throw Error("MSG41", 409);

@@ -10,6 +10,7 @@ using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Features.Examinations;
 using DCMS.Infrastructure.Features.Treatment;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Treatment;
 
 namespace DCMS.Infrastructure.Features.FamilyMembers;
 
@@ -74,7 +75,7 @@ public sealed partial class FamilyRecordService
         } else if (scope == "Treatment") {
             // Same list as the patient's own record (a sheet needs planned items or a payment), limited to the granted branch.
             var dossiers = await db.TreatmentDossiers.AsNoTracking().Include(x => x.Items).Where(x => x.PatientId == row.PatientId
-                && x.BranchId == row.BranchId && x.State != "Deleted").OrderByDescending(x => x.StartedOn).ThenBy(x => x.Id).ToListAsync(ct);
+                && x.BranchId == row.BranchId && x.State != TreatmentDossierStates.Deleted).OrderByDescending(x => x.StartedOn).ThenBy(x => x.Id).ToListAsync(ct);
             var payments = await TreatmentPatientRecords.PaymentsAsync(db, dossiers, ct);
             var listed = dossiers.Where(x => x.Items.Count > 0 || payments.ContainsKey(x.Id)).ToArray();
             total = listed.Length;
@@ -121,7 +122,7 @@ public sealed partial class FamilyRecordService
             ? db.Visits.Any(v => v.Id == d.VisitId && v.PatientId == row.PatientId && v.BranchId == row.BranchId && v.Status != "Cancelled"
                 && DCMS.Domain.Features.Visits.VisitStatuses.HasConfirmedExamination.Contains(v.Status) && db.Set<VisitExamination>().Any(e => e.VisitId == v.Id))
             : db.TreatmentDossiers.Any(t => t.Id == d.DossierId && t.PatientId == row.PatientId && t.BranchId == row.BranchId
-                && t.State != "Deleted" && t.Items.Any())));
+                && t.State != TreatmentDossierStates.Deleted && t.Items.Any())));
 
     public async Task<DocumentContent> DocumentAsync(int actor, Guid memberId, Guid documentId, CancellationToken ct)
     {

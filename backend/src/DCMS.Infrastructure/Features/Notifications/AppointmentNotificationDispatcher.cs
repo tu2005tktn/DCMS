@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Notifications;
 
@@ -76,7 +77,7 @@ public sealed class AppointmentNotificationDispatcher(
                 var kind = noShow || restored ? NotificationKind.NoShow : cancelled ? NotificationKind.AppointmentCancelled
                     : item.EventType.Contains("resched", StringComparison.OrdinalIgnoreCase)
                         ? NotificationKind.AppointmentRescheduled : NotificationKind.AppointmentBooked;
-                var when = appointment.StartAt.ToOffset(TimeSpan.FromHours(7))
+                var when = appointment.StartAt.ToOffset(ClinicTime.Offset)
                     .ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
                 var title = kind switch
                 {
@@ -118,7 +119,7 @@ public sealed class AppointmentNotificationDispatcher(
             }
             else
             {
-                var when = appointment.StartAt.ToOffset(TimeSpan.FromHours(7))
+                var when = appointment.StartAt.ToOffset(ClinicTime.Offset)
                     .ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
                 await notifications.CreateAsync(reminder.AccountId, appointment.BranchId,
                     NotificationKind.ReminderUpcoming, "Nhắc lịch hẹn",

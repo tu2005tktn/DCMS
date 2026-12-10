@@ -2,6 +2,7 @@ using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Appointments;
 
@@ -18,7 +19,7 @@ public sealed class DevelopmentAppointmentSeeder(DcmsDbContext db, TimeProvider 
         var dentist = people.SingleOrDefault(x => x.UserName == "dentist.demo");
         var owner = people.SingleOrDefault(x => x.UserName == "owner.demo");
         if (branch == null || dentist == null || owner == null) return;
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+        var today = ClinicTime.DateOf(clock.GetUtcNow());
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         foreach (var weekStart in new[] { monday, monday.AddDays(7) })
         {
@@ -41,7 +42,7 @@ public sealed class DevelopmentAppointmentSeeder(DcmsDbContext db, TimeProvider 
         if (guest == null || chair == null || service == null) return;
         var localDate = today.AddDays(1);
         while (localDate.DayOfWeek == DayOfWeek.Sunday) localDate = localDate.AddDays(1);
-        var baseStart = new DateTimeOffset(localDate.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(7)).ToUniversalTime();
+        var baseStart = ClinicTime.StartOfDay(localDate).AddHours(9);
         var examples = new[]
         {
             (AppointmentCode: "AP-S12-DEMO-1", RequestCode: "SR-S12-DEMO-1", Kind: "Change", Status: "Pending", Hour: 0),

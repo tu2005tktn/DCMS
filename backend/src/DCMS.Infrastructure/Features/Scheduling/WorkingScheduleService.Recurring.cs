@@ -6,12 +6,13 @@ using DCMS.Application.Features.Scheduling;
 using DCMS.Domain.Features.Scheduling;
 using Microsoft.EntityFrameworkCore;
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Scheduling;
 
 public sealed partial class WorkingScheduleService
 {
-    private DateOnly ClinicToday => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+    private DateOnly ClinicToday => ClinicTime.DateOf(clock.GetUtcNow());
     private Task<List<WorkingScheduleRevision>> Revisions(int employee, CancellationToken ct) =>
         db.Set<WorkingScheduleRevision>().AsNoTracking()
             .Where(x => x.EmployeeId == employee).ToListAsync(ct);
@@ -249,7 +250,7 @@ public sealed partial class WorkingScheduleService
         var affected = new List<AffectedAppointment>();
         foreach (var r in appointments)
         {
-            var local = r.StartAt.ToOffset(TimeSpan.FromHours(7));
+            var local = r.StartAt.ToOffset(ClinicTime.Offset);
             var date = DateOnly.FromDateTime(local.DateTime);
             // A date exception only changes its own date. Later templates and other exceptions still win.
             if (date < c.Date || (c.Kind == "Exception" && date != c.Date)) continue;

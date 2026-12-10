@@ -4,6 +4,7 @@ using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
@@ -70,8 +71,8 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
         if (activityId.HasValue) query = query.Where(x => x.ActivityId == activityId);
         if (search.Length > 0) query = query.Where(x => x.MaterialName.ToUpper().Contains(search));
         // Calendar days in clinic time (UTC+7), same convention as purchases.
-        if (from.HasValue) query = query.Where(x => x.UsedAt >= new DateTimeOffset(from.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)));
-        if (to.HasValue) query = query.Where(x => x.UsedAt < new DateTimeOffset(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)));
+        if (from.HasValue) { var since = ClinicTime.StartOfDay(from.Value); query = query.Where(x => x.UsedAt >= since); }
+        if (to.HasValue) { var until = ClinicTime.StartOfDay(to.Value.AddDays(1)); query = query.Where(x => x.UsedAt < until); }
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(x => x.UsedAt).ThenBy(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(ct);

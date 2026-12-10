@@ -21,7 +21,7 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
     IBranchLabObligationPort lab, TimeProvider clock) : IBranchManagementService
 {
     private const string Lock = "SELECT pg_advisory_xact_lock(6462362099)";
-    private static readonly string[] ClosedAppointmentStatuses = ["Cancelled", "NoShow", "Withdrawn"];
+    private static readonly string[] ClosedAppointmentStatuses = [AppointmentStatuses.Cancelled, AppointmentStatuses.NoShow];
     private static readonly JsonSerializerOptions Json = ClinicSettingsStore.Json;
 
     [GeneratedRegex("^[A-Za-z0-9_-]{1,40}$")] private static partial Regex CodePattern();
@@ -205,7 +205,7 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
         if (visits > 0)
             blockers.Add(new("Visits", $"Còn {visits} lượt khám đang chờ hoặc đang diễn ra.", visits, $"/reception?branchId={id}"));
 
-        var dossiers = await db.Set<TreatmentDossier>().AsNoTracking().CountAsync(d => d.BranchId == id && d.State == "Open", ct);
+        var dossiers = await db.Set<TreatmentDossier>().AsNoTracking().CountAsync(d => d.BranchId == id && d.State == TreatmentDossierStates.Open, ct);
         if (dossiers > 0)
             blockers.Add(new("TreatmentDossiers", $"Còn {dossiers} hồ sơ điều trị đang mở tại chi nhánh.", dossiers, "/patients"));
 

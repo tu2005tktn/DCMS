@@ -40,11 +40,11 @@ public sealed class CareTask
     public int? PatientId { get; set; }
     public int BranchId { get; set; }
     public Guid? AppointmentId { get; set; }
-    public string Type { get; set; } = "FollowUp";
+    public string Type { get; set; } = CareTaskTypes.FollowUp;
     public string Content { get; set; } = "";
     public int? OwnerAccountId { get; set; }
     public DateTimeOffset DueAt { get; set; }
-    public string Status { get; set; } = "Open";
+    public string Status { get; set; } = CareTaskStatuses.Open;
     public int Version { get; set; } = 1;
     // Contact attempts are stored on the task row; Version is the single concurrency token.
     public List<CareContactAttempt> ContactAttempts { get; set; } = [];

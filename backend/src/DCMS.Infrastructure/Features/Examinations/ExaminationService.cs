@@ -11,6 +11,7 @@ using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using static DCMS.Infrastructure.Features.Examinations.ClinicalAccess;
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Examinations;
 
@@ -64,7 +65,7 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
             : row != null && v.Status == VisitStatuses.ExaminationConfirmed ? ["amend", "complete"]
             : row != null && v.Status == VisitStatuses.Completed ? (Dto(row, v.Status).Content.Disposition == "ProceedToTreatment" ? ["handoff", "amend"] : ["amend"]) : [] : [];
         var visitResult = await reception.VisitAsync(actorId, visitId, ct, clinical: true);
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+        var today = ClinicTime.DateOf(clock.GetUtcNow());
         int? age = null;
         if (patient.BirthDate is { } birth && birth <= today) {
             var years = today.Year - birth.Year;

@@ -7,6 +7,7 @@ using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Settings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
@@ -14,7 +15,6 @@ namespace DCMS.Infrastructure.Features.SystemSettings;
 public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAccess access) : ISettingsAuditService
 {
     private static readonly int[] PageSizes = [20, 50, 100];
-    private static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
     private sealed record Row(Guid Id, string Section, string Target, string Action, int ActorId, DateTimeOffset At, string? Reason, string? Before, string? After);
 
     private static BusinessException Error(string code, int status = 400, string label = "Thông tin", string? field = null) =>
@@ -42,8 +42,8 @@ public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAcce
         bool Wants(string s) => allowed.Contains(s) && (section == null || section == s);
 
         // Clinic-day bounds converted to UTC: Npgsql only writes offset-0 values to timestamptz.
-        DateTimeOffset? start = from == null ? null : new DateTimeOffset(from.Value.ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
-        DateTimeOffset? end = to == null ? null : new DateTimeOffset(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
+        DateTimeOffset? start = from == null ? null : ClinicTime.StartOfDay(from.Value);
+        DateTimeOffset? end = to == null ? null : ClinicTime.StartOfDay(to.Value.AddDays(1));
 
         // SYSTEM_CATALOG_CHANGE: the command name decides the section.
         bool general = Wants(AuditSections.General), catalogs = Wants(AuditSections.Catalogs),

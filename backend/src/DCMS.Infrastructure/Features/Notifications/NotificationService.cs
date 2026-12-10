@@ -7,6 +7,7 @@ using DCMS.Domain.Features.Examinations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using DCMS.Domain.Features.Treatment;
 
 namespace DCMS.Infrastructure.Features.Notifications;
 
@@ -94,7 +95,7 @@ public sealed class NotificationService(
                 "prescriptions" => await db.PatientPrescriptions.AsNoTracking().AnyAsync(x =>
                     x.Id == id && patients.Contains(x.PatientId), ct),
                 "medical-records" => await db.TreatmentDossiers.AsNoTracking().AnyAsync(x =>
-                    x.Id == id && x.State != "Deleted" && x.Items.Any()
+                    x.Id == id && x.State != TreatmentDossierStates.Deleted && x.Items.Any()
                     && patients.Contains(x.PatientId), ct),
                 _ => false
             };
