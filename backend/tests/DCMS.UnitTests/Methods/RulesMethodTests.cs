@@ -3,6 +3,7 @@ using DCMS.Domain.Features.Examinations;
 using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.PatientLinks;
+using DCMS.Domain.Features.Prescriptions;
 using DCMS.Domain.Features.Treatment;
 using Xunit;
 
@@ -1014,4 +1015,50 @@ public sealed class RulesMethodTests
         Assert.True(PatientLinkRules.IdentityMatches(link, "Nguyễn Văn An", null, "BN-DEMO-0001"));
         Assert.False(PatientLinkRules.IdentityMatches(link, "Nguyễn Văn An", null, "BN-DEMO-0002"));
     }
+
+    // ---------- PrescriptionRules ----------
+    [Theory]
+    [InlineData("UT-RUL-331 Đơn không có thuốc", 0, false)]
+    [InlineData("UT-RUL-332 Một thuốc", 1, true)]
+    [InlineData("UT-RUL-333 Đúng 30 thuốc (biên)", 30, true)]
+    [InlineData("UT-RUL-334 31 thuốc", 31, false)]
+    public void PrescriptionItemCount(string caseName, int count, bool expected) =>
+        Assert.Equal(expected, PrescriptionRules.ItemCountValid(count));
+
+    [Theory]
+    [InlineData("UT-RUL-335 Dòng thuốc hợp lệ", 1, null, "viên", true)]
+    [InlineData("UT-RUL-336 Số lượng 0", 0, null, "viên", false)]
+    [InlineData("UT-RUL-337 Số lượng 10000 (biên)", 10000, null, "viên", true)]
+    [InlineData("UT-RUL-338 Số lượng 10001", 10001, null, "viên", false)]
+    [InlineData("UT-RUL-339 Thiếu đơn vị", 5, null, "  ", false)]
+    [InlineData("UT-RUL-340 Đơn vị 40 ký tự có khoảng trắng hai đầu", 5, null, " 0123456789012345678901234567890123456789 ", true)]
+    public void PrescriptionItemValid(string caseName, int quantity, string? instructions, string? unit, bool expected) =>
+        Assert.Equal(expected, PrescriptionRules.ItemValid(Guid.NewGuid(), quantity, instructions, unit));
+
+    [Fact]
+    public void PrescriptionItem_UT_RUL_341_needs_medicine_and_short_instructions()
+    {
+        Assert.False(PrescriptionRules.ItemValid(Guid.Empty, 1, null, "viên"));
+        Assert.True(PrescriptionRules.ItemValid(Guid.NewGuid(), 1, new string('a', 1000), "viên"));
+        Assert.False(PrescriptionRules.ItemValid(Guid.NewGuid(), 1, new string('a', 1001), "viên"));
+    }
+
+    [Fact]
+    public void Prescription_UT_RUL_342_texts_and_date()
+    {
+        var today = new DateOnly(2030, 1, 10);
+        Assert.True(PrescriptionRules.TextsValid(null, null, new string('a', 4000)));
+        Assert.False(PrescriptionRules.TextsValid(null, new string('a', 1001), null));
+        Assert.True(PrescriptionRules.PrescribedOnValid(today, today));
+        Assert.False(PrescriptionRules.PrescribedOnValid(today.AddDays(1), today));
+        Assert.True(PrescriptionRules.PrescribedOnValid(new DateOnly(2000, 1, 1), today));
+        Assert.False(PrescriptionRules.PrescribedOnValid(new DateOnly(1999, 12, 31), today));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-343 Chỉ chẩn đoán chọn", "Viêm lợi", null, "Viêm lợi")]
+    [InlineData("UT-RUL-344 Chỉ chẩn đoán khác", "", "Đau sau nhổ răng", "Đau sau nhổ răng")]
+    [InlineData("UT-RUL-345 Cả hai thì nối bằng dấu chấm phẩy", "Viêm lợi", "Sâu răng 36", "Viêm lợi; Sâu răng 36")]
+    public void PrescriptionShownDiagnosis(string caseName, string diagnosis, string? other, string expected) =>
+        Assert.Equal(expected, PrescriptionRules.ShownDiagnosis(diagnosis, other));
 }

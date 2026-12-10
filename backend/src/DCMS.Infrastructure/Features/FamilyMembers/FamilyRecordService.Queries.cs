@@ -99,9 +99,7 @@ public sealed partial class FamilyRecordService
             var prescriptions = await query.Skip(skip).Take(pageSize).ToArrayAsync(ct);
             items = prescriptions.Select(x => (object)new FamilyPrescriptionDto(
                 x.Prescription.Id, x.Prescription.PrescribedOn, x.PrescriberName,
-                string.IsNullOrWhiteSpace(x.Prescription.OtherDiagnosis) ? x.Prescription.Diagnosis
-                    : string.IsNullOrWhiteSpace(x.Prescription.Diagnosis) ? x.Prescription.OtherDiagnosis
-                    : $"{x.Prescription.Diagnosis}; {x.Prescription.OtherDiagnosis}",
+                PrescriptionRules.ShownDiagnosis(x.Prescription.Diagnosis, x.Prescription.OtherDiagnosis),
                 x.Prescription.Advice,
                 x.Prescription.Items.OrderBy(i => i.Position)
                     .Select(i => new FamilyMedicineDto(i.MedicineName, i.Strength, i.Unit, i.Quantity, i.Instructions)).ToArray())).ToArray();

@@ -116,7 +116,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
         await ReadablePatientAsync(patientId, ct);
         var state = await access.RequireAsync(actor, "prescriptions.read", ct);
         var rows = await db.PatientPrescriptions.AsNoTracking().Where(x => x.PatientId == patientId && state.BranchIds.Contains(x.BranchId))
-            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(200).ToArrayAsync(ct);
+            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(PrescriptionRules.MaxListed).ToArrayAsync(ct);
         var result = new PatientProfilePrescriptionDto[rows.Length];
         for (var i = 0; i < rows.Length; i++) result[i] = await PatientProfileDtoAsync(rows[i], ct);
         return result;
@@ -128,11 +128,11 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
         var state = await access.RequireAsync(actor, "prescriptions.manage", ct);
         var employee = await db.Employees.AsNoTracking().SingleAsync(x => x.AccountId == actor, ct);
         if (!state.GrantDriven && !state.Roles.Contains(AccountRoles.Dentist) || !state.BranchIds.Contains(c.BranchId)) throw Fail("MSG05", 403);
-        if (c.RequestKey == Guid.Empty || c.Items is not { Length: > 0 and <= 30 }) throw Fail("MSG04", field: "items", label: "Danh sách thuốc");
-        if (c.Diagnosis?.Length > 1000 || c.OtherDiagnosis?.Length > 1000 || c.Advice?.Length > 4000)
+        if (c.RequestKey == Guid.Empty || !PrescriptionRules.ItemCountValid(c.Items?.Length ?? 0)) throw Fail("MSG04", field: "items", label: "Danh sách thuốc");
+        if (!PrescriptionRules.TextsValid(c.Diagnosis, c.OtherDiagnosis, c.Advice))
             throw Fail("MSG04", field: "diagnosis");
-        if (c.Items.Any(x => x.MedicineId == Guid.Empty || x.Quantity is < 1 or > 10000 || x.Instructions?.Length > 1000 || string.IsNullOrWhiteSpace(x.Unit) || x.Unit.Trim().Length > 40)) throw Fail("MSG04", field: "items");
-        if (c.PrescribedOn > ClinicToday() || c.PrescribedOn.Year < 2000) throw Fail("MSG04", field: "prescribedOn", label: "Ngày kê đơn");
+        if (c.Items.Any(x => !PrescriptionRules.ItemValid(x.MedicineId, x.Quantity, x.Instructions, x.Unit))) throw Fail("MSG04", field: "items");
+        if (!PrescriptionRules.PrescribedOnValid(c.PrescribedOn, ClinicToday())) throw Fail("MSG04", field: "prescribedOn", label: "Ngày kê đơn");
         var prescriberId = c.PrescriberEmployeeId ?? employee.Id;
         if (prescriberId != employee.Id && !(await DoctorOptionsAsync([c.BranchId], ct)).Any(x => x.EmployeeId == prescriberId))
             throw Fail("MSG04", field: "prescriberEmployeeId", label: "Bác sĩ kê đơn");
@@ -192,7 +192,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
     {
         var patients = VerifiedLinkedPatients(actor);
         var rows = await db.PatientPrescriptions.AsNoTracking().Where(x => patients.Contains(x.PatientId))
-            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(200).ToArrayAsync(ct);
+            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(PrescriptionRules.MaxListed).ToArrayAsync(ct);
         var result = new PatientProfilePrescriptionDto[rows.Length];
         for (var i = 0; i < rows.Length; i++) result[i] = await PatientProfileDtoAsync(rows[i], ct);
         return result;
