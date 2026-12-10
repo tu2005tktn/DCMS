@@ -46,10 +46,9 @@ public sealed class BookingSettingsService(DcmsDbContext db, UserManager<Applica
     }
     public async Task<BookingSettings> SaveAsync(int actorId, int branchId, SaveBookingSettings command, CancellationToken ct)
     {
-        if (command.RequestKey == Guid.Empty || command.ExpectedVersion < 1 || command.SlotIntervalMinutes is < 1 or > 120
-            || command.Services == null || command.Services.Length > 500
-            || command.Services.Any(x => x == null || x.Id < 0 || string.IsNullOrWhiteSpace(x.Name) || x.Name.Trim().Length > 160
-                || !ScheduleRules.ValidDuration(x.DurationMinutes, true))
+        if (command.RequestKey == Guid.Empty || command.ExpectedVersion < 1 || !BookingSettingsRules.SlotIntervalValid(command.SlotIntervalMinutes)
+            || command.Services == null || command.Services.Length > BookingSettingsRules.MaxServices
+            || command.Services.Any(x => x == null || !BookingSettingsRules.ServiceValid(x.Id, x.Name, x.DurationMinutes))
             || command.Services.Where(x => x.Id > 0).Select(x => x.Id).Distinct().Count() != command.Services.Count(x => x.Id > 0))
             throw Error("MSG04", 400);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { action = "booking-settings", branchId, command }))));
@@ -69,13 +68,14 @@ public sealed class BookingSettingsService(DcmsDbContext db, UserManager<Applica
         foreach (var item in command.Services)
         {
             var service = item.Id == 0 ? new SchedulingService { BranchId = branchId } : existing.Single(x => x.Id == item.Id);
-            service.Name = service.IsInitialExamination ? "Khám" : item.Name.Trim();
+            service.Name = service.IsInitialExamination ? BookingSettingsRules.InitialExaminationName : item.Name.Trim();
             service.PublicDurationMinutes = item.DurationMinutes; service.Active = item.Active;
             service.PublicBookable = service.IsInitialExamination || item.PublicBookable;
             if (item.Id == 0) db.Add(service);
         }
         if (!existing.Any(x => x.IsInitialExamination)) db.Add(new SchedulingService {
-            BranchId = branchId, Name = "Khám", IsInitialExamination = true, PublicBookable = true, PublicDurationMinutes = 30 });
+            BranchId = branchId, Name = BookingSettingsRules.InitialExaminationName, IsInitialExamination = true, PublicBookable = true,
+            PublicDurationMinutes = BookingSettingsRules.InitialExaminationMinutes });
         branch.SlotIntervalMinutes = command.SlotIntervalMinutes; branch.Version++;
         await db.SaveChangesAsync(ct);
         var result = await Read(branchId, ct);

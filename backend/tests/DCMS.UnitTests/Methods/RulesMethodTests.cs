@@ -1,3 +1,4 @@
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Examinations;
 using DCMS.Domain.Features.FamilyMembers;
@@ -5,6 +6,8 @@ using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Prescriptions;
+using DCMS.Domain.Features.Scheduling;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Domain.Features.Visits;
 using Xunit;
@@ -1143,4 +1146,215 @@ public sealed class RulesMethodTests
         Assert.Equal(0, ReceptionRules.WaitMinutes("Queued", Now.AddMinutes(5), Now));
         Assert.Equal(0, ReceptionRules.WaitMinutes("InProgress", Now.AddMinutes(-25), Now));
     }
+
+    // ---------- ScheduleRules ----------
+    [Theory]
+    [InlineData("UT-RUL-371 Thứ hai là đầu tuần", "2030-01-07", "2030-01-07", 0)]
+    [InlineData("UT-RUL-372 Thứ năm", "2030-01-10", "2030-01-07", 3)]
+    [InlineData("UT-RUL-373 Chủ nhật thuộc tuần trước đó", "2030-01-13", "2030-01-07", 6)]
+    public void ScheduleWeekStart(string caseName, string date, string monday, int day)
+    {
+        var d = DateOnly.Parse(date);
+        Assert.Equal((DateOnly.Parse(monday), day), (ScheduleRules.WeekStart(d), ScheduleRules.DayIndex(d)));
+    }
+
+    [Fact]
+    public void Schedule_UT_RUL_374_first_weekday_on_or_after_and_clinic_moment()
+    {
+        var thursday = new DateOnly(2030, 1, 10);
+        Assert.Equal(thursday, ScheduleRules.FirstOnOrAfter(thursday, 3));
+        Assert.Equal(new DateOnly(2030, 1, 14), ScheduleRules.FirstOnOrAfter(thursday, 0));
+        Assert.Equal(new DateOnly(2030, 1, 13), ScheduleRules.FirstOnOrAfter(thursday, 6));
+        var moment = ScheduleRules.ClinicMoment(thursday, 9 * 60 + 30);
+        Assert.Equal((TimeSpan.FromHours(7), 9, 30), (moment.Offset, moment.Hour, moment.Minute));
+        Assert.Equal(new DateTimeOffset(2030, 1, 10, 2, 30, 0, TimeSpan.Zero), moment);
+        Assert.True(ScheduleRules.DateInRange(new DateOnly(2100, 12, 31)));
+        Assert.False(ScheduleRules.DateInRange(new DateOnly(1999, 12, 31)));
+    }
+
+    private static readonly SchedulePeriod[] Shift = [new(3, 480, 600, "Work"), new(3, 780, 840, "Work"), new(4, 480, 600, "Work")];
+
+    [Fact]
+    public void Schedule_UT_RUL_375_candidate_minutes_follow_slot_step_inside_each_shift()
+    {
+        Assert.Equal(new[] { 480, 510, 540, 570, 780, 810 }, ScheduleRules.CandidateMinutes(Shift, 3, 30, 30).ToArray());
+        // A 50-minute step still offers the shift start and every later step that begins inside the shift.
+        Assert.Equal(new[] { 480, 530, 580, 780, 830 }, ScheduleRules.CandidateMinutes(Shift, 3, 50, 30).ToArray());
+        Assert.Equal(new[] { 1410 }, ScheduleRules.CandidateMinutes([new(0, 1410, 1440, "Work")], 0, 15, 30).ToArray());
+        Assert.Empty(ScheduleRules.CandidateMinutes([new(0, 1410, 1440, "Work")], 0, 15, 45));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-376 Đúng mốc slot trong ca", 510, 30, true)]
+    [InlineData("UT-RUL-377 Lệch mốc slot", 495, 30, false)]
+    [InlineData("UT-RUL-378 Ngoài ca", 700, 30, false)]
+    [InlineData("UT-RUL-379 Bắt đầu đúng giờ hết ca", 600, 30, false)]
+    public void ScheduleOnSlotGrid(string caseName, int minute, int slot, bool expected) =>
+        Assert.Equal(expected, ScheduleRules.OnSlotGrid(Shift, 3, minute, 30, slot));
+
+    [Fact]
+    public void Schedule_UT_RUL_380_exception_wins_then_latest_template()
+    {
+        var day = new DateOnly(2030, 1, 10);
+        WorkingScheduleRevision Rev(string kind, DateOnly date, int version) => new() { Kind = kind, Date = date, Version = version };
+        var oldTemplate = Rev("Template", day.AddDays(-30), 1);
+        var newTemplate = Rev("Template", day.AddDays(-7), 2);
+        var future = Rev("Template", day.AddDays(1), 5);
+        var exception = Rev("Exception", day, 3);
+        var laterException = Rev("Exception", day, 4);
+        Assert.Same(newTemplate, ScheduleRules.Effective([oldTemplate, newTemplate, future], day));
+        Assert.Same(laterException, ScheduleRules.Effective([oldTemplate, exception, laterException, newTemplate], day));
+        Assert.Same(newTemplate, ScheduleRules.Effective([newTemplate, exception], day.AddDays(-1)));
+        Assert.Null(ScheduleRules.Effective([future], day));
+    }
+
+    [Fact]
+    public void Schedule_UT_RUL_381_work_mask_and_capacity_runs()
+    {
+        var mask = ScheduleRules.WorkMask([("Work", 480, 600), ("Break", 540, 560), ("Work", 1430, 1500)]);
+        Assert.Equal((true, false, true, false, true), (mask[480], mask[545], mask[560], mask[600], mask[1439]));
+        var doctors = new int[ScheduleRules.MinutesPerDay];
+        for (var m = 480; m < 540; m++) doctors[m] = 3;
+        for (var m = 540; m < 600; m++) doctors[m] = 4;
+        for (var m = 600; m < 660; m++) doctors[m] = 2;
+        Assert.Equal(new[] { new CapacityRun(480, 540, 3), new CapacityRun(540, 600, 4) }, ScheduleRules.OverCapacityRuns(doctors, 2).ToArray());
+        doctors[1439] = 5;
+        Assert.Equal(new CapacityRun(1439, 1440, 5), ScheduleRules.OverCapacityRuns(doctors, 2)[^1]);
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-382 Lịch mẫu hợp lệ", "Template", "", 0, 480, 720, 1, true)]
+    [InlineData("UT-RUL-383 Lịch có hiệu lực từ hôm qua", "Template", "", -1, 480, 720, 1, false)]
+    [InlineData("UT-RUL-384 Không đúng mốc 30 phút", "Template", "", 0, 480, 705, 1, false)]
+    [InlineData("UT-RUL-385 Ngoại lệ thiếu lý do", "Exception", " ", 0, 480, 720, 1, false)]
+    [InlineData("UT-RUL-386 Ngoại lệ đặt khác thứ", "Exception", "Nghỉ phép", 0, 480, 720, 2, false)]
+    [InlineData("UT-RUL-387 Ngoại lệ đúng thứ", "Exception", "Đổi ca", 0, 480, 720, 3, true)]
+    [InlineData("UT-RUL-388 Loại lịch lạ", "Weekly", "", 0, 480, 720, 1, false)]
+    public void ScheduleRecurringValid(string caseName, string kind, string reason, int daysFromToday, int start, int end, int day, bool expected)
+    {
+        var today = new DateOnly(2030, 1, 10); // Thursday: weekday index 3.
+        Assert.Equal(expected, ScheduleRules.RecurringValid(today.AddDays(daysFromToday), today, kind, reason,
+            [new BranchSchedulePeriod(1, day, start, end, "Work")]));
+    }
+
+    [Fact]
+    public void ScheduleRecurring_UT_RUL_389_one_branch_per_day()
+    {
+        var today = new DateOnly(2030, 1, 10);
+        Assert.False(ScheduleRules.RecurringValid(today, today, "Template", "",
+            [new BranchSchedulePeriod(1, 1, 480, 600, "Work"), new BranchSchedulePeriod(2, 1, 780, 900, "Work")]));
+        Assert.True(ScheduleRules.RecurringValid(today, today, "Template", "",
+            [new BranchSchedulePeriod(1, 1, 480, 600, "Work"), new BranchSchedulePeriod(2, 2, 780, 900, "Work")]));
+    }
+
+    [Fact]
+    public void BookingSettings_UT_RUL_390_slot_step_and_service()
+    {
+        Assert.Equal((true, true, false, false), (BookingSettingsRules.SlotIntervalValid(1), BookingSettingsRules.SlotIntervalValid(120),
+            BookingSettingsRules.SlotIntervalValid(0), BookingSettingsRules.SlotIntervalValid(121)));
+        Assert.True(BookingSettingsRules.ServiceValid(0, " Cạo vôi ", 30));
+        Assert.False(BookingSettingsRules.ServiceValid(-1, "Cạo vôi", 30));
+        Assert.False(BookingSettingsRules.ServiceValid(0, " ", 30));
+        Assert.False(BookingSettingsRules.ServiceValid(0, new string('a', 161), 30));
+        Assert.False(BookingSettingsRules.ServiceValid(0, "Cạo vôi", 481));
+    }
+
+    // ---------- PhoneNumbers / SystemSettings rules ----------
+    [Theory]
+    [InlineData("UT-RUL-391 Số 10 chữ số", "0901234567", true)]
+    [InlineData("UT-RUL-392 Chỉ dấu gạch (không có chữ số)", "-", false)]
+    [InlineData("UT-RUL-393 Có ngoặc và dấu +", "+84 (28) 3822 1234", true)]
+    [InlineData("UT-RUL-394 Có chữ cái", "0901 abc 567", false)]
+    public void PhoneNumberValid(string caseName, string phone, bool expected)
+    {
+        Assert.Equal(expected, PhoneNumbers.Valid(phone));
+        Assert.Equal(expected, PatientRules.PhoneValid(phone));
+        Assert.Equal(expected, CatalogRules.PhoneValid(phone));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-395 Trang 1, cỡ 20", 1, 20, null, true)]
+    [InlineData("UT-RUL-396 Cỡ trang 25", 1, 25, null, false)]
+    [InlineData("UT-RUL-397 Trang 0", 0, 50, null, false)]
+    [InlineData("UT-RUL-398 Trang tràn số nguyên", int.MaxValue, 100, null, false)]
+    [InlineData("UT-RUL-399 Từ khóa 161 ký tự", 1, 100, 161, false)]
+    [InlineData("UT-RUL-400 Từ khóa 160 ký tự", 1, 100, 160, true)]
+    public void CatalogListQuery(string caseName, int page, int pageSize, int? searchLength, bool expected) =>
+        Assert.Equal(expected, CatalogRules.ListQueryValid(page, pageSize, searchLength == null ? null : new string('a', searchLength.Value)));
+
+    [Theory]
+    [InlineData("UT-RUL-401 Mã danh mục hợp lệ", "VT-01.A_2", true)]
+    [InlineData("UT-RUL-402 Mã chữ thường", "vt01", false)]
+    [InlineData("UT-RUL-403 Mã bắt đầu bằng dấu gạch", "-VT", false)]
+    public void CatalogCode(string caseName, string code, bool expected) => Assert.Equal(expected, CatalogRules.CodeValid(code));
+
+    [Fact]
+    public void Branch_UT_RUL_404_code_and_phone()
+    {
+        Assert.True(BranchRules.CodeValid("cn_quan-1"));
+        Assert.False(BranchRules.CodeValid("CN 1"));
+        Assert.False(BranchRules.CodeValid(new string('A', 41)));
+        Assert.True(BranchRules.PhoneValid("(028) 3822.1234"));
+        Assert.False(BranchRules.PhoneValid("028-abc"));
+        Assert.False(BranchRules.PhoneValid(new string('1', 21)));
+    }
+
+    [Fact]
+    public void PatientCodePolicy_UT_RUL_405_prefix_and_generated_code()
+    {
+        Assert.True(PatientCodePolicyRules.PrefixValid(""));
+        Assert.True(PatientCodePolicyRules.PrefixValid("BN-HCM"));
+        Assert.False(PatientCodePolicyRules.PrefixValid("bn"));
+        Assert.False(PatientCodePolicyRules.PrefixValid(new string('A', 13)));
+        Assert.Equal("BN000042", PatientCodePolicyRules.CodeFor("BN", 42));
+        Assert.Equal("BN1234567", PatientCodePolicyRules.CodeFor("BN", 1234567));
+        Assert.Contains(30, PatientCodePolicyRules.IdleTimeoutChoices);
+        Assert.DoesNotContain(15, PatientCodePolicyRules.IdleTimeoutChoices);
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-406 Mật khẩu", "smtpPassword", true)]
+    [InlineData("UT-RUL-407 Tài khoản ngân hàng", "BankAccount", true)]
+    [InlineData("UT-RUL-408 Trường thường", "displayName", false)]
+    public void SettingsAuditSecret(string caseName, string field, bool expected) => Assert.Equal(expected, SettingsAuditRules.IsSecret(field));
+
+    // ---------- FinanceStatisticsRules ----------
+    [Fact]
+    public void FinanceStatistics_UT_RUL_409_query_and_period()
+    {
+        var day = new DateOnly(2030, 1, 10);
+        Assert.True(FinanceStatisticsRules.QueryValid(null, null, null));
+        Assert.True(FinanceStatisticsRules.QueryValid(day, day, 1));
+        Assert.False(FinanceStatisticsRules.QueryValid(day, day.AddDays(-1), null));
+        Assert.False(FinanceStatisticsRules.QueryValid(null, null, 0));
+        Assert.True(FinanceStatisticsRules.InPeriod(day, null, null));
+        Assert.True(FinanceStatisticsRules.InPeriod(day, day, day));
+        Assert.False(FinanceStatisticsRules.InPeriod(day, day.AddDays(1), null));
+        Assert.False(FinanceStatisticsRules.InPeriod(day, null, day.AddDays(-1)));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-410 Trả thiếu", 300, 1000, 300)]
+    [InlineData("UT-RUL-411 Trả dư bị chặn ở giá", 1500, 1000, 1000)]
+    [InlineData("UT-RUL-412 Số âm tính là 0", -50, 1000, 0)]
+    public void FinanceStatisticsPaidWithin(string caseName, long paid, long cost, long expected) =>
+        Assert.Equal(expected, FinanceStatisticsRules.PaidWithin(paid, cost));
+
+    [Theory]
+    [InlineData("UT-RUL-413 Hồ sơ mở còn nợ", "Open", 1000, 400, 1000, 600)]
+    [InlineData("UT-RUL-414 Hồ sơ mở trả dư", "Open", 1000, 1200, 1000, 0)]
+    [InlineData("UT-RUL-415 Hồ sơ hủy chỉ giữ phần đã trả", "Cancelled", 1000, 400, 400, 0)]
+    [InlineData("UT-RUL-416 Hồ sơ hủy trả dư", "Cancelled", 1000, 1200, 1000, 0)]
+    public void FinanceStatisticsTotals(string caseName, string state, long billed, long paid, long expectedBilled, long expectedDue) =>
+        Assert.Equal((expectedBilled, expectedDue), FinanceStatisticsRules.Totals(state, billed, paid));
+
+    [Theory]
+    [InlineData("UT-RUL-417 Chỉ có cọc chưa dùng", "Open", 0, 0, 0, 500, 500, true)]
+    [InlineData("UT-RUL-418 Đã có dịch vụ", "Open", 100, 0, 0, 500, 500, false)]
+    [InlineData("UT-RUL-419 Cọc đã phân bổ", "Open", 0, 0, 200, 500, 500, false)]
+    [InlineData("UT-RUL-420 Có tiền thanh toán ngoài cọc", "Open", 0, 0, 0, 700, 500, false)]
+    [InlineData("UT-RUL-421 Hồ sơ đã hoàn tất", "Completed", 0, 0, 0, 500, 500, false)]
+    [InlineData("UT-RUL-422 Không có cọc", "Open", 0, 0, 0, 0, 0, false)]
+    public void FinanceStatisticsForfeit(string caseName, string state, long posted, long lab, long allocated, long received, long advance, bool expected) =>
+        Assert.Equal(expected, FinanceStatisticsRules.CanForfeitDeposit(state, posted, lab, allocated, received, advance));
 }

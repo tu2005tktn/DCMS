@@ -21,9 +21,7 @@ public sealed partial class WorkingScheduleService
         Math.Max(Head(revisions), await db.Set<WorkingWeek>().Where(x => x.EmployeeId == employee).Select(x => (int?)x.Version).MaxAsync(ct) ?? 0);
     private static RevisionDto Revision(WorkingScheduleRevision r) => new(r.Id, r.EmployeeId, r.Date, r.Kind, r.Version,
         r.Periods.Select(p => new BranchPeriod(p.BranchId, p.Day, p.StartMinute, p.EndMinute, p.Kind, p.Reason)).ToArray(), r.Reason, r.PublishedBy, r.PublishedAt);
-    private static WorkingScheduleRevision? Effective(IEnumerable<WorkingScheduleRevision> revisions, DateOnly date) =>
-        revisions.Where(x => x.Kind == "Exception" && x.Date == date).MaxBy(x => x.Version)
-        ?? revisions.Where(x => x.Kind == "Template" && x.Date <= date).OrderByDescending(x => x.Date).ThenByDescending(x => x.Version).FirstOrDefault();
+    private static WorkingScheduleRevision? Effective(IEnumerable<WorkingScheduleRevision> revisions, DateOnly date) => ScheduleRules.Effective(revisions, date);
     private static WorkingScheduleRevision Proposed(RecurringCommand c, int version) => new()
     {
         EmployeeId = c.DentistId, Date = c.Date, Kind = c.Kind, Version = version, Reason = c.Reason.Trim(),
@@ -44,15 +42,15 @@ public sealed partial class WorkingScheduleService
     public async Task<RecurringScheduleDto> GetRecurringAsync(int actorId, int dentistId, DateOnly date, CancellationToken ct)
     {
         await AuthorizeRecurring(actorId, dentistId, ct);
-        if (date.Year is < 2000 or > 2100) throw Error("MSG40");
+        if (!ScheduleRules.DateInRange(date)) throw Error("MSG40");
         return await RecurringDto(dentistId, date, ct);
     }
     private async Task<RecurringScheduleDto> RecurringDto(int employee, DateOnly date, CancellationToken ct)
     {
         var revisions = await Revisions(employee, ct);
-        var template = revisions.Where(x => x.Kind == "Template" && x.Date <= date)
+        var template = revisions.Where(x => x.Kind == ScheduleRevisionKinds.Template && x.Date <= date)
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.Version).FirstOrDefault();
-        var exception = revisions.Where(x => x.Kind == "Exception" && x.Date == date).MaxBy(x => x.Version);
+        var exception = revisions.Where(x => x.Kind == ScheduleRevisionKinds.Exception && x.Date == date).MaxBy(x => x.Version);
         var monday = Monday(date);
         var legacy = await db.Set<WorkingWeek>().AsNoTracking()
             .Where(x => x.EmployeeId == employee && x.WeekStart == monday).ToArrayAsync(ct);
@@ -64,14 +62,9 @@ public sealed partial class WorkingScheduleService
     private async Task ValidateRecurring(int actor, RecurringCommand c, CancellationToken ct)
     {
         await AuthorizeRecurring(actor, c.DentistId, ct);
-        if (c.RequestKey == Guid.Empty || c.Date < ClinicToday || c.Date.Year > 2100 || c.Kind is not ("Template" or "Exception")
-            || c.Intervals == null || c.Intervals.Any(p => p == null) || c.Reason == null || c.Reason.Length > 500
-            || (c.Kind == "Exception" && string.IsNullOrWhiteSpace(c.Reason))) throw Error("MSG40");
-        var periods = c.Intervals.Select(p => new SchedulePeriod(p.Day, p.StartMinute, p.EndMinute, p.Kind, p.Reason)).ToArray();
-        if (!ScheduleRules.ValidWeek(Monday(c.Date), periods)
-            || c.Intervals.Any(p => p.StartMinute % 30 != 0 || p.EndMinute % 30 != 0)
-            || c.Intervals.GroupBy(p => p.Day).Any(g => g.Select(p => p.BranchId).Distinct().Count() != 1)
-            || (c.Kind == "Exception" && c.Intervals.Any(p => p.Day != c.Date.DayNumber - Monday(c.Date).DayNumber))) throw Error("MSG40");
+        if (c.RequestKey == Guid.Empty || c.Intervals == null || c.Intervals.Any(p => p == null)
+            || !ScheduleRules.RecurringValid(c.Date, ClinicToday, c.Kind, c.Reason, c.Intervals.Select(p =>
+                new BranchSchedulePeriod(p.BranchId, p.Day, p.StartMinute, p.EndMinute, p.Kind, p.Reason)).ToArray())) throw Error("MSG40");
         foreach (var branch in c.Intervals.Select(p => p.BranchId).Distinct()) await Authorize(actor, branch, c.DentistId, ct);
         if (c.ExpectedVersion != await HeadVersion(c.DentistId, await Revisions(c.DentistId, ct), ct)) throw Error("MSG41", 409);
     }
@@ -97,19 +90,6 @@ public sealed partial class WorkingScheduleService
     private static string Hm(int minute) => $"{minute / 60:00}:{minute % 60:00}";
     public static string DescribeCapacity(IEnumerable<CapacityConflict> items) => string.Join("; ", items.Select(x =>
         $"{DayNames[x.Day]} {Hm(x.StartMinute)}–{Hm(x.EndMinute)}: {x.Doctors} bác sĩ cùng ca nhưng chi nhánh chỉ có {x.Chairs} ghế"));
-    // Work minus Break, one flag per minute of the day.
-    private static bool[] WorkMask(IEnumerable<(string Kind, int Start, int End)> periods)
-    {
-        var mask = new bool[1440]; var list = periods.ToArray();
-        foreach (var p in list.Where(p => p.Kind == "Work")) for (var m = Math.Max(0, p.Start); m < Math.Min(1440, p.End); m++) mask[m] = true;
-        foreach (var p in list.Where(p => p.Kind == "Break")) for (var m = Math.Max(0, p.Start); m < Math.Min(1440, p.End); m++) mask[m] = false;
-        return mask;
-    }
-    private static DateOnly FirstOnOrAfter(DateOnly from, int day)
-    {
-        var date = Monday(from).AddDays(day);
-        return date < from ? date.AddDays(7) : date;
-    }
 
     // A chair serves one appointment at a time, so more dentists on shift than active chairs cannot all be booked.
     // For dated exceptions checks c.Date; for recurring templates checks all template epochs and colleagues' exceptions
@@ -137,8 +117,8 @@ public sealed partial class WorkingScheduleService
         var ownRevs = revsByEmployee.GetValueOrDefault(c.DentistId) ?? [];
         var draft = Proposed(c, Head(ownRevs) + 1);
         var ownWithDraft = ownRevs.Append(draft).ToList();
-        DateOnly? nextOwnTemplateDate = c.Kind == "Template"
-            ? ownRevs.Where(r => r.Kind == "Template" && r.Date > c.Date).Select(r => (DateOnly?)r.Date).Min()
+        DateOnly? nextOwnTemplateDate = c.Kind == ScheduleRevisionKinds.Template
+            ? ownRevs.Where(r => r.Kind == ScheduleRevisionKinds.Template && r.Date > c.Date).Select(r => (DateOnly?)r.Date).Min()
             : null;
         var minWeekStart = Monday(c.Date);
 
@@ -152,32 +132,32 @@ public sealed partial class WorkingScheduleService
             {
                 var rev = Effective(revsByEmployee.GetValueOrDefault(employeeId) ?? [], date);
                 if (rev != null)
-                    return WorkMask(rev.Periods.Where(p => p.BranchId == branch && p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)));
+                    return ScheduleRules.WorkMask(rev.Periods.Where(p => p.BranchId == branch && p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)));
                 return legacyByKey.TryGetValue((employeeId, Monday(date)), out var legacy)
-                    ? WorkMask(legacy.Periods.Where(p => p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)))
-                    : new bool[1440];
+                    ? ScheduleRules.WorkMask(legacy.Periods.Where(p => p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)))
+                    : new bool[ScheduleRules.MinutesPerDay];
             }
 
             foreach (var day in c.Intervals.Where(p => p.BranchId == branch).Select(p => p.Day).Distinct())
             {
-                var mine = WorkMask(c.Intervals.Where(p => p.BranchId == branch && p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)));
+                var mine = ScheduleRules.WorkMask(c.Intervals.Where(p => p.BranchId == branch && p.Day == day).Select(p => (p.Kind, p.StartMinute, p.EndMinute)));
                 if (!mine.Any(x => x)) continue;
 
                 var datesToCheck = new SortedSet<DateOnly>();
-                if (c.Kind == "Exception")
+                if (c.Kind == ScheduleRevisionKinds.Exception)
                 {
                     datesToCheck.Add(c.Date);
                 }
                 else
                 {
-                    var firstDate = FirstOnOrAfter(c.Date, day);
+                    var firstDate = ScheduleRules.FirstOnOrAfter(c.Date, day);
                     if (nextOwnTemplateDate.HasValue && firstDate >= nextOwnTemplateDate.Value) continue;
 
                     bool InWindow(DateOnly d) => d >= firstDate && (!nextOwnTemplateDate.HasValue || d < nextOwnTemplateDate.Value);
                     var specialDates = new HashSet<DateOnly>();
                     foreach (var empId in others.Append(c.DentistId))
                     {
-                        foreach (var r in (revsByEmployee.GetValueOrDefault(empId) ?? []).Where(r => r.Kind == "Exception" && r.Date.DayNumber - Monday(r.Date).DayNumber == day && InWindow(r.Date)))
+                        foreach (var r in (revsByEmployee.GetValueOrDefault(empId) ?? []).Where(r => r.Kind == ScheduleRevisionKinds.Exception && ScheduleRules.DayIndex(r.Date) == day && InWindow(r.Date)))
                             specialDates.Add(r.Date);
                     }
                     foreach (var key in legacyByKey.Keys)
@@ -193,9 +173,9 @@ public sealed partial class WorkingScheduleService
                     var epochStarts = new SortedSet<DateOnly> { firstDate };
                     foreach (var empId in others)
                     {
-                        foreach (var r in (revsByEmployee.GetValueOrDefault(empId) ?? []).Where(r => r.Kind == "Template" && r.Date > firstDate && (!nextOwnTemplateDate.HasValue || r.Date < nextOwnTemplateDate.Value)))
+                        foreach (var r in (revsByEmployee.GetValueOrDefault(empId) ?? []).Where(r => r.Kind == ScheduleRevisionKinds.Template && r.Date > firstDate && (!nextOwnTemplateDate.HasValue || r.Date < nextOwnTemplateDate.Value)))
                         {
-                            var aligned = FirstOnOrAfter(r.Date, day);
+                            var aligned = ScheduleRules.FirstOnOrAfter(r.Date, day);
                             if (!nextOwnTemplateDate.HasValue || aligned < nextOwnTemplateDate.Value) epochStarts.Add(aligned);
                         }
                     }
@@ -212,32 +192,25 @@ public sealed partial class WorkingScheduleService
                     }
                 }
 
-                var worstDoctors = new int[1440];
+                var worstDoctors = new int[ScheduleRules.MinutesPerDay];
                 foreach (var date in datesToCheck)
                 {
                     if (Effective(ownWithDraft, date) != draft) continue;
-                    var counts = new int[1440];
+                    var counts = new int[ScheduleRules.MinutesPerDay];
                     foreach (var employee in others)
                     {
                         var theirs = OtherWorkMask(employee, date, day);
-                        for (var m = 0; m < 1440; m++) if (theirs[m]) counts[m]++;
+                        for (var m = 0; m < ScheduleRules.MinutesPerDay; m++) if (theirs[m]) counts[m]++;
                     }
-                    for (var m = 0; m < 1440; m++)
+                    for (var m = 0; m < ScheduleRules.MinutesPerDay; m++)
                     {
                         if (mine[m] && counts[m] + 1 > chairs)
                             worstDoctors[m] = Math.Max(worstDoctors[m], counts[m] + 1);
                     }
                 }
 
-                int? start = null; var doctors = 0;
-                for (var m = 0; m <= 1440; m++)
-                {
-                    var over = m < 1440 && worstDoctors[m] > chairs;
-                    var now = m < 1440 ? worstDoctors[m] : 0;
-                    if (over && start != null && now == doctors) continue;
-                    if (start != null) { result.Add(new(branch, day, start.Value, m, doctors, chairs)); start = null; }
-                    if (over) { start = m; doctors = now; }
-                }
+                foreach (var run in ScheduleRules.OverCapacityRuns(worstDoctors, chairs))
+                    result.Add(new(branch, day, run.StartMinute, run.EndMinute, run.Doctors, chairs));
             }
         }
         return result.ToArray();
@@ -253,7 +226,7 @@ public sealed partial class WorkingScheduleService
             var local = r.StartAt.ToOffset(ClinicTime.Offset);
             var date = DateOnly.FromDateTime(local.DateTime);
             // A date exception only changes its own date. Later templates and other exceptions still win.
-            if (date < c.Date || (c.Kind == "Exception" && date != c.Date)) continue;
+            if (date < c.Date || (c.Kind == ScheduleRevisionKinds.Exception && date != c.Date)) continue;
             var q = new AvailabilityQuery(r.BranchId, r.DentistId, r.ServiceId, date, (int)(r.EndAt - r.StartAt).TotalMinutes);
             try
             {

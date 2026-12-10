@@ -1,4 +1,5 @@
 using System.Text;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Application.Common;
 using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Scheduling;
@@ -17,7 +18,7 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
     public async Task<MaterialStockPage> StockAsync(int actorId, string? q, int page, int pageSize, CancellationToken ct)
     {
         await access.RequireAsync(actorId, "materials.stock.read", ct);
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160) throw Bad();
+        if (!CatalogRules.ListQueryValid(page, pageSize, q)) throw Bad();
         var search = Search(q);
         var query = db.MaterialPurchases.AsNoTracking().Where(x => !x.IsDeleted && x.ReceivedOn != null);
         if (search.Length > 0) query = query.Where(x => x.Material.Name.ToUpper().Contains(search));
@@ -44,7 +45,7 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
     public async Task<MaterialAvailablePage> AvailableAsync(int actorId, string? q, int page, int pageSize, CancellationToken ct)
     {
         await access.RequireAsync(actorId, "catalog.materials.read", ct);
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160) throw Bad();
+        if (!CatalogRules.ListQueryValid(page, pageSize, q)) throw Bad();
         var search = Search(q);
         var items = db.MaterialCatalogItems.AsNoTracking().Where(x => !x.IsDeleted && !x.Category.IsDeleted);
         if (search.Length > 0) items = items.Where(x => x.Name.ToUpper().Contains(search));
@@ -58,7 +59,7 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
     public async Task<MaterialUsagePage> UsageAsync(int actorId, Guid? materialId, Guid? activityId, string? q, DateOnly? from, DateOnly? to, int page, int pageSize, CancellationToken ct)
     {
         var scope = await access.RequireAsync(actorId, "materials.usage.read", ct);
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160 || from > to) throw Bad();
+        if (!CatalogRules.ListQueryValid(page, pageSize, q) || from > to) throw Bad();
         var search = Search(q);
         var query = from u in db.MaterialUsages.AsNoTracking()
                     join a in db.ClinicalActivities.AsNoTracking() on u.ActivityId equals a.Id

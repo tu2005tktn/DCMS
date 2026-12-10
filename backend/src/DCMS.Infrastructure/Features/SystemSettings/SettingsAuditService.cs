@@ -92,9 +92,6 @@ public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAcce
     private static string? Text(JsonNode? node, string key) =>
         node is JsonObject o && o[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
-    [GeneratedRegex("password|token|secret|bank", RegexOptions.IgnoreCase)]
-    private static partial Regex Secret();
-
     // Drops secrets everywhere and cost fields unless the reader may see costs (SET-05).
     internal static JsonNode? Clean(string? json, bool costs)
     {
@@ -106,7 +103,7 @@ public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAcce
             if (n is JsonObject o)
             {
                 foreach (var key in o.Select(p => p.Key).ToArray())
-                    if (Secret().IsMatch(key) || !costs && key.Contains("cost", StringComparison.OrdinalIgnoreCase)) o.Remove(key);
+                    if (SettingsAuditRules.IsSecret(key) || !costs && key.Contains("cost", StringComparison.OrdinalIgnoreCase)) o.Remove(key);
                     else Walk(o[key]);
             }
             else if (n is JsonArray a) foreach (var item in a) Walk(item);

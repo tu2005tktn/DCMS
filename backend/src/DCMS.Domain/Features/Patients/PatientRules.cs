@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using DCMS.Domain.Common;
 
 namespace DCMS.Domain.Features.Patients;
 
@@ -25,7 +26,6 @@ public static partial class PatientRules
     public const int EarliestYear = 1900;
     // A search term with at least this many digits also looks in phone numbers.
     public const int PhoneSearchMinDigits = 3;
-    public const int MinPhoneDigits = 8;
     public const int MaxDuplicates = 10;
 
     // Age in whole years on `today` (a birthday not yet reached this year does not count); null without a birth date.
@@ -37,7 +37,7 @@ public static partial class PatientRules
 
     public static bool CodeValid(string code) => CodePattern().IsMatch(code);
 
-    public static string Digits(string value) => new(value.Where(char.IsAsciiDigit).ToArray());
+    public static string Digits(string value) => PhoneNumbers.Digits(value);
 
     // Stored as digits with an optional leading '+', so search by digits finds every written form.
     public static string? NormalizePhone(string? value)
@@ -48,9 +48,8 @@ public static partial class PatientRules
         return value.TrimStart().StartsWith('+') ? "+" + digits : digits;
     }
 
-    // A written phone number: digits, spaces, brackets, dots or dashes with an optional leading '+', and at least 8 digits.
-    public static bool PhoneValid(string trimmed) =>
-        PhonePattern().IsMatch(trimmed) && Digits(NormalizePhone(trimmed)!).Length >= MinPhoneDigits;
+    // A written phone number with at least 8 digits (see PhoneNumbers).
+    public static bool PhoneValid(string trimmed) => PhoneNumbers.Valid(trimmed);
 
     public static GuardianGap? GuardianGapOf(string? name, string? relationship, string? phone) =>
         name == null && (relationship != null || phone != null) ? GuardianGap.Name
@@ -69,5 +68,4 @@ public static partial class PatientRules
     }
 
     [GeneratedRegex("^[A-Z0-9][A-Z0-9._-]*$")] private static partial Regex CodePattern();
-    [GeneratedRegex(@"^\+?[0-9 ().-]+$")] private static partial Regex PhonePattern();
 }

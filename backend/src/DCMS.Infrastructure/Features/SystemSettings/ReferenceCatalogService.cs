@@ -17,7 +17,6 @@ namespace DCMS.Infrastructure.Features.SystemSettings;
 // S58 danh mục tham chiếu (docs/specs/S58-REFERENCE-CATALOGS.md).
 public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IReferenceCatalogService
 {
-    private static readonly int[] PageSizes = [20, 50, 100];
     private const string Impact = "Mục sẽ không còn được chọn cho giao dịch mới; dữ liệu đã ghi giữ nguyên.";
     private sealed record Change(string? Reason, ReferenceEntryDto? Before);
 
@@ -45,8 +44,8 @@ public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManage
     public async Task<CatalogPage<ReferenceEntryDto>> ListAsync(int actorId, string kind, string? q, string? status, int page, int pageSize, CancellationToken ct)
     {
         await AuthorizeAsync(actorId, kind, "read", ct);
-        if (page < 1 || !PageSizes.Contains(pageSize) || page > int.MaxValue / pageSize) throw Error("MSG04", label: "Phân trang");
-        if (q?.Length > 100) throw Error("MSG03", label: "Từ khóa", max: 100);
+        if (!CatalogRules.PagingValid(page, pageSize)) throw Error("MSG04", label: "Phân trang");
+        if (q?.Length > CatalogRules.SearchMaxLength) throw Error("MSG03", label: "Từ khóa", max: CatalogRules.SearchMaxLength);
         var term = q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";
         var query = db.ReferenceEntries.AsNoTracking().Where(x => x.Kind == kind);
         query = (status ?? "Active") switch
@@ -138,7 +137,7 @@ public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManage
     {
         var assigned = await RolesAsync(actorId);
         var effective = AccountRoles.Effective(assigned);
-        if (search?.Length > 100) throw Error("MSG03", label: "Từ khóa", max: 100);
+        if (search?.Length > CatalogRules.SearchMaxLength) throw Error("MSG03", label: "Từ khóa", max: CatalogRules.SearchMaxLength);
         // Staff in an access group pick options through any consumer grant the endpoint already required, not their role.
         var state = await access.ResolveAsync(actorId, ct);
         if (state.GrantDriven) effective = [AccountRoles.Dentist, AccountRoles.ClinicAssistant];
@@ -150,7 +149,7 @@ public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManage
             _ => effective.Contains(AccountRoles.ClinicAssistant) || effective.Contains(AccountRoles.Dentist)
         };
         if (!allowed) throw Error("MSG05", 403);
-        if (search?.Length > 100) throw Error("MSG03", label: "Từ khóa", max: 100);
+        if (search?.Length > CatalogRules.SearchMaxLength) throw Error("MSG03", label: "Từ khóa", max: CatalogRules.SearchMaxLength);
         var term = search?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";
         return await db.ReferenceEntries.AsNoTracking()
             .Where(x => x.Kind == kind && x.IsActive && (term == "" || x.Name.ToUpper().Contains(term) || (x.Code != null && x.Code.Contains(term))))
@@ -228,14 +227,14 @@ public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManage
         if (entry == null) throw Error("MSG04", label: "Danh mục", field: "entry");
         var name = entry.Name?.Trim().Normalize(NormalizationForm.FormC) ?? "";
         if (name.Length == 0) throw Error("MSG02", label: "Tên", field: "name");
-        if (name.Length > 160) throw Error("MSG03", label: "Tên", field: "name", max: 160);
+        if (name.Length > CatalogRules.NameMaxLength) throw Error("MSG03", label: "Tên", field: "name", max: CatalogRules.NameMaxLength);
         var code = string.IsNullOrWhiteSpace(entry.Code) ? null : entry.Code.Trim().ToUpperInvariant();
         // Diagnoses keep an optional ICD reference code; every other kind needs a business code (S58 §6).
         if (code == null && kind != ReferenceKinds.Diagnoses) throw Error("MSG02", label: "Mã", field: "code");
-        if (code?.Length > 40) throw Error("MSG03", label: "Mã", field: "code", max: 40);
-        if (code != null && !CodePattern().IsMatch(code)) throw Error("MSG04", label: "Mã", field: "code");
+        if (code?.Length > CatalogRules.CodeMaxLength) throw Error("MSG03", label: "Mã", field: "code", max: CatalogRules.CodeMaxLength);
+        if (code != null && !CatalogRules.CodeValid(code)) throw Error("MSG04", label: "Mã", field: "code");
         var description = string.IsNullOrWhiteSpace(entry.Description) ? null : entry.Description.Trim().Normalize(NormalizationForm.FormC);
-        if (description?.Length > 1000) throw Error("MSG03", label: "Mô tả", field: "description", max: 1000);
+        if (description?.Length > CatalogRules.DescriptionMaxLength) throw Error("MSG03", label: "Mô tả", field: "description", max: CatalogRules.DescriptionMaxLength);
         return (code, name, description);
     }
 
@@ -243,7 +242,7 @@ public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManage
     {
         var reason = value?.Trim() ?? "";
         if (reason.Length == 0) throw Error("MSG02", label: "Lý do", field: "reason");
-        return reason.Length <= 500 ? reason : throw Error("MSG03", label: "Lý do", field: "reason", max: 500);
+        return reason.Length <= CatalogRules.ReasonMaxLength ? reason : throw Error("MSG03", label: "Lý do", field: "reason", max: CatalogRules.ReasonMaxLength);
     }
 
     // Uniqueness covers inactive entries too: deactivation never frees a name or code (SET-01/03).
@@ -287,7 +286,4 @@ public sealed partial class ReferenceCatalogService(DcmsDbContext db, UserManage
             """).ToListAsync(ct);
         return usage.ToDictionary(x => x.Id, x => x.Count);
     }
-
-    [GeneratedRegex("^[A-Z0-9][A-Z0-9._-]*$")]
-    private static partial Regex CodePattern();
 }

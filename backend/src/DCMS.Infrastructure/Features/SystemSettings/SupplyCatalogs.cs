@@ -18,8 +18,8 @@ namespace DCMS.Infrastructure.Features.SystemSettings;
 // Shared validation, command replay and audit helpers for S58 typed supply catalogs.
 internal static partial class SupplyCatalogSupport
 {
-    public const long MaxPrice = 1_000_000_000_000;
-    public static readonly int[] PageSizes = [20, 50, 100];
+    public const long MaxPrice = CatalogRules.MaxPriceVnd;
+    public static readonly int[] PageSizes = CatalogRules.PageSizes;
     public sealed record HistoryChange<TDto>(string? Reason, TDto? Before) where TDto : class;
 
     public static BusinessException Error(string code, int status = 400, string label = "Thông tin", string? field = null, int max = 0) =>
@@ -29,8 +29,8 @@ internal static partial class SupplyCatalogSupport
     {
         var cleanCode = code?.Trim().ToUpperInvariant() ?? "";
         if (cleanCode.Length == 0) throw Error("MSG02", label: "Mã", field: "code");
-        if (cleanCode.Length > 40) throw Error("MSG03", label: "Mã", field: "code", max: 40);
-        if (!CodePattern().IsMatch(cleanCode)) throw Error("MSG04", label: "Mã", field: "code");
+        if (cleanCode.Length > CatalogRules.CodeMaxLength) throw Error("MSG03", label: "Mã", field: "code", max: CatalogRules.CodeMaxLength);
+        if (!CatalogRules.CodeValid(cleanCode)) throw Error("MSG04", label: "Mã", field: "code");
         var cleanName = name?.Trim().Normalize(NormalizationForm.FormC) ?? "";
         if (cleanName.Length == 0) throw Error("MSG02", label: "Tên", field: "name");
         if (cleanName.Length > nameMax) throw Error("MSG03", label: "Tên", field: "name", max: nameMax);
@@ -39,8 +39,8 @@ internal static partial class SupplyCatalogSupport
 
     public static string ValidateSearchTerm(string? q, int page, int pageSize)
     {
-        if (q?.Length > 100) throw Error("MSG03", label: "Từ khóa", max: 100);
-        if (page < 1 || !PageSizes.Contains(pageSize) || page > int.MaxValue / pageSize) throw Error("MSG04", label: "Phân trang");
+        if (q?.Length > CatalogRules.SearchMaxLength) throw Error("MSG03", label: "Từ khóa", max: CatalogRules.SearchMaxLength);
+        if (!CatalogRules.PagingValid(page, pageSize)) throw Error("MSG04", label: "Phân trang");
         return q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";
     }
 
@@ -61,7 +61,7 @@ internal static partial class SupplyCatalogSupport
     {
         var reason = value?.Trim() ?? "";
         if (reason.Length == 0) throw Error("MSG02", label: "Lý do", field: "reason");
-        return reason.Length <= 500 ? reason : throw Error("MSG03", label: "Lý do", field: "reason", max: 500);
+        return reason.Length <= CatalogRules.ReasonMaxLength ? reason : throw Error("MSG03", label: "Lý do", field: "reason", max: CatalogRules.ReasonMaxLength);
     }
 
     public static string StateImpactMessage(bool active) => active
@@ -121,9 +121,6 @@ internal static partial class SupplyCatalogSupport
                 JsonSerializer.Deserialize<TDto>(x.change.ResultJson, ClinicSettingsStore.Json)!);
         }).ToArray();
     }
-
-    [GeneratedRegex("^[A-Z0-9][A-Z0-9._-]*$")]
-    private static partial Regex CodePattern();
 }
 
     // S58 đợt 4 (docs/specs/S58-SUPPLY-CATALOGS.md): shared command/audit/version flow; each catalog only validates and maps its own fields.
@@ -267,7 +264,7 @@ public sealed partial class ProviderCatalog(DcmsDbContext db, TimeProvider clock
 {
     protected override string Resource => "providers";
     protected override DbSet<CatalogProvider> Set => Db.CatalogProviders;
-    protected override int NameMax => 160;
+    protected override int NameMax => CatalogRules.NameMaxLength;
 
     // Tabs: Supplier shows Supplier+Both, Lab shows Lab+Both; one Both company keeps one ID.
     protected override IQueryable<CatalogProvider> Filter(IQueryable<CatalogProvider> query, string? type) => type switch
@@ -283,10 +280,10 @@ public sealed partial class ProviderCatalog(DcmsDbContext db, TimeProvider clock
         if (input == null) throw Error("MSG04", label: "Công ty", field: "entry");
         var row = Identity(new CatalogProvider(), input.Code, input.Name);
         row.Type = ProviderTypes.All.Contains(input.Type) ? input.Type! : throw Error("MSG04", label: "Loại công ty", field: "type");
-        row.Address = Text(input.Address, "Địa chỉ", "address", 1000);
-        row.Phone = Text(input.Phone, "Số điện thoại", "phone", 20);
-        if (row.Phone != null && (!PhonePattern().IsMatch(row.Phone) || row.Phone.Count(char.IsAsciiDigit) < 8)) throw Error("MSG04", label: "Số điện thoại", field: "phone");
-        row.Email = Text(input.Email, "Email", "email", 254);
+        row.Address = Text(input.Address, "Địa chỉ", "address", CatalogRules.AddressMaxLength);
+        row.Phone = Text(input.Phone, "Số điện thoại", "phone", CatalogRules.PhoneMaxLength);
+        if (row.Phone != null && !CatalogRules.PhoneValid(row.Phone)) throw Error("MSG04", label: "Số điện thoại", field: "phone");
+        row.Email = Text(input.Email, "Email", "email", CatalogRules.EmailMaxLength);
         if (row.Email != null && (!MailAddress.TryCreate(row.Email, out var mail) || mail.Address != row.Email)) throw Error("MSG04", label: "Email", field: "email");
         return Task.FromResult(row);
     }
@@ -311,9 +308,6 @@ public sealed partial class ProviderCatalog(DcmsDbContext db, TimeProvider clock
 
     protected override Task<ProviderDto[]> MapAsync(IReadOnlyList<CatalogProvider> rows, CancellationToken ct) =>
         Task.FromResult(rows.Select(x => new ProviderDto(x.Id, x.Code, x.Name, x.Type, x.Address, x.Phone, x.Email, x.IsActive, x.Version)).ToArray());
-
-    [GeneratedRegex(@"^\+?[0-9 ().-]+$")]
-    private static partial Regex PhonePattern();
 }
 
 public sealed class LabWorkTypeCatalog(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access)
@@ -321,7 +315,7 @@ public sealed class LabWorkTypeCatalog(DcmsDbContext db, TimeProvider clock, DCM
 {
     protected override string Resource => "lab-work-types";
     protected override DbSet<LabWorkType> Set => Db.LabWorkTypes;
-    protected override int NameMax => 160;
+    protected override int NameMax => CatalogRules.NameMaxLength;
 
     protected override async Task<LabWorkType> NormalizeAsync(LabWorkTypeInput? input, LabWorkType? current, CancellationToken ct)
     {

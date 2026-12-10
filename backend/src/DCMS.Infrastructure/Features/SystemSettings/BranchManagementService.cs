@@ -24,8 +24,6 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
     private static readonly string[] ClosedAppointmentStatuses = [AppointmentStatuses.Cancelled, AppointmentStatuses.NoShow];
     private static readonly JsonSerializerOptions Json = ClinicSettingsStore.Json;
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,40}$")] private static partial Regex CodePattern();
-    [GeneratedRegex(@"^\+?[0-9 .()-]{1,20}$")] private static partial Regex PhonePattern();
 
     private static BusinessException Fail(string code, int status = 400, string? field = null, string label = "Thông tin", int? currentVersion = null, BlockerItem[]? blockers = null) =>
         new(status, SystemMessages.Get(code, label) with { Field = field, CurrentVersion = currentVersion, Blockers = blockers?.Cast<object>().ToArray() });
@@ -124,15 +122,15 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
     {
         var code = c.Code?.Trim() ?? "";
         if (code.Length == 0) throw Fail("MSG02", field: "code", label: "Mã chi nhánh");
-        if (!CodePattern().IsMatch(code)) throw Fail("MSG04", field: "code", label: "Mã chi nhánh");
+        if (!BranchRules.CodeValid(code)) throw Fail("MSG04", field: "code", label: "Mã chi nhánh");
         var name = c.Name?.Trim() ?? "";
         if (name.Length == 0) throw Fail("MSG02", field: "name", label: "Tên chi nhánh");
-        if (name.Length > 160) throw Fail("MSG04", field: "name", label: "Tên chi nhánh");
-        var phone = Optional(c.Phone, 20, "phone", "Số điện thoại");
-        if (phone != null && !PhonePattern().IsMatch(phone)) throw Fail("MSG04", field: "phone", label: "Số điện thoại");
-        var email = Optional(c.Email, 254, "email", "Email");
+        if (name.Length > BranchRules.NameMaxLength) throw Fail("MSG04", field: "name", label: "Tên chi nhánh");
+        var phone = Optional(c.Phone, BranchRules.PhoneMaxLength, "phone", "Số điện thoại");
+        if (phone != null && !BranchRules.PhoneValid(phone)) throw Fail("MSG04", field: "phone", label: "Số điện thoại");
+        var email = Optional(c.Email, BranchRules.EmailMaxLength, "email", "Email");
         if (email != null && (!MailAddress.TryCreate(email, out var parsed) || parsed.Address != email)) throw Fail("MSG04", field: "email", label: "Email");
-        return new(code, name, Optional(c.Address, 1000, "address", "Địa chỉ"), phone, email);
+        return new(code, name, Optional(c.Address, BranchRules.AddressMaxLength, "address", "Địa chỉ"), phone, email);
     }
 
     private async Task EnsureUniqueBranchCodeAsync(string code, int? selfId, CancellationToken ct)
@@ -229,7 +227,7 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
     {
         var r = reason?.Trim() ?? "";
         if (!active && r.Length == 0) throw Fail("MSG02", field: "reason", label: "Lý do");
-        if (r.Length > 1000) throw Fail("MSG04", field: "reason", label: "Lý do");
+        if (r.Length > BranchRules.ReasonMaxLength) throw Fail("MSG04", field: "reason", label: "Lý do");
         return r.Length > 0 ? r : "Khôi phục hoạt động";
     }
 
@@ -271,10 +269,10 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
     {
         var code = c.Code?.Trim() ?? "";
         if (code.Length == 0) throw Fail("MSG02", field: "code", label: "Mã ghế");
-        if (!CodePattern().IsMatch(code)) throw Fail("MSG04", field: "code", label: "Mã ghế");
+        if (!BranchRules.CodeValid(code)) throw Fail("MSG04", field: "code", label: "Mã ghế");
         var name = c.Name?.Trim() ?? "";
         if (name.Length == 0) throw Fail("MSG02", field: "name", label: "Tên ghế");
-        if (name.Length > 160) throw Fail("MSG04", field: "name", label: "Tên ghế");
+        if (name.Length > BranchRules.NameMaxLength) throw Fail("MSG04", field: "name", label: "Tên ghế");
         // Ghế chỉ là điều kiện sức chứa; giờ làm việc lấy từ lịch bác sĩ nên giờ mở/đóng luôn là 0–1440.
         return (code, name, 0, 1440);
     }
