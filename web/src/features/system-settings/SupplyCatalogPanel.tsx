@@ -2,8 +2,9 @@ import { Alert, Button, Checkbox, Drawer, Empty, Form, Input, InputNumber, Menu,
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../authentication/AuthContext';
-import { api, ApiError, readAccessToken } from '../../services/api';
+import { api, ApiError } from '../../services/api';
 import { errorMessage } from '../../services/errors';
+import { downloadExport } from './exportFile';
 
 // S58 đợt 4: companies, lab work types and medicines. Contract: docs/specs/S58-SUPPLY-CATALOGS.md.
 type Row = { id: string; code: string; name: string; active: boolean; version: number; createdByName?: string; updatedAt?: string; updatedByName?: string } & Record<string, unknown>;
@@ -183,18 +184,9 @@ export default function SupplyCatalogPanel({ onlyMedicines = false, initialKey, 
     try { setViewed(await api<Row>(`${base}/medicines/${row.id}`)); }
     catch (e) { void toast.error(errorMessage(e)); }
   }
-  // The file is fetched with the bearer token, so a plain link would not be authorized.
   async function exportExcel() {
-    await run(async () => {
-      const apiBase = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080').replace(/\/$/, '');
-      const response = await fetch(`${apiBase}${base}/${section.resource}/export?${new URLSearchParams({ q: query, status })}`,
-        { headers: { Authorization: `Bearer ${readAccessToken() ?? ''}` }, cache: 'no-store' });
-      if (response.status === 403) throw new ApiError(403, 'MSG05', 'Bạn không có quyền xuất Excel danh mục này.');
-      if (!response.ok) throw new ApiError(response.status, 'MSG49', 'Không thể xuất Excel. Vui lòng thử lại.');
-      const url = URL.createObjectURL(await response.blob());
-      const link = Object.assign(document.createElement('a'), { href: url, download: `danh-muc-${section.resource}.xlsx` });
-      link.click(); URL.revokeObjectURL(url);
-    }, failure => void toast.error(failure.message));
+    await run(() => downloadExport(`${base}/${section.resource}/export?${new URLSearchParams({ q: query, status })}`,
+      `danh-muc-${section.resource}.xlsx`), failure => void toast.error(failure.message));
   }
 
   return <div className={`reference-catalogs${single ? ' reference-catalogs--single' : ''}`}>

@@ -2,6 +2,7 @@ import { CalendarOutlined, DownloadOutlined, FileTextOutlined, PhoneOutlined } f
 import { Alert, Button, Modal, Spin, Tabs, type TabsProps } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../services/api';
+import { customerBlob } from '../../services/customerApi';
 import { documentTypeLabels, type DocumentType } from '../clinical-documents/types';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
 import { BasicTab, date, ImagesTab, PrescriptionsTab, RecordHero, TreatmentTab, VisitsTab, type RecordDossier, type RecordImage,
@@ -70,15 +71,14 @@ export default function FamilyRecordView({ memberId, header, reload, denied, sta
     const controller = new AbortController(); fileRequest.current = controller;
     setOpening(documentId); setError('');
     try {
-      const response = await fetch(`${(import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080').replace(/\/$/, '')}/api/me/family-members/${memberId}/record/documents/${documentId}/content`, {
-        headers: { Authorization: `Bearer ${state.accessToken}` }, cache: 'no-store', signal: controller.signal,
-      });
-      if (!response.ok) {
-        if (response.status === 401) expire();
-        if ([403, 404].includes(response.status)) deniedRef.current();
+      const blob = await customerBlob(`/api/me/family-members/${memberId}/record/documents/${documentId}/content`,
+        state.accessToken, controller.signal).catch((failure: unknown) => {
+        if (!(failure instanceof ApiError) || failure.status === 0) throw failure;
+        if (failure.status === 401) expire();
+        if ([403, 404].includes(failure.status)) deniedRef.current();
         throw new Error('Không thể tải tài liệu. Quyền truy cập có thể đã thay đổi, vui lòng tải lại.');
-      }
-      const blob = await response.blob(); if (controller.signal.aborted) return;
+      });
+      if (controller.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       if (show) { setPreview({ url, name: fileName }); return; }
       try { const anchor = window.document.createElement('a'); anchor.href = url; anchor.download = fileName; anchor.click(); }

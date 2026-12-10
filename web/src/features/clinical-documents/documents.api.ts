@@ -1,4 +1,4 @@
-import { api, ApiError, apiErrorFrom, networkError, readAccessToken, type SystemMessage } from '../../services/api';
+import { api, apiBlob, ApiError, networkError, readAccessToken, type SystemMessage } from '../../services/api';
 import type {
   AiAnalysis, DocumentHistoryEntry, DocumentItem, DocumentPage, DocumentQuery, PatientDocumentContexts, UploadMetadata,
 } from './types';
@@ -18,8 +18,6 @@ export type DocumentsApi = {
 
 const base = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080').replace(/\/$/, '');
 const connectionError = networkError;
-
-const errorFrom = (response: Response) => apiErrorFrom(response);
 
 const httpDocumentsApi: DocumentsApi = {
   contexts: patientId => api(`/api/patients/${patientId}/document-contexts`),
@@ -57,16 +55,8 @@ const httpDocumentsApi: DocumentsApi = {
     xhr.send(form);
   }),
   // Content is fetched with the session and shown through a temporary blob: URL; no stored or public link.
-  content: async (id, disposition) => {
-    const token = readAccessToken();
-    let response: Response;
-    try {
-      response = await fetch(`${base}/api/clinical-documents/${encodeURIComponent(id)}/content?disposition=${disposition}`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
-    } catch { throw connectionError(); }
-    if (!response.ok) throw await errorFrom(response);
-    return await response.blob();
-  },
+  content: (id, disposition) =>
+    apiBlob(`/api/clinical-documents/${encodeURIComponent(id)}/content?disposition=${disposition}`),
 };
 
 export const documentsApi: DocumentsApi = httpDocumentsApi;
