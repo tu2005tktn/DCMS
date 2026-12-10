@@ -3,16 +3,51 @@ using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Finance;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Finance;
+using DCMS.Domain.Features.Treatment;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Finance;
 
+/// <summary>
+/// Finance statistics screen. One request is built in this order:
+/// 1. load the dossiers, forfeited deposits, material purchases and patient names of the period;
+/// 2. profit per treatment session (revenue minus lab cost, then minus material purchases);
+/// 3. forfeited deposits of deleted dossiers;
+/// 4. per dossier: payment and deposit entries, billed / paid / due totals;
+/// 5. a clinic-wide material purchase line in the profit table, then sort every list.
+/// </summary>
 public sealed class FinanceStatisticsService(DcmsDbContext db) : IFinanceStatisticsService
 {
     private static readonly JsonSerializerOptions SnapshotJson = new(JsonSerializerDefaults.Web);
+
     private sealed record ActivitySheetSnapshot(Guid ActivityId, int SheetVersion, ActivityDto Activity);
+
+    private sealed record Period(DateOnly? From, DateOnly? To, int? BranchId)
+    {
+        public bool Contains(DateOnly date) => FinanceStatisticsRules.InPeriod(date, From, To);
+    }
+
+    private sealed record DossierRow(Guid Id, string Code, int PatientId, DateOnly StartedOn, string State, int Version);
+    private sealed record ForfeitedRow(Guid Id, Guid DossierId, int PatientId, DateTimeOffset RecordedAt, long AmountVnd, string? Note);
+    private sealed record LabRow(Guid Id, Guid DossierId, string WorkName, long TotalFeeVnd);
+    private sealed record Received(long TreatmentVnd, long AllocatedVnd);
+
+    /// <summary>Everything the per-dossier totals need, loaded once for all dossiers of the period.</summary>
+    private sealed record DossierLedger(ActivityDto[] Activities, LabRow[] Labs,
+        Dictionary<Guid, long> PaidByActivity, Dictionary<Guid, long> PaidByLabOrder,
+        Dictionary<Guid, Received> Received, Dictionary<Guid, long> AdvanceBalances);
+
+    private sealed class PatientNames(Dictionary<int, (string FullName, string PatientCode)> rows)
+    {
+        public (string FullName, string PatientCode) Of(int patientId)
+        {
+            rows.TryGetValue(patientId, out var patient);
+            return (patient.FullName ?? "", patient.PatientCode ?? "");
+        }
+    }
 
     public async Task<FinanceStatisticsResult> GetAsync(CurrentUser? user, DateOnly? from, DateOnly? to,
         int? branchId, CancellationToken ct)
@@ -20,163 +55,200 @@ public sealed class FinanceStatisticsService(DcmsDbContext db) : IFinanceStatist
         // finance.statistics.read defaults to the owner only; an access group may grant it to anyone.
         if (user is null || !user.Permissions.Contains("finance.statistics.read"))
             throw new BusinessException(403, SystemMessages.Get("MSG05"));
-        if (from > to || branchId is < 1)
+        if (!FinanceStatisticsRules.QueryValid(from, to, branchId))
             throw new BusinessException(400, SystemMessages.Get("MSG101"));
 
-        var dossiers = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.State != "Deleted" && (!branchId.HasValue || x.BranchId == branchId)
-                && (!from.HasValue || x.StartedOn >= from) && (!to.HasValue || x.StartedOn <= to))
-            .Select(x => new { x.Id, x.Code, x.PatientId, x.StartedOn, x.State, x.Version }).ToArrayAsync(ct);
+        var period = new Period(from, to, branchId);
+        var dossiers = await DossiersAsync(period, deleted: false, ct);
+        var deletedDossiers = await DossiersAsync(period, deleted: true, ct);
+        var forfeitedRows = await ForfeitedDepositsAsync(deletedDossiers, ct);
+        var purchaseRows = await MaterialPurchasesAsync(period, ct);
+        var purchaseTotal = purchaseRows.Sum(x => x.TotalVnd);
+        var profitDossiers = await ProfitDossiersAsync(period, ct);
+        var patients = await PatientNamesAsync(dossiers.Concat(profitDossiers).Concat(deletedDossiers), ct);
 
-        var deletedDossiers = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.State == "Deleted" && (!branchId.HasValue || x.BranchId == branchId)
-                && (!from.HasValue || x.StartedOn >= from) && (!to.HasValue || x.StartedOn <= to))
-            .Select(x => new { x.Id, x.Code, x.PatientId, x.StartedOn }).ToArrayAsync(ct);
+        var result = new FinanceStatisticsResult
+        {
+            MaterialPurchaseVnd = purchaseTotal,
+            ActualReceivedVnd = forfeitedRows.Sum(x => x.AmountVnd),
+            MaterialPurchases = purchaseRows
+        };
 
+        await AddProfitSessionsAsync(result, profitDossiers, patients, period, ct);
+        result.ProfitVnd = checked(result.ProfitVnd - purchaseTotal);
+        AddForfeitedDeposits(result, forfeitedRows, deletedDossiers, patients);
+        if (dossiers.Length > 0) await AddDossierFinanceAsync(result, dossiers, patients, ct);
+        if (purchaseTotal > 0)
+        {
+            result.ProfitEntries.Add(new FinanceProfitEntry("material-purchases", null, "Nhập dụng cụ vật liệu",
+                0, "Toàn phòng khám", "", to ?? from ?? DateOnly.FromDateTime(DateTime.UtcNow),
+                0, purchaseTotal, -purchaseTotal, false));
+        }
+        SortLists(result);
+        return result;
+    }
+
+    // ---- 1. Loading ----------------------------------------------------------------------------------------
+
+    private Task<DossierRow[]> DossiersAsync(Period period, bool deleted, CancellationToken ct)
+    {
+        var query = db.TreatmentDossiers.AsNoTracking();
+        query = deleted ? query.Where(x => x.State == TreatmentDossierStates.Deleted) : query.Where(x => x.State != TreatmentDossierStates.Deleted);
+        return query
+            .Where(x => (!period.BranchId.HasValue || x.BranchId == period.BranchId)
+                && (!period.From.HasValue || x.StartedOn >= period.From) && (!period.To.HasValue || x.StartedOn <= period.To))
+            .Select(x => new DossierRow(x.Id, x.Code, x.PatientId, x.StartedOn, x.State, x.Version))
+            .ToArrayAsync(ct);
+    }
+
+    private Task<ForfeitedRow[]> ForfeitedDepositsAsync(DossierRow[] deletedDossiers, CancellationToken ct)
+    {
         var deletedIds = deletedDossiers.Select(x => x.Id).ToArray();
-        var forfeitedRows = await db.Payments.AsNoTracking()
+        return db.Payments.AsNoTracking()
             .Where(x => x.Kind == PaymentKinds.AdvanceForfeited && deletedIds.Contains(x.DossierId))
             .OrderByDescending(x => x.RecordedAt)
-            .Select(x => new { x.Id, x.DossierId, x.PatientId, x.RecordedAt, x.AmountVnd, x.Note })
+            .Select(x => new ForfeitedRow(x.Id, x.DossierId, x.PatientId, x.RecordedAt, x.AmountVnd, x.Note))
             .ToArrayAsync(ct);
-        var forfeited = forfeitedRows.Sum(x => x.AmountVnd);
+    }
 
-        // Purchases are clinic-wide: MATERIAL_PURCHASE has no branch or dossier link.
-        var purchaseRows = await db.MaterialPurchases.AsNoTracking()
-            .Where(x => !x.IsDeleted && (!from.HasValue || x.EnteredOn >= from)
-                && (!to.HasValue || x.EnteredOn <= to))
+    // Purchases are clinic-wide: MATERIAL_PURCHASE has no branch or dossier link.
+    private Task<List<FinanceMaterialPurchaseEntry>> MaterialPurchasesAsync(Period period, CancellationToken ct) =>
+        db.MaterialPurchases.AsNoTracking()
+            .Where(x => !x.IsDeleted && (!period.From.HasValue || x.EnteredOn >= period.From)
+                && (!period.To.HasValue || x.EnteredOn <= period.To))
             .OrderByDescending(x => x.EnteredOn).ThenByDescending(x => x.CreatedAt)
             .Select(x => new FinanceMaterialPurchaseEntry(x.Id, x.EnteredOn, x.Material.Name,
                 x.Material.Category.Name, x.Supplier != null ? x.Supplier.Name : null,
                 x.Quantity, x.Unit, x.UnitPriceVnd, x.TotalVnd, x.PaidVnd))
             .ToListAsync(ct);
-        var purchaseTotal = purchaseRows.Sum(x => x.TotalVnd);
 
-        var profitDossiers = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.State != "Deleted" && x.State != "Cancelled"
-                && (!branchId.HasValue || x.BranchId == branchId)
+    // Dossiers with at least one clinical activity; the period filters their sessions, not their start date.
+    private Task<DossierRow[]> ProfitDossiersAsync(Period period, CancellationToken ct) =>
+        db.TreatmentDossiers.AsNoTracking()
+            .Where(x => x.State != TreatmentDossierStates.Deleted && x.State != TreatmentDossierStates.Cancelled
+                && (!period.BranchId.HasValue || x.BranchId == period.BranchId)
                 && db.ClinicalActivities.Any(a => a.DossierId == x.Id))
-            .Select(x => new { x.Id, x.Code, x.PatientId }).ToArrayAsync(ct);
+            .Select(x => new DossierRow(x.Id, x.Code, x.PatientId, x.StartedOn, x.State, x.Version))
+            .ToArrayAsync(ct);
 
-        var allPatientIds = dossiers.Select(x => x.PatientId)
-            .Concat(profitDossiers.Select(x => x.PatientId))
-            .Concat(deletedDossiers.Select(x => x.PatientId)).Distinct().ToArray();
-        var patients = allPatientIds.Length == 0
-            ? new Dictionary<int, (string FullName, string PatientCode)>()
-            : (await db.Patients.AsNoTracking().Where(x => allPatientIds.Contains(x.Id))
-                .Select(x => new { x.Id, x.FullName, x.PatientCode }).ToArrayAsync(ct))
-                .ToDictionary(x => x.Id, x => (x.FullName, x.PatientCode));
+    private async Task<PatientNames> PatientNamesAsync(IEnumerable<DossierRow> dossiers, CancellationToken ct)
+    {
+        var ids = dossiers.Select(x => x.PatientId).Distinct().ToArray();
+        if (ids.Length == 0) return new PatientNames([]);
+        var rows = await db.Patients.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.FullName, x.PatientCode }).ToArrayAsync(ct);
+        return new PatientNames(rows.ToDictionary(x => x.Id, x => (x.FullName, x.PatientCode)));
+    }
 
-        var result = new FinanceStatisticsResult
+    // Visible sheet rows: the latest edit/delete snapshot of an activity wins over the stored row.
+    private async Task<ActivityDto[]> ResolvedActivitiesAsync(Guid[] dossierIds, CancellationToken ct)
+    {
+        var rawActivities = await db.ClinicalActivities.AsNoTracking()
+            .Where(x => dossierIds.Contains(x.DossierId))
+            .ToArrayAsync(ct);
+        var activityEvents = await db.TreatmentEvents.AsNoTracking()
+            .Where(e => dossierIds.Contains(e.DossierId) &&
+                (e.Kind == "SheetActivityEdited" || e.Kind == "SheetActivityDeleted"))
+            .OrderBy(e => e.DossierVersion)
+            .ToArrayAsync(ct);
+        var overrides = new Dictionary<Guid, ActivityDto>();
+        foreach (var ev in activityEvents)
         {
-            MaterialPurchaseVnd = purchaseTotal,
-            ActualReceivedVnd = forfeited,
-            MaterialPurchases = purchaseRows
-        };
+            if (JsonSerializer.Deserialize<ActivitySheetSnapshot>(ev.PayloadJson, SnapshotJson) is { } snap)
+                overrides[snap.ActivityId] = snap.Activity;
+        }
+        return rawActivities
+            .Select(x => overrides.TryGetValue(x.Id, out var o) ? o : ActivityDto.From(x))
+            .ToArray();
+    }
 
+    private async Task<LabRow[]> LabFeesAsync(Guid[] dossierIds, ActivityDto[] postedActivities, CancellationToken ct)
+    {
+        var postedIds = postedActivities.Select(x => x.Id).ToArray();
+        if (postedIds.Length == 0) return [];
+        return await (
+            from x in db.LabOrders.AsNoTracking()
+            join a in db.ClinicalActivities.AsNoTracking() on x.ActivityId equals a.Id
+            where dossierIds.Contains(a.DossierId) && postedIds.Contains(x.ActivityId) && x.TotalFeeVnd > 0
+            select new LabRow(x.Id, a.DossierId, x.WorkName, x.TotalFeeVnd)
+        ).ToArrayAsync(ct);
+    }
+
+    // ---- 2. Profit per treatment session -------------------------------------------------------------------
+
+    private async Task AddProfitSessionsAsync(FinanceStatisticsResult result, DossierRow[] profitDossiers,
+        PatientNames patients, Period period, CancellationToken ct)
+    {
+        // One session = one dossier on one clinic day.
         var sessions = new Dictionary<(Guid DossierId, DateOnly Date), (long Revenue, long Cost)>();
+        void Add(Guid dossierId, DateTimeOffset performedAt, long revenue, long cost)
+        {
+            var date = ClinicTime.DateOf(performedAt);
+            if (!period.Contains(date)) return;
+            var previous = sessions.GetValueOrDefault((dossierId, date));
+            sessions[(dossierId, date)] = (checked(previous.Revenue + revenue), checked(previous.Cost + cost));
+        }
+
         foreach (var dossier in profitDossiers)
         {
             var payment = await TreatmentPaymentService.ContextAsync(db, dossier.Id, ct);
             if (payment is null) continue;
-            foreach (var line in payment.Lines)
-            {
-                var date = DateOnly.FromDateTime(line.PerformedAt.ToOffset(TimeSpan.FromHours(7)).DateTime);
-                if (from.HasValue && date < from.Value || to.HasValue && date > to.Value) continue;
-                var key = (dossier.Id, date);
-                var previous = sessions.GetValueOrDefault(key);
-                sessions[key] = (checked(previous.Revenue + line.PaidVnd), previous.Cost);
-            }
-            foreach (var lab in payment.LabFees)
-            {
-                var date = DateOnly.FromDateTime(lab.PerformedAt.ToOffset(TimeSpan.FromHours(7)).DateTime);
-                if (from.HasValue && date < from.Value || to.HasValue && date > to.Value) continue;
-                var key = (dossier.Id, date);
-                var previous = sessions.GetValueOrDefault(key);
-                sessions[key] = (checked(previous.Revenue + lab.PaidVnd),
-                    checked(previous.Cost + lab.TotalFeeVnd));
-            }
+            foreach (var line in payment.Lines) Add(dossier.Id, line.PerformedAt, line.PaidVnd, 0);
+            foreach (var lab in payment.LabFees) Add(dossier.Id, lab.PerformedAt, lab.PaidVnd, lab.TotalFeeVnd);
         }
 
         var profitByDossier = profitDossiers.ToDictionary(x => x.Id);
         foreach (var (key, amount) in sessions.OrderByDescending(x => x.Key.Date))
         {
             var dossier = profitByDossier[key.DossierId];
-            patients.TryGetValue(dossier.PatientId, out var patient);
+            var patient = patients.Of(dossier.PatientId);
             var profit = checked(amount.Revenue - amount.Cost);
             result.ProfitVnd = checked(result.ProfitVnd + profit);
             result.TreatmentSessionCount++;
             result.ProfitEntries.Add(new FinanceProfitEntry($"{dossier.Id}:{key.Date:yyyy-MM-dd}",
-                dossier.Id, dossier.Code, dossier.PatientId, patient.FullName ?? "",
-                patient.PatientCode ?? "", key.Date, amount.Revenue, amount.Cost, profit, true));
+                dossier.Id, dossier.Code, dossier.PatientId, patient.FullName, patient.PatientCode,
+                key.Date, amount.Revenue, amount.Cost, profit, true));
         }
-        result.ProfitVnd = checked(result.ProfitVnd - purchaseTotal);
+    }
 
+    // ---- 3. Forfeited deposits -----------------------------------------------------------------------------
+
+    private static void AddForfeitedDeposits(FinanceStatisticsResult result, ForfeitedRow[] forfeitedRows,
+        DossierRow[] deletedDossiers, PatientNames patients)
+    {
         var deletedById = deletedDossiers.ToDictionary(x => x.Id);
         foreach (var row in forfeitedRows)
         {
-            deletedById.TryGetValue(row.DossierId, out var del);
-            var pid = del?.PatientId ?? row.PatientId;
-            patients.TryGetValue(pid, out var pt);
-            result.ActualPayments.Add(new FinancePaymentEntry(row.Id.ToString(), del?.Id,
-                del?.Code ?? "Đã xóa", pid, pt.FullName ?? "", pt.PatientCode ?? "",
+            deletedById.TryGetValue(row.DossierId, out var deleted);
+            var patientId = deleted?.PatientId ?? row.PatientId;
+            var patient = patients.Of(patientId);
+            result.ActualPayments.Add(new FinancePaymentEntry(row.Id.ToString(), deleted?.Id,
+                deleted?.Code ?? "Đã xóa", patientId, patient.FullName, patient.PatientCode,
                 row.RecordedAt, "Khách bỏ cọc",
                 string.IsNullOrWhiteSpace(row.Note) ? "Khách không đến, bỏ cọc" : row.Note,
                 row.AmountVnd, false));
         }
+    }
 
-        if (dossiers.Length == 0)
-        {
-            if (purchaseTotal > 0)
-            {
-                result.ProfitEntries.Add(new FinanceProfitEntry("material-purchases", null, "Nhập dụng cụ vật liệu",
-                    0, "Toàn phòng khám", "", to ?? from ?? DateOnly.FromDateTime(DateTime.UtcNow),
-                    0, purchaseTotal, -purchaseTotal, false));
-            }
-            return result;
-        }
+    // ---- 4. Per dossier: payments, deposits and totals -----------------------------------------------------
 
+    private async Task AddDossierFinanceAsync(FinanceStatisticsResult result, DossierRow[] dossiers,
+        PatientNames patients, CancellationToken ct)
+    {
         var ids = dossiers.Select(x => x.Id).ToArray();
         var payments = await db.Payments.AsNoTracking().Include(x => x.Allocations)
             .Where(x => ids.Contains(x.DossierId) && x.Kind != PaymentKinds.AdvanceForfeited)
             .OrderByDescending(x => x.RecordedAt).ThenByDescending(x => x.Id)
             .ToArrayAsync(ct);
         var advanceBalances = await PaymentLedger.AdvanceBalancesAsync(db, ids, ct);
-        var received = payments.GroupBy(x => x.DossierId).ToDictionary(g => g.Key, g => new
-        {
-            TreatmentVnd = g.Where(x => x.Kind is PaymentKinds.TreatmentPayment or PaymentKinds.AdvanceReceived).Sum(x => x.AmountVnd),
-            AllocatedVnd = g.Sum(x => x.Allocations.Sum(a => a.AmountVnd))
-                + g.Where(x => x.Kind == PaymentKinds.AdvanceApplied).Sum(x => x.AmountVnd)
-        });
+        var received = payments.GroupBy(x => x.DossierId).ToDictionary(g => g.Key, g => new Received(
+            TreatmentVnd: g.Where(x => x.Kind is PaymentKinds.TreatmentPayment or PaymentKinds.AdvanceReceived).Sum(x => x.AmountVnd),
+            AllocatedVnd: g.Sum(x => x.Allocations.Sum(a => a.AmountVnd))
+                + g.Where(x => x.Kind == PaymentKinds.AdvanceApplied).Sum(x => x.AmountVnd)));
 
-        var rawActivities = await db.ClinicalActivities.AsNoTracking()
-            .Where(x => ids.Contains(x.DossierId))
-            .ToArrayAsync(ct);
-        var activityEvents = await db.TreatmentEvents.AsNoTracking()
-            .Where(e => ids.Contains(e.DossierId) &&
-                (e.Kind == "SheetActivityEdited" || e.Kind == "SheetActivityDeleted"))
-            .OrderBy(e => e.DossierVersion)
-            .ToArrayAsync(ct);
-        var activityOverrides = new Dictionary<Guid, ActivityDto>();
-        foreach (var ev in activityEvents)
-        {
-            if (JsonSerializer.Deserialize<ActivitySheetSnapshot>(ev.PayloadJson, SnapshotJson) is { } snap)
-                activityOverrides[snap.ActivityId] = snap.Activity;
-        }
-        var resolvedActivities = rawActivities
-            .Select(x => activityOverrides.TryGetValue(x.Id, out var o) ? o : ActivityDto.From(x))
-            .ToArray();
+        var resolvedActivities = await ResolvedActivitiesAsync(ids, ct);
         var activities = resolvedActivities.Where(x => !x.SheetDeleted).ToArray();
-        var postedIds = activities.Select(x => x.Id).ToArray();
-        var labs = postedIds.Length == 0
-            ? []
-            : await (
-                from x in db.LabOrders.AsNoTracking()
-                join a in db.ClinicalActivities.AsNoTracking() on x.ActivityId equals a.Id
-                where ids.Contains(a.DossierId) && postedIds.Contains(x.ActivityId) && x.TotalFeeVnd > 0
-                select new { x.Id, a.DossierId, x.WorkName, x.TotalFeeVnd }
-            ).ToArrayAsync(ct);
-
+        var labs = await LabFeesAsync(ids, activities, ct);
         var paidByActivity = await PaymentLedger.PaidByActivityAsync(db, ids, ct);
         var paidByLabOrder = labs.Length == 0 ? [] : await PaymentLedger.PaidByLabOrderAsync(db, ids, ct);
 
@@ -186,130 +258,122 @@ public sealed class FinanceStatisticsService(DcmsDbContext db) : IFinanceStatist
 
         foreach (var entry in payments)
         {
-            if (!dossierById.TryGetValue(entry.DossierId, out var d)) continue;
-            patients.TryGetValue(d.PatientId, out var pt);
-            var methodText = entry.Method == PaymentMethods.Transfer ? "Chuyển khoản" : "Tiền mặt";
-            if (entry.Source == PaymentSources.Legacy)
-            {
-                if (entry.Kind == PaymentKinds.TreatmentPayment)
-                    result.ActualPayments.Add(new FinancePaymentEntry($"legacy-{entry.Id}", d.Id, d.Code,
-                        d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt,
-                        methodText, "Thanh toán dịch vụ điều trị", entry.AmountVnd, true));
-                else if (entry.Kind == PaymentKinds.AdvanceReceived)
-                {
-                    result.ActualPayments.Add(new FinancePaymentEntry($"legacy-adv-{entry.Id}", d.Id, d.Code,
-                        d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt,
-                        $"Tiền cọc ({methodText.ToLowerInvariant()})", "Nhận tiền cọc", entry.AmountVnd, true));
-                    result.AdvanceEntries.Add(new FinancePaymentEntry($"legacy-adv-{entry.Id}", d.Id, d.Code,
-                        d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt,
-                        $"Tiền cọc ({methodText.ToLowerInvariant()})", "Nhận tiền cọc", entry.AmountVnd, true));
-                }
-                else if (entry.Kind == PaymentKinds.AdvanceApplied)
-                    result.AdvanceEntries.Add(new FinancePaymentEntry($"legacy-app-{entry.Id}", d.Id, d.Code,
-                        d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt,
-                        "Dùng cọc thanh toán", "Phân bổ tiền cọc", -entry.AmountVnd, true));
-                continue;
-            }
-            var lineNames = entry.Allocations.Select(a =>
-                    a.ActivityId is { } activityId ? activityNames.GetValueOrDefault(activityId)
-                    : labNames.GetValueOrDefault(a.LabOrderId!.Value))
-                .OfType<string>().Distinct().ToArray();
-            var detailText = lineNames.Length > 0 ? string.Join(", ", lineNames) : "Thanh toán điều trị";
-            var labTotal = entry.Allocations.Where(a => a.LabOrderId != null).Sum(a => a.AmountVnd);
+            if (!dossierById.TryGetValue(entry.DossierId, out var dossier)) continue;
+            AddPaymentEntries(result, entry, dossier, patients.Of(dossier.PatientId), activityNames, labNames);
+        }
+
+        var ledger = new DossierLedger(activities, labs, paidByActivity, paidByLabOrder, received, advanceBalances);
+        foreach (var dossier in dossiers)
+            AddDossierTotals(result, dossier, patients.Of(dossier.PatientId), ledger);
+    }
+
+    private static void AddPaymentEntries(FinanceStatisticsResult result, Payment entry, DossierRow dossier,
+        (string FullName, string PatientCode) patient, Dictionary<Guid, string> activityNames, Dictionary<Guid, string> labNames)
+    {
+        FinancePaymentEntry Row(string id, string method, string detail, long amount) =>
+            new(id, dossier.Id, dossier.Code, dossier.PatientId, patient.FullName, patient.PatientCode,
+                entry.RecordedAt, method, detail, amount, true);
+
+        var methodText = entry.Method == PaymentMethods.Transfer ? "Chuyển khoản" : "Tiền mặt";
+
+        // Imported payments carry no allocation detail.
+        if (entry.Source == PaymentSources.Legacy)
+        {
+            var depositText = $"Tiền cọc ({methodText.ToLowerInvariant()})";
             if (entry.Kind == PaymentKinds.TreatmentPayment)
-            {
-                result.ActualPayments.Add(new FinancePaymentEntry(entry.Id.ToString(), d.Id, d.Code,
-                    d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt,
-                    methodText, detailText, entry.AmountVnd, true));
-            }
+                result.ActualPayments.Add(Row($"legacy-{entry.Id}", methodText, "Thanh toán dịch vụ điều trị", entry.AmountVnd));
             else if (entry.Kind == PaymentKinds.AdvanceReceived)
             {
-                var methodLabel = entry.Method == PaymentMethods.Cash ? "Tiền cọc (tiền mặt)" : "Tiền cọc (chuyển khoản)";
-                result.ActualPayments.Add(new FinancePaymentEntry(entry.Id.ToString(), d.Id, d.Code,
-                    d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt, methodLabel,
-                    labTotal > 0 ? $"Nhận tiền cọc (ưu tiên labo: {detailText})" : "Nhận tiền cọc",
-                    entry.AmountVnd, true));
-                result.AdvanceEntries.Add(new FinancePaymentEntry(entry.Id.ToString(), d.Id, d.Code,
-                    d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt, methodLabel,
-                    "Nhận tiền cọc", entry.AmountVnd, true));
-                if (labTotal > 0)
-                    result.AdvanceEntries.Add(new FinancePaymentEntry($"{entry.Id}-lab", d.Id, d.Code,
-                        d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt, "Khấu trừ cọc cho Labo",
-                        detailText, -labTotal, true));
+                result.ActualPayments.Add(Row($"legacy-adv-{entry.Id}", depositText, "Nhận tiền cọc", entry.AmountVnd));
+                result.AdvanceEntries.Add(Row($"legacy-adv-{entry.Id}", depositText, "Nhận tiền cọc", entry.AmountVnd));
             }
             else if (entry.Kind == PaymentKinds.AdvanceApplied)
-            {
-                result.AdvanceEntries.Add(new FinancePaymentEntry(entry.Id.ToString(), d.Id, d.Code,
-                    d.PatientId, pt.FullName ?? "", pt.PatientCode ?? "", entry.RecordedAt,
-                    "Dùng cọc thanh toán", detailText, -entry.AmountVnd, true));
-            }
+                result.AdvanceEntries.Add(Row($"legacy-app-{entry.Id}", "Dùng cọc thanh toán", "Phân bổ tiền cọc", -entry.AmountVnd));
+            return;
         }
 
-        foreach (var dossier in dossiers)
+        var lineNames = entry.Allocations.Select(a =>
+                a.ActivityId is { } activityId ? activityNames.GetValueOrDefault(activityId)
+                : labNames.GetValueOrDefault(a.LabOrderId!.Value))
+            .OfType<string>().Distinct().ToArray();
+        var detailText = lineNames.Length > 0 ? string.Join(", ", lineNames) : "Thanh toán điều trị";
+        var labTotal = entry.Allocations.Where(a => a.LabOrderId != null).Sum(a => a.AmountVnd);
+
+        if (entry.Kind == PaymentKinds.TreatmentPayment)
+            result.ActualPayments.Add(Row(entry.Id.ToString(), methodText, detailText, entry.AmountVnd));
+        else if (entry.Kind == PaymentKinds.AdvanceReceived)
         {
-            var dossierActivities = activities.Where(x => x.DossierId == dossier.Id).ToArray();
-            var dossierLabs = labs.Where(x => x.DossierId == dossier.Id).ToArray();
-            long posted = 0;
-            long activityPaid = 0;
-            foreach (var a in dossierActivities)
-            {
-                var gross = checked((long)Math.Round(a.Quantity * a.PriceSnapshotVnd, MidpointRounding.AwayFromZero));
-                var cost = Math.Max(0, gross - Math.Min(gross, a.DiscountSnapshotVnd));
-                var linePaid = Math.Clamp(paidByActivity.GetValueOrDefault(a.Id), 0, cost);
-                posted = checked(posted + cost);
-                activityPaid = checked(activityPaid + linePaid);
-            }
-            long labCost = 0;
-            long labPaid = 0;
-            foreach (var l in dossierLabs)
-            {
-                var lPaid = Math.Clamp(paidByLabOrder.GetValueOrDefault(l.Id), 0, l.TotalFeeVnd);
-                labCost = checked(labCost + l.TotalFeeVnd);
-                labPaid = checked(labPaid + lPaid);
-            }
-            var originalBilled = checked(posted + labCost);
-            var paidVnd = checked(activityPaid + labPaid);
-            var payment = received.GetValueOrDefault(dossier.Id);
-            var advanceReceived = advanceBalances.GetValueOrDefault(dossier.Id);
-            var treatmentReceived = payment?.TreatmentVnd ?? 0;
-            var allocated = payment?.AllocatedVnd ?? 0;
-            var billed = dossier.State == "Cancelled" ? Math.Min(originalBilled, paidVnd) : originalBilled;
-            var due = dossier.State == "Cancelled" ? 0 : Math.Max(0, billed - paidVnd);
-            result.ServiceAmountVnd = checked(result.ServiceAmountVnd + billed);
-            result.ActualReceivedVnd = checked(result.ActualReceivedVnd + treatmentReceived);
-            result.AdvanceReceivedVnd = checked(result.AdvanceReceivedVnd + advanceReceived);
-            result.RemainingReceivableVnd = checked(result.RemainingReceivableVnd + due);
-            patients.TryGetValue(dossier.PatientId, out var patient);
-            if (billed > 0)
-            {
-                result.ServiceDossiers.Add(new FinanceServiceDossier(dossier.Id, dossier.Code,
-                    dossier.PatientId, patient.FullName ?? "", patient.PatientCode ?? "",
-                    dossier.StartedOn, billed, Math.Min(billed, paidVnd), due, dossier.State));
-            }
-            var canForfeitDeposit = dossier.State == "Open" && posted == 0 && labCost == 0 && allocated == 0
-                && treatmentReceived == advanceReceived && advanceReceived > 0;
-            if (due > 0 || canForfeitDeposit)
-            {
-                result.OutstandingDossiers.Add(new FinanceOutstandingDossier(dossier.Id, dossier.Code,
-                    dossier.PatientId, patient.FullName ?? "", patient.PatientCode ?? "",
-                    dossier.StartedOn, billed, Math.Min(billed, paidVnd), due, dossier.Version,
-                    canForfeitDeposit));
-            }
+            var methodLabel = entry.Method == PaymentMethods.Cash ? "Tiền cọc (tiền mặt)" : "Tiền cọc (chuyển khoản)";
+            result.ActualPayments.Add(Row(entry.Id.ToString(), methodLabel,
+                labTotal > 0 ? $"Nhận tiền cọc (ưu tiên labo: {detailText})" : "Nhận tiền cọc", entry.AmountVnd));
+            result.AdvanceEntries.Add(Row(entry.Id.ToString(), methodLabel, "Nhận tiền cọc", entry.AmountVnd));
+            if (labTotal > 0)
+                result.AdvanceEntries.Add(Row($"{entry.Id}-lab", "Khấu trừ cọc cho Labo", detailText, -labTotal));
         }
+        else if (entry.Kind == PaymentKinds.AdvanceApplied)
+            result.AdvanceEntries.Add(Row(entry.Id.ToString(), "Dùng cọc thanh toán", detailText, -entry.AmountVnd));
+    }
 
-        if (purchaseTotal > 0)
+    private static void AddDossierTotals(FinanceStatisticsResult result, DossierRow dossier,
+        (string FullName, string PatientCode) patient, DossierLedger ledger)
+    {
+        long posted = 0;
+        long activityPaid = 0;
+        foreach (var a in ledger.Activities.Where(x => x.DossierId == dossier.Id))
         {
-            result.ProfitEntries.Add(new FinanceProfitEntry("material-purchases", null, "Nhập dụng cụ vật liệu",
-                0, "Toàn phòng khám", "", to ?? from ?? DateOnly.FromDateTime(DateTime.UtcNow),
-                0, purchaseTotal, -purchaseTotal, false));
+            var cost = PaymentRules.ActivityPriceVnd(a.Quantity, a.PriceSnapshotVnd, a.DiscountSnapshotVnd);
+            var linePaid = FinanceStatisticsRules.PaidWithin(ledger.PaidByActivity.GetValueOrDefault(a.Id), cost);
+            posted = checked(posted + cost);
+            activityPaid = checked(activityPaid + linePaid);
+        }
+        long labCost = 0;
+        long labPaid = 0;
+        foreach (var l in ledger.Labs.Where(x => x.DossierId == dossier.Id))
+        {
+            var lPaid = FinanceStatisticsRules.PaidWithin(ledger.PaidByLabOrder.GetValueOrDefault(l.Id), l.TotalFeeVnd);
+            labCost = checked(labCost + l.TotalFeeVnd);
+            labPaid = checked(labPaid + lPaid);
         }
 
+        var originalBilled = checked(posted + labCost);
+        var paidVnd = checked(activityPaid + labPaid);
+        var payment = ledger.Received.GetValueOrDefault(dossier.Id);
+        var advanceReceived = ledger.AdvanceBalances.GetValueOrDefault(dossier.Id);
+        var treatmentReceived = payment?.TreatmentVnd ?? 0;
+        var allocated = payment?.AllocatedVnd ?? 0;
+        var (billed, due) = FinanceStatisticsRules.Totals(dossier.State, originalBilled, paidVnd);
+
+        result.ServiceAmountVnd = checked(result.ServiceAmountVnd + billed);
+        result.ActualReceivedVnd = checked(result.ActualReceivedVnd + treatmentReceived);
+        result.AdvanceReceivedVnd = checked(result.AdvanceReceivedVnd + advanceReceived);
+        result.RemainingReceivableVnd = checked(result.RemainingReceivableVnd + due);
+
+        if (billed > 0)
+        {
+            result.ServiceDossiers.Add(new FinanceServiceDossier(dossier.Id, dossier.Code,
+                dossier.PatientId, patient.FullName, patient.PatientCode,
+                dossier.StartedOn, billed, Math.Min(billed, paidVnd), due, dossier.State));
+        }
+        var canForfeitDeposit = FinanceStatisticsRules.CanForfeitDeposit(dossier.State, posted, labCost, allocated,
+            treatmentReceived, advanceReceived);
+        if (due > 0 || canForfeitDeposit)
+        {
+            result.OutstandingDossiers.Add(new FinanceOutstandingDossier(dossier.Id, dossier.Code,
+                dossier.PatientId, patient.FullName, patient.PatientCode,
+                dossier.StartedOn, billed, Math.Min(billed, paidVnd), due, dossier.Version,
+                canForfeitDeposit));
+        }
+    }
+
+    // ---- 5. Ordering ---------------------------------------------------------------------------------------
+
+    private static void SortLists(FinanceStatisticsResult result)
+    {
         result.ServiceDossiers = result.ServiceDossiers.OrderByDescending(x => x.StartedOn)
             .ThenBy(x => x.DossierCode).ToList();
         result.ActualPayments = result.ActualPayments.OrderByDescending(x => x.PaidAt).ToList();
         result.AdvanceEntries = result.AdvanceEntries.OrderByDescending(x => x.PaidAt).ToList();
         result.OutstandingDossiers = result.OutstandingDossiers.OrderByDescending(x => x.StartedOn)
             .ThenBy(x => x.DossierCode).ToList();
-        return result;
     }
 }

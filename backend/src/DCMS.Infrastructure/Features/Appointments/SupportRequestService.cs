@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using DCMS.Infrastructure.Common;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
@@ -23,9 +22,8 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
     ILogger<SupportRequestService> logger, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess) : ISupportRequestService
 {
     private static BusinessException Error(string code, int status = 409) => new(status, SystemMessages.Get(code));
-    private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value))));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string Hash(object value) => RequestFingerprint.OfJson(value);
+    private static string? Clean(string? value) => ContactRules.Clean(value);
 
     public async Task<SupportRequestPage> ListAsync(int actorId, string? statuses, int? branchId,
         int page, int pageSize, CancellationToken ct, Guid? appointmentId = null)

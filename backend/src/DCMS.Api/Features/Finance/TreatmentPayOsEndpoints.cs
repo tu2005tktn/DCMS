@@ -6,7 +6,7 @@ namespace DCMS.Api.Features.Finance;
 
 public static class TreatmentPayOsEndpoints
 {
-    public static void MapWebhook(IEndpointRouteBuilder endpoints) =>
+    public static void MapTreatmentPayOsWebhook(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapPost("/api/payments/payos/webhook", async (JsonElement body,
             ITreatmentPayOsService service, CancellationToken ct) =>
         {

@@ -1,5 +1,5 @@
+using DCMS.Infrastructure.Common;
 using System.Net.Mail;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DCMS.Application.Common;
@@ -28,7 +28,7 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
     private static BusinessException Fail(string code, int status = 400, string? field = null, string label = "Thông tin", int? currentVersion = null, BlockerItem[]? blockers = null) =>
         new(status, SystemMessages.Get(code, label) with { Field = field, CurrentVersion = currentVersion, Blockers = blockers?.Cast<object>().ToArray() });
 
-    private static string Hash(object payload) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload, Json)));
+    private static string Hash(object payload) => RequestFingerprint.OfJson(payload, Json);
 
     private async Task<IDbContextTransaction> BeginAsync(CancellationToken ct)
     {

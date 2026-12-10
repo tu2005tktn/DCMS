@@ -1,6 +1,5 @@
+using DCMS.Infrastructure.Common;
 using System.Data;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
@@ -25,8 +24,8 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
     ISettingsAccess access, IAppointmentQueryService queries) : IAppointmentService
 {
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string Hash(string value) => RequestFingerprint.OfText(value);
+    private static string? Clean(string? value) => ContactRules.Clean(value);
 
     public async Task<CreateAppointmentOutcome> CreateAsync(int? accountId, CreateAppointmentRequest request, CancellationToken ct)
     {

@@ -1,6 +1,5 @@
+using DCMS.Infrastructure.Common;
 using System.Data;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Treatment;
@@ -23,9 +22,8 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400) =>
         new(status, SystemMessages.Get(code));
-    private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
-    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    private static string Hash(object value) => RequestFingerprint.OfJson(value, Json);
+    private static string? Clean(string? s) => ContactRules.Clean(s);
 
     private async Task<bool> AuthorizedAsync(int actorId, int branchId, CancellationToken ct)
     {

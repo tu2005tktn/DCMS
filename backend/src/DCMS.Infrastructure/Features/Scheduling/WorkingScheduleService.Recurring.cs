@@ -102,6 +102,8 @@ public sealed partial class WorkingScheduleService
         var branchData = new List<(int Branch, int Chairs, int[] Others)>();
         foreach (var branch in branches)
         {
+            // Chairs limit dentists only: an assistant's shift does not take a chair.
+            if (!members.Any(x => x.BranchId == branch && x.EmployeeId == c.DentistId && x.CanDentist)) continue;
             var chairs = await db.SchedulingChairs.AsNoTracking().CountAsync(x => x.BranchId == branch && x.Active, ct);
             var others = members.Where(x => x.BranchId == branch && x.CanDentist && x.EmployeeId != c.DentistId).Select(x => x.EmployeeId).Distinct().ToArray();
             if (chairs > 0 && others.Length + 1 > chairs) branchData.Add((branch, chairs, others));

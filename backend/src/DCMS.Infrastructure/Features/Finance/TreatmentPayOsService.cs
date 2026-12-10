@@ -33,9 +33,7 @@ public sealed class TreatmentPayOsService(
         var context = await TreatmentPaymentService.ContextAsync(db, dossierId, ct);
         if (context is null) return null;
 
-        if (!PaymentRules.AdvanceWithinCap(request.AmountVnd.Value, context.EstimatedTotalVnd, context.MaxAdvanceVnd))
-            throw Bad("MSG96", $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ).");
-
+        // A retry of a recorded deposit replays it; the cap below applies to new deposits only.
         var old = await TreatmentPaymentService.FindByRequestKeyAsync(db, request.RequestKey, ct);
         if (old is not null)
         {
@@ -45,6 +43,9 @@ public sealed class TreatmentPayOsService(
             await transaction.CommitAsync(ct);
             return context;
         }
+
+        if (!PaymentRules.AdvanceWithinCap(request.AmountVnd.Value, context.EstimatedTotalVnd, context.MaxAdvanceVnd))
+            throw Bad("MSG96", $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ).");
 
         var labLines = TreatmentPaymentService.AllocateAdvanceToLab(context, request.AmountVnd.Value);
         db.Payments.Add(new Payment

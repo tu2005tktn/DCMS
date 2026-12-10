@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using DCMS.Infrastructure.Common;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Prescriptions;
@@ -26,7 +26,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
     private static BusinessException Fail(string code, int status = 400, string? field = null, string label = "Thông tin", int? currentVersion = null) =>
         new(status, SystemMessages.Get(code, label) with { Field = field, CurrentVersion = currentVersion });
 
-    private static string Hash(object payload) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload, Json)));
+    private static string Hash(object payload) => RequestFingerprint.OfJson(payload, Json);
 
     private async Task<IDbContextTransaction> BeginAsync(CancellationToken ct)
     {

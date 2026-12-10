@@ -1,6 +1,5 @@
+using DCMS.Infrastructure.Common;
 using System.Data;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Treatment;
@@ -23,9 +22,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400) =>
         new(status, SystemMessages.Get(code));
-    private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string Hash(object value) => RequestFingerprint.OfJson(value, Json);
+    private static string? Clean(string? value) => ContactRules.Clean(value);
 
     private static long Gross(TreatmentItem item) => TreatmentPlanRules.ItemGross(item);
 

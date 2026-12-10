@@ -282,9 +282,11 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         (await staff.PostAsJsonAsync(Path(source, "no-show"), new NoShowAppointmentRequest(3, Guid.NewGuid(), "SYNTHETIC really absent"))).EnsureSuccessStatusCode();
         await Ingest();
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-        var tasks = await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync();
-        Assert.Equal("Cancelled", Assert.Single(tasks, x => x.Type == "MissedAppointmentUndone").Status);
-        Assert.Equal("Open", Assert.Single(tasks, x => x.Type == "MissedAppointment").Status);
+        // Still undoable today, so customer care gets no task yet; after the day ends, exactly one open callback task.
+        Assert.Empty(await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
+        await IngestNextDay(); await IngestNextDay();
+        var task = Assert.Single(await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
+        Assert.Equal(("MissedAppointment", "Open"), (task.Type, task.Status));
         Assert.Equal(3, await db.AppointmentChanges.CountAsync(x => x.AppointmentId == source.AppointmentId));
         Assert.Single(await db.AppointmentOutboxEvents.Where(x => x.AggregateId == source.AppointmentId && x.EventType == "appointment.no_show_undone").ToArrayAsync());
     }
@@ -320,12 +322,9 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var row = await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == source.AppointmentId);
         Assert.Equal(slot.Start.ToUniversalTime(), row.StartAt);
         Assert.Equal(state == "no-show" ? 2 : 1, await db.AppointmentChanges.CountAsync(x => x.AppointmentId == source.AppointmentId));
-        if (state == "no-show") {
-            var task = Assert.Single(await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
-            Assert.Equal(("MissedAppointmentRebooked", "Cancelled"), (task.Type, task.Status));
-            await Ingest();
-            Assert.Equal(1, await db.CareTasks.CountAsync(x => x.AppointmentId == source.AppointmentId));
-        }
+        // A missed booking moved the same day is no longer missed: customer care never gets a callback task for it.
+        await IngestNextDay();
+        Assert.Equal(0, await db.CareTasks.CountAsync(x => x.AppointmentId == source.AppointmentId));
     }
 
     [Theory]
@@ -373,6 +372,17 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         using var scope = fixture.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Treatment.CareTaskIngestionService>().IngestAsync(default);
     }
+
+    // Callback tasks are created only once the clinic day of the no-show is over (it can be undone until then).
+    private async Task IngestNextDay()
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        await new DCMS.Infrastructure.Features.Treatment.CareTaskIngestionService(db, new FixedTime(fixture.Clock.Now.AddDays(1)))
+            .IngestAsync(default);
+    }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
 
     [Theory]
     [InlineData("slot-taken", "MSG120")]

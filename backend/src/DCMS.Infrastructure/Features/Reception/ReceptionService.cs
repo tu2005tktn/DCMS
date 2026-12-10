@@ -28,7 +28,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess) : IReceptionService
 {
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? Clean(string? value) => ContactRules.Clean(value);
     private static DateOnly ClinicDate(DateTimeOffset instant) => ClinicTime.DateOf(instant);
     private static DateTimeOffset Midnight(DateOnly date) => ClinicTime.StartOfDay(date);
     private sealed record Actor(int EmployeeId, bool Assistant, bool CanBackdate);

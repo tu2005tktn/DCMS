@@ -26,7 +26,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
     TimeProvider clock, ISettingsAccess access) : IAppointmentChangeService
 {
     private static BusinessException Error(string code, int status = 409) => new(status, SystemMessages.Get(code));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? Clean(string? value) => ContactRules.Clean(value);
 
     public async Task<AvailabilityResult> AvailabilityAsync(int actorId, string code, DateOnly date, int? dentistId, CancellationToken ct)
     {

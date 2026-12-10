@@ -109,6 +109,10 @@ public sealed class TreatmentPayOsApiTests(TreatmentPayOsFixture fixture) : ICla
                 WorkName = "Synthetic lab", OrderedOn = DateOnly.FromDateTime(DateTime.UtcNow),
                 TotalFeeVnd = 50000, PaidVnd = 0 };
             db.LabOrders.Add(labOrder);
+            // Treatment plan estimate. A deposit may not exceed the estimate still unpaid:
+            // 165 000 planned - 115 000 paid by the first QR = the 50 000 deposit below.
+            db.Add(new TreatmentItem { DossierId = dossierId, ServiceId = serviceId, ServiceName = "Synthetic planned work",
+                Unit = "lần", Quantity = 1, PlannedOrder = 1, AgreedUnitPriceVnd = 165000 });
             await db.SaveChangesAsync(); labOrderId = labOrder.Id;
         }
         using var owner = await Login("owner.demo");

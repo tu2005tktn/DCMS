@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using DCMS.Infrastructure.Common;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Treatment;
@@ -19,8 +18,7 @@ public sealed class ClinicalWorkService(DcmsDbContext db, UserManager<Applicatio
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400) =>
         new(status, SystemMessages.Get(code));
-    private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
+    private static string Hash(object value) => RequestFingerprint.OfJson(value, Json);
 
     private async Task<int> DentistAsync(int actorId, int branchId, CancellationToken ct)
     {
