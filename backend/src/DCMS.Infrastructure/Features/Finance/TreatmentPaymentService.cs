@@ -7,6 +7,7 @@ using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Finance;
 using DCMS.Application.Features.Settings;
 using DCMS.Application.Features.Treatment;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Treatment;
@@ -43,21 +44,14 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
     {
         if (!HasPermission(user)) throw Forbidden();
         var today = VietnamToday();
+        var labLines = request.LabLines?.ToArray() ?? [];
         if (request.RequestKey == Guid.Empty || request.PaidOn > today
-            || (request.Lines.Count == 0 && (request.LabLines?.Count ?? 0) == 0)
-            || request.Lines.Any(x => x.AmountVnd <= 0)
-            || (request.LabLines?.Any(x => x.AmountVnd <= 0) ?? false)
-            || (request.LabLines?.Select(x => x.LabOrderId).Distinct().Count() != request.LabLines?.Count)
-            || request.Lines.Select(x => x.ActivityId).Distinct().Count() != request.Lines.Count)
+            || !PaymentRules.LinesValid(ServiceLines(request.Lines), LabPaymentLines(labLines)))
             throw Bad("MSG93");
-
-        long total;
-        try { total = checked(request.Lines.Sum(x => x.AmountVnd) + (request.LabLines?.Sum(x => x.AmountVnd) ?? 0)); }
-        catch (OverflowException) { throw Bad("MSG94"); }
-        if (total > 1_000_000_000_000L) throw Bad("MSG95");
+        var total = PaymentRules.TotalVnd(ServiceLines(request.Lines), LabPaymentLines(labLines)) ?? throw Bad("MSG94");
+        if (total > PaymentRules.MaxAmountVnd) throw Bad("MSG95");
 
         var actor = user!.Id;
-        var labLines = request.LabLines?.ToArray() ?? [];
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await LockDossierAsync(db, dossierId, ct);
         var current = await ContextAsync(db, dossierId, ct);
@@ -103,16 +97,10 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         if (!HasPermission(user)) throw Forbidden();
         var labLines = request.LabLines?.OrderBy(x => x.LabOrderId).ToArray() ?? [];
         var lines = request.Lines.OrderBy(x => x.ActivityId).ToArray();
-        if (request.RequestKey == Guid.Empty || (lines.Length == 0 && labLines.Length == 0)
-            || lines.Any(x => x.AmountVnd <= 0) || labLines.Any(x => x.AmountVnd <= 0)
-            || lines.Select(x => x.ActivityId).Distinct().Count() != lines.Length
-            || labLines.Select(x => x.LabOrderId).Distinct().Count() != labLines.Length)
+        if (request.RequestKey == Guid.Empty || !PaymentRules.LinesValid(ServiceLines(lines), LabPaymentLines(labLines)))
             throw Bad("MSG97");
-
-        long total;
-        try { total = checked(lines.Sum(x => x.AmountVnd) + labLines.Sum(x => x.AmountVnd)); }
-        catch (OverflowException) { throw Bad("MSG94"); }
-        if (total > 1_000_000_000_000L) throw Bad("MSG95");
+        var total = PaymentRules.TotalVnd(ServiceLines(lines), LabPaymentLines(labLines)) ?? throw Bad("MSG94");
+        if (total > PaymentRules.MaxAmountVnd) throw Bad("MSG95");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await LockDossierAsync(db, dossierId, ct);
@@ -152,8 +140,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
     {
         if (!HasPermission(user)) throw Forbidden();
         var reason = request.Reason?.Trim();
-        if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1
-            || string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
+        if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 || !PaymentRules.ForfeitReasonValid(reason))
             throw Bad("MSG98");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
@@ -171,7 +158,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
 
         var dossier = await db.TreatmentDossiers.SingleOrDefaultAsync(x => x.Id == dossierId, ct);
         if (dossier is null) return null;
-        if (dossier.State != "Open" || dossier.Version != request.ExpectedVersion) throw Conflict("MSG107");
+        if (!TreatmentDossierRules.IsOpen(dossier.State) || dossier.Version != request.ExpectedVersion) throw Conflict("MSG107");
         if (await db.ClinicalActivities.AnyAsync(x => x.DossierId == dossierId, ct)
             || await (from x in db.LabOrders join a in db.ClinicalActivities on x.ActivityId equals a.Id
                 where a.DossierId == dossierId select x.Id).AnyAsync(ct))
@@ -192,7 +179,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             Kind = PaymentKinds.AdvanceForfeited, AmountVnd = current.AdvanceReceivedVnd, PaidOn = VietnamToday(),
             RecordedAt = now, ActorId = actor, Note = reason, ExpectedVersion = request.ExpectedVersion
         });
-        dossier.State = "Deleted";
+        dossier.State = TreatmentDossierStates.Deleted;
         dossier.Version++;
         dossier.UpdatedAt = now;
         db.TreatmentEvents.Add(new TreatmentEvent
@@ -220,14 +207,14 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
 
         // Non-owners reach this endpoint, so the dossier must belong to a branch the caller is assigned to.
         var dossierBranchId = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.Id == dossierId && x.State != "Deleted")
+            .Where(x => x.Id == dossierId && x.State != TreatmentDossierStates.Deleted)
             .Select(x => (int?)x.BranchId).SingleOrDefaultAsync(ct);
         if (dossierBranchId is null) return null;
         var scope = await access.ResolveAsync(user!.Id, ct);
         if (!scope.BranchIds.Contains(dossierBranchId.Value)) throw Forbidden();
 
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Hủy phiếu" : request.Reason.Trim();
-        if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 || reason.Length > 1000)
+        if (request.RequestKey == Guid.Empty || request.ExpectedVersion < 1 || reason.Length > PaymentRules.CancelReasonMaxLength)
             throw Bad("MSG99");
 
         // Cancelling is an event, not money: its replay record is a treatment command receipt.
@@ -242,12 +229,12 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             if (previous.Command != CancelDossierCommand || previous.DossierId != dossierId) throw Conflict("MSG113");
             if (previous.Fingerprint != fingerprint) throw Conflict("MSG116");
             await transaction.CommitAsync(ct);
-            return new CancelDossierResult("Cancelled");
+            return new CancelDossierResult(TreatmentDossierStates.Cancelled);
         }
 
         var dossier = await db.TreatmentDossiers.SingleOrDefaultAsync(x => x.Id == dossierId, ct);
-        if (dossier is null || dossier.State == "Deleted") return null;
-        if (dossier.State == "Cancelled" || dossier.Version != request.ExpectedVersion) throw Conflict("MSG107");
+        if (dossier is null || dossier.State == TreatmentDossierStates.Deleted) return null;
+        if (dossier.State == TreatmentDossierStates.Cancelled || dossier.Version != request.ExpectedVersion) throw Conflict("MSG107");
         if (await HasUnsettledPayOsOrderAsync(db, dossierId, ct)) throw Conflict("MSG111");
 
         var actor = user.Id;
@@ -262,10 +249,10 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             Command = CancelDossierCommand, DossierId = dossierId,
             ResultJson = JsonSerializer.Serialize(new
             {
-                status = "Cancelled", reason, expectedVersion = request.ExpectedVersion, at = now
+                status = TreatmentDossierStates.Cancelled, reason, expectedVersion = request.ExpectedVersion, at = now
             }, WebJson)
         });
-        dossier.State = "Cancelled";
+        dossier.State = TreatmentDossierStates.Cancelled;
         dossier.Version++;
         dossier.UpdatedAt = now;
         db.TreatmentEvents.Add(new TreatmentEvent
@@ -275,13 +262,13 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         });
         if (!await TrySaveAsync(db, ct)) throw Conflict("MSG113");
         await transaction.CommitAsync(ct);
-        return new CancelDossierResult("Cancelled");
+        return new CancelDossierResult(TreatmentDossierStates.Cancelled);
     }
 
     internal static async Task<TreatmentPaymentContext?> ContextAsync(DcmsDbContext db, Guid dossierId, CancellationToken ct)
     {
         var dossier = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.Id == dossierId && x.State != "Deleted" && x.State != "Cancelled")
+            .Where(x => x.Id == dossierId && x.State != TreatmentDossierStates.Deleted && x.State != TreatmentDossierStates.Cancelled)
             .Select(x => new { x.Id, x.PatientId, x.BranchId }).SingleOrDefaultAsync(ct);
         if (dossier is null) return null;
 
@@ -294,8 +281,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         var paidByActivity = await PaymentLedger.PaidByActivityAsync(db, [dossierId], ct);
         var lines = currentActivities.Select(activity =>
         {
-            var gross = checked((long)Math.Round(activity.Quantity * activity.PriceSnapshotVnd, MidpointRounding.AwayFromZero));
-            var price = Math.Max(0, gross - activity.DiscountSnapshotVnd);
+            var price = PaymentRules.ActivityPriceVnd(activity.Quantity, activity.PriceSnapshotVnd, activity.DiscountSnapshotVnd);
             var paidVnd = Math.Clamp(paidByActivity.GetValueOrDefault(activity.Id), 0, price);
             return new TreatmentPaymentLine(activity.Id, activity.PerformedAt,
                 activity.ServiceNameSnapshot ?? "Dịch vụ điều trị", price, paidVnd, price - paidVnd);
@@ -316,7 +302,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
         var activityDates = currentActivities.ToDictionary(x => x.Id, x => x.PerformedAt);
         var labFees = labs.Select(x =>
         {
-            var target = checked((x.TotalFeeVnd * 3 + 9) / 10);
+            var target = PaymentRules.LabMinimumVnd(x.TotalFeeVnd);
             var allocated = reserved.GetValueOrDefault(x.Id);
             var patientPaid = Math.Clamp(allocated, 0, x.TotalFeeVnd);
             return new TreatmentLabFee(x.Id, x.ActivityId, x.WorkName, x.TotalFeeVnd, patientPaid,
@@ -331,49 +317,34 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             .ToArrayAsync(ct);
         long plannedTotalVnd = 0;
         foreach (var item in planItems)
-        {
-            var gross = checked((long)Math.Round(item.Quantity * item.AgreedUnitPriceVnd, MidpointRounding.AwayFromZero));
-            var discount = item.DiscountType == "Percent" && item.DiscountValue.HasValue
-                ? (long)Math.Round(gross * (item.DiscountValue.Value / 100m), MidpointRounding.AwayFromZero)
-                : (long)Math.Round(item.DiscountValue ?? 0m, MidpointRounding.AwayFromZero);
-            plannedTotalVnd = checked(plannedTotalVnd + Math.Max(0L, gross - discount));
-        }
+            plannedTotalVnd = checked(plannedTotalVnd
+                + PaymentRules.PlannedItemVnd(item.Quantity, item.AgreedUnitPriceVnd, item.DiscountType, item.DiscountValue));
 
         var totalCostVnd = checked(lines.Sum(x => x.PriceVnd) + labFees.Sum(x => x.TotalFeeVnd));
-        var estimatedTotalVnd = Math.Max(totalCostVnd, plannedTotalVnd);
+        var estimatedTotalVnd = PaymentRules.EstimatedTotalVnd(totalCostVnd, plannedTotalVnd);
         var totalPaidVnd = checked(lines.Sum(x => x.PaidVnd) + labFees.Sum(x => x.PaidVnd));
-        var maxAdvanceVnd = estimatedTotalVnd > 0
-            ? Math.Max(0L, estimatedTotalVnd - totalPaidVnd - advance)
-            : 0L;
+        var maxAdvanceVnd = PaymentRules.MaxAdvanceVnd(estimatedTotalVnd, totalPaidVnd, advance);
         return new(dossier.Id, dossier.PatientId, dossier.BranchId, lines, advance, labFees,
             totalCostVnd, labFees.Sum(x => x.PaidVnd), estimatedTotalVnd, maxAdvanceVnd);
     }
 
     internal static bool ValidateLabPayment(TreatmentPaymentContext context,
-        IReadOnlyList<TreatmentPaymentInput> lines, IReadOnlyList<TreatmentLabAllocation> labLines)
-    {
-        if (labLines.Any(x => x.AmountVnd <= 0 ||
-            context.LabFees.All(lab => lab.LabOrderId != x.LabOrderId || x.AmountVnd > lab.DueVnd))) return false;
-        if (labLines.Select(x => x.LabOrderId).Distinct().Count() != labLines.Count) return false;
-        return lines.Count == 0 || context.LabFees.All(lab =>
-            lab.PaidVnd + labLines.Where(x => x.LabOrderId == lab.LabOrderId).Sum(x => x.AmountVnd)
-                >= lab.Minimum30PercentVnd);
-    }
+        IReadOnlyList<TreatmentPaymentInput> lines, IReadOnlyList<TreatmentLabAllocation> labLines) =>
+        PaymentRules.LabPaymentValid(LabDues(context), lines.Count > 0, LabPaymentLines(labLines));
 
-    internal static TreatmentLabAllocation[] AllocateAdvanceToLab(TreatmentPaymentContext context, long amount)
-    {
-        var result = new List<TreatmentLabAllocation>();
-        foreach (var lab in context.LabFees)
-        {
-            var applied = Math.Min(amount, lab.PriorityRemainingVnd);
-            if (applied > 0) result.Add(new(lab.LabOrderId, applied));
-            amount -= applied;
-        }
-        return result.ToArray();
-    }
+    internal static TreatmentLabAllocation[] AllocateAdvanceToLab(TreatmentPaymentContext context, long amount) =>
+        PaymentRules.AdvanceToLabs(LabDues(context), amount).Select(x => new TreatmentLabAllocation(x.TargetId, x.AmountVnd)).ToArray();
 
-    internal static DateOnly VietnamToday() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(
-        DateTimeOffset.UtcNow, "Asia/Ho_Chi_Minh").DateTime);
+    private static LabDue[] LabDues(TreatmentPaymentContext context) =>
+        context.LabFees.Select(x => new LabDue(x.LabOrderId, x.DueVnd, x.PaidVnd, x.Minimum30PercentVnd)).ToArray();
+
+    private static PaymentLine[] ServiceLines(IEnumerable<TreatmentPaymentInput> lines) =>
+        lines.Select(x => new PaymentLine(x.ActivityId, x.AmountVnd)).ToArray();
+
+    private static PaymentLine[] LabPaymentLines(IEnumerable<TreatmentLabAllocation> lines) =>
+        lines.Select(x => new PaymentLine(x.LabOrderId, x.AmountVnd)).ToArray();
+
+    internal static DateOnly VietnamToday() => ClinicTime.DateOf(DateTimeOffset.UtcNow);
 
     internal static Task LockDossierAsync(DcmsDbContext db, Guid dossierId, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"TREATMENT_DOSSIER\" WHERE \"Id\" = {dossierId} FOR UPDATE", ct);

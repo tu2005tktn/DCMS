@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using DCMS.Application.Features.Finance;
 using Microsoft.Extensions.Configuration;
+using DCMS.Domain.Features.Finance;
 
 namespace DCMS.Infrastructure.Features.Finance;
 
@@ -62,7 +63,7 @@ public sealed class TreatmentPayOsGateway(IHttpClientFactory clients, IConfigura
             description,
             cancelUrl = callback,
             returnUrl = callback,
-            expiredAt = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeSeconds(),
+            expiredAt = DateTimeOffset.UtcNow.Add(PaymentRules.PayOsOrderLifetime).ToUnixTimeSeconds(),
             signature
         }, ct);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException("payOS không tạo được mã QR.");

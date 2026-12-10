@@ -1,4 +1,5 @@
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Treatment;
 using Xunit;
 
@@ -597,4 +598,114 @@ public sealed class RulesMethodTests
     [InlineData("UT-RUL-210 Đã rút", "Withdrawn", 3, 3, false)]
     public void CanAct(string caseName, string status, int version, int expectedVersion, bool expected) =>
         Assert.Equal(expected, SupportRequestRules.CanAct(status, version, expectedVersion));
+
+    // ---------- PaymentRules (thanh toán điều trị) ----------
+    [Theory]
+    [InlineData("UT-RUL-218 30% của 1 000 000", 1_000_000, 300_000)]
+    [InlineData("UT-RUL-219 Làm tròn lên tới đồng: 30% của 1 001", 1_001, 301)]
+    [InlineData("UT-RUL-220 30% của 10 tròn", 10, 3)]
+    [InlineData("UT-RUL-221 Phí 0", 0, 0)]
+    public void LabMinimumVnd(string caseName, long fee, long expected) =>
+        Assert.Equal(expected, PaymentRules.LabMinimumVnd(fee));
+
+    [Theory]
+    [InlineData("UT-RUL-222 2 răng × 150 000, giảm 50 000", "2", "150000", 50_000, 250_000)]
+    [InlineData("UT-RUL-223 Nửa đơn vị làm tròn .5 lên", "0.5", "333", 0, 167)]
+    [InlineData("UT-RUL-224 Giảm quá thành tiền thì bằng 0", "1", "100000", 200_000, 0)]
+    public void ActivityPriceVnd(string caseName, string quantity, string price, long discount, long expected) =>
+        Assert.Equal(expected, PaymentRules.ActivityPriceVnd(decimal.Parse(quantity, System.Globalization.CultureInfo.InvariantCulture),
+            decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture), discount));
+
+    [Theory]
+    [InlineData("UT-RUL-225 Không giảm", null, null, 2_000_000)]
+    [InlineData("UT-RUL-226 Giảm 10%", "Percent", "10", 1_800_000)]
+    [InlineData("UT-RUL-227 Giảm số tiền cố định", "Fixed", "300000", 1_700_000)]
+    [InlineData("UT-RUL-228 Dữ liệu cũ: giảm vượt thành tiền thì bằng 0", "Fixed", "5000000", 0)]
+    [InlineData("UT-RUL-229 Dữ liệu cũ: phần trăm quá 100 thì bằng 0", "Percent", "150", 0)]
+    public void PlannedItemVnd(string caseName, string? type, string? value, long expected) =>
+        Assert.Equal(expected, PaymentRules.PlannedItemVnd(2, 1_000_000, type,
+            value == null ? null : decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Theory]
+    [InlineData("UT-RUL-230 Dự toán 10tr, đã trả 3tr, cọc còn 2tr", 10_000_000, 3_000_000, 2_000_000, 5_000_000)]
+    [InlineData("UT-RUL-231 Đã trả và cọc vượt dự toán", 10_000_000, 8_000_000, 5_000_000, 0)]
+    [InlineData("UT-RUL-232 Chưa có dự toán", 0, 0, 0, 0)]
+    public void MaxAdvanceVnd(string caseName, long estimated, long paid, long advance, long expected) =>
+        Assert.Equal(expected, PaymentRules.MaxAdvanceVnd(estimated, paid, advance));
+
+    [Theory]
+    [InlineData("UT-RUL-233 Trong mức tối đa (biên)", 5_000_000, 10_000_000, 5_000_000, true)]
+    [InlineData("UT-RUL-234 Vượt mức tối đa", 5_000_001, 10_000_000, 5_000_000, false)]
+    [InlineData("UT-RUL-235 Chưa có dự toán: không giới hạn", 99_000_000, 0, 0, true)]
+    public void AdvanceWithinCap(string caseName, long amount, long estimated, long max, bool expected) =>
+        Assert.Equal(expected, PaymentRules.AdvanceWithinCap(amount, estimated, max));
+
+    [Fact]
+    public void EstimatedTotalVnd_UT_RUL_236_is_the_larger_of_performed_and_planned() =>
+        Assert.Equal((7L, 9L), (PaymentRules.EstimatedTotalVnd(7, 3), PaymentRules.EstimatedTotalVnd(7, 9)));
+
+    private static readonly Guid A1 = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
+    private static readonly Guid A2 = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
+    private static readonly Guid L1 = Guid.Parse("00000000-0000-0000-0000-0000000000b1");
+    private static readonly Guid L2 = Guid.Parse("00000000-0000-0000-0000-0000000000b2");
+
+    [Fact]
+    public void LinesValid_UT_RUL_237_needs_positive_distinct_lines()
+    {
+        Assert.True(PaymentRules.LinesValid([new(A1, 10), new(A2, 5)], []));
+        Assert.True(PaymentRules.LinesValid([], [new(L1, 10)]));
+        Assert.False(PaymentRules.LinesValid([], []));
+        Assert.False(PaymentRules.LinesValid([new(A1, 0)], []));
+        Assert.False(PaymentRules.LinesValid([new(A1, 10)], [new(L1, -1)]));
+        Assert.False(PaymentRules.LinesValid([new(A1, 10), new(A1, 5)], []));
+        Assert.False(PaymentRules.LinesValid([], [new(L1, 10), new(L1, 5)]));
+    }
+
+    [Fact]
+    public void TotalVnd_UT_RUL_238_sums_and_reports_overflow_as_null() =>
+        Assert.Equal((15L, (long?)null),
+            (PaymentRules.TotalVnd([new(A1, 10)], [new(L1, 5)]).GetValueOrDefault(),
+             PaymentRules.TotalVnd([new(A1, long.MaxValue)], [new(L1, 1)])));
+
+    // Lab 1: fee 1 000 000, minimum 300 000, patient paid 100 000, still owes 900 000. Lab 2: minimum already met.
+    private static readonly LabDue[] Labs =
+        [new(L1, DueVnd: 900_000, PaidVnd: 100_000, MinimumVnd: 300_000), new(L2, DueVnd: 50_000, PaidVnd: 300_000, MinimumVnd: 105_000)];
+
+    [Theory]
+    [InlineData("UT-RUL-239 Chỉ trả labo, dưới mức 30%: được", false, 50_000, true)]
+    [InlineData("UT-RUL-240 Trả cả dịch vụ khi labo chưa đủ 30%", true, 50_000, false)]
+    [InlineData("UT-RUL-241 Trả cả dịch vụ, labo vừa đủ 30% (biên)", true, 200_000, true)]
+    [InlineData("UT-RUL-242 Trả labo quá số còn nợ", false, 900_001, false)]
+    public void LabPaymentValid(string caseName, bool paysServices, long labAmount, bool expected) =>
+        Assert.Equal(expected, PaymentRules.LabPaymentValid(Labs, paysServices, [new(L1, labAmount)]));
+
+    [Fact]
+    public void LabPaymentValid_UT_RUL_243_rejects_unknown_and_repeated_lab_orders()
+    {
+        Assert.False(PaymentRules.LabPaymentValid(Labs, false, [new(A1, 10)]));
+        Assert.False(PaymentRules.LabPaymentValid(Labs, false, [new(L1, 10), new(L1, 10)]));
+        Assert.True(PaymentRules.LabPaymentValid(Labs, false, []));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-244 Cọc 150 000: lấp 200 000 còn thiếu của labo 1 được 150 000", 150_000, 150_000)]
+    [InlineData("UT-RUL-245 Cọc 1 000 000: chỉ lấy đủ phần còn thiếu 200 000", 1_000_000, 200_000)]
+    [InlineData("UT-RUL-246 Cọc 0", 0, 0)]
+    public void AdvanceToLabs(string caseName, long amount, long expectedToLab1)
+    {
+        var lines = PaymentRules.AdvanceToLabs(Labs, amount);
+        Assert.Equal(expectedToLab1, lines.Where(x => x.TargetId == L1).Sum(x => x.AmountVnd));
+        Assert.DoesNotContain(lines, x => x.TargetId == L2);
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-247 Có lý do", "Khách không đến", true)]
+    [InlineData("UT-RUL-248 Thiếu lý do", "", false)]
+    [InlineData("UT-RUL-249 Null", null, false)]
+    public void ForfeitReasonValid(string caseName, string? reason, bool expected) =>
+        Assert.Equal(expected, PaymentRules.ForfeitReasonValid(reason));
+
+    [Fact]
+    public void ForfeitReasonValid_UT_RUL_250_up_to_500_characters() =>
+        Assert.Equal((true, false), (PaymentRules.ForfeitReasonValid(new string('a', 500)), PaymentRules.ForfeitReasonValid(new string('a', 501))));
 }

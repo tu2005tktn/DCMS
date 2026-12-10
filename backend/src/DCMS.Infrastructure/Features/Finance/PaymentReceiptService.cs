@@ -6,6 +6,7 @@ using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Treatment;
 
 namespace DCMS.Infrastructure.Features.Finance;
 
@@ -18,7 +19,7 @@ public sealed class PaymentReceiptService(DcmsDbContext db) : IPaymentReceiptSer
     public async Task<IReadOnlyList<PaymentReceiptSummary>?> ListAsync(CurrentUser? user, Guid dossierId, CancellationToken ct)
     {
         if (!TreatmentPaymentService.HasPermission(user, "finance.read")) throw new BusinessException(403, SystemMessages.Get("MSG05"));
-        if (!await db.TreatmentDossiers.AnyAsync(x => x.Id == dossierId && x.State != "Deleted", ct)) return null;
+        if (!await db.TreatmentDossiers.AnyAsync(x => x.Id == dossierId && x.State != TreatmentDossierStates.Deleted, ct)) return null;
         var rows = await (
             from p in db.Payments.AsNoTracking()
             where p.DossierId == dossierId && p.ReceiptNo != null
@@ -37,7 +38,7 @@ public sealed class PaymentReceiptService(DcmsDbContext db) : IPaymentReceiptSer
         var payment = await db.Payments.AsNoTracking().Include(x => x.Allocations)
             .SingleOrDefaultAsync(x => x.Id == paymentId && x.DossierId == dossierId && x.ReceiptNo != null, ct);
         if (payment is null) return null;
-        var dossier = await db.TreatmentDossiers.AsNoTracking().Where(x => x.Id == dossierId && x.State != "Deleted")
+        var dossier = await db.TreatmentDossiers.AsNoTracking().Where(x => x.Id == dossierId && x.State != TreatmentDossierStates.Deleted)
             .Select(x => new { x.Code, x.PatientId, x.BranchId, x.DentistId }).SingleOrDefaultAsync(ct);
         if (dossier is null) return null;
 
@@ -100,7 +101,7 @@ public sealed class PaymentReceiptService(DcmsDbContext db) : IPaymentReceiptSer
     private async Task<long> PatientOutstandingAsync(int patientId, CancellationToken ct)
     {
         var dossierIds = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.PatientId == patientId && x.State != "Deleted" && x.State != "Cancelled")
+            .Where(x => x.PatientId == patientId && x.State != TreatmentDossierStates.Deleted && x.State != TreatmentDossierStates.Cancelled)
             .Select(x => x.Id).ToListAsync(ct);
         long total = 0;
         foreach (var id in dossierIds)

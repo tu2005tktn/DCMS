@@ -25,7 +25,7 @@ public sealed class TreatmentPayOsService(
         CreateTreatmentPayOsOrder request, CancellationToken ct)
     {
         if (!TreatmentPaymentService.HasPermission(user)) throw Forbidden();
-        if (request.RequestKey == Guid.Empty || request.AmountVnd is null or <= 0 or > 1_000_000_000_000L)
+        if (request.RequestKey == Guid.Empty || request.AmountVnd is null or <= 0 or > PaymentRules.MaxAmountVnd)
             throw Bad("MSG96");
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
@@ -33,7 +33,7 @@ public sealed class TreatmentPayOsService(
         var context = await TreatmentPaymentService.ContextAsync(db, dossierId, ct);
         if (context is null) return null;
 
-        if (context.EstimatedTotalVnd > 0 && request.AmountVnd.Value > context.MaxAdvanceVnd)
+        if (!PaymentRules.AdvanceWithinCap(request.AmountVnd.Value, context.EstimatedTotalVnd, context.MaxAdvanceVnd))
             throw Bad("MSG96", $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ).");
 
         var old = await TreatmentPaymentService.FindByRequestKeyAsync(db, request.RequestKey, ct);
@@ -81,11 +81,11 @@ public sealed class TreatmentPayOsService(
         if (old is not null)
         {
             if (old.Purpose != purpose
-                || old.AmountVnd != (purpose == "Advance"
+                || old.AmountVnd != (purpose == PayOsPurposes.Advance
                     ? request.AmountVnd
                     : (request.Lines?.Sum(x => x.AmountVnd) ?? 0) + (request.LabLines?.Sum(x => x.AmountVnd) ?? 0))
                 || !SameLines(old.Lines, request.Lines ?? [])
-                || (purpose == "Treatment" && !SameLabLines(old.LabLines ?? [], request.LabLines ?? [])))
+                || (purpose == PayOsPurposes.Treatment && !SameLabLines(old.LabLines ?? [], request.LabLines ?? [])))
                 throw Conflict("MSG113");
             await transaction.CommitAsync(ct);
             return new TreatmentPayOsOrderState(old, "PENDING", context);
@@ -98,22 +98,22 @@ public sealed class TreatmentPayOsService(
             && !await SettledAsync(active.Id, ct) && !await CancelledAsync(active.Id, ct))
             throw Conflict("MSG112");
 
-        var lines = purpose == "Treatment" ? request.Lines?.ToArray() ?? [] : [];
-        var labLines = purpose == "Treatment"
+        var lines = purpose == PayOsPurposes.Treatment ? request.Lines?.ToArray() ?? [] : [];
+        var labLines = purpose == PayOsPurposes.Treatment
             ? request.LabLines?.ToArray() ?? []
             : TreatmentPaymentService.AllocateAdvanceToLab(context, request.AmountVnd ?? 0);
-        if (purpose == "Treatment" && ((lines.Length == 0 && labLines.Length == 0) || lines.Any(x => x.AmountVnd <= 0)
+        if (purpose == PayOsPurposes.Treatment && ((lines.Length == 0 && labLines.Length == 0) || lines.Any(x => x.AmountVnd <= 0)
             || lines.Select(x => x.ActivityId).Distinct().Count() != lines.Length
             || lines.Any(x => context.Lines.All(y => y.ActivityId != x.ActivityId || y.DueVnd < x.AmountVnd))))
             throw Conflict("MSG103");
-        if (purpose == "Treatment" && !TreatmentPaymentService.ValidateLabPayment(context, lines, labLines))
+        if (purpose == PayOsPurposes.Treatment && !TreatmentPaymentService.ValidateLabPayment(context, lines, labLines))
             throw Conflict("MSG104");
 
         long amount;
-        try { amount = purpose == "Advance" ? request.AmountVnd ?? 0 : checked(lines.Sum(x => x.AmountVnd) + labLines.Sum(x => x.AmountVnd)); }
+        try { amount = purpose == PayOsPurposes.Advance ? request.AmountVnd ?? 0 : checked(lines.Sum(x => x.AmountVnd) + labLines.Sum(x => x.AmountVnd)); }
         catch (OverflowException) { throw Bad("MSG94"); }
-        if (amount <= 0 || amount > 1_000_000_000_000L) throw Bad("MSG94");
-        if (purpose == "Advance" && context.EstimatedTotalVnd > 0 && amount > context.MaxAdvanceVnd)
+        if (amount <= 0 || amount > PaymentRules.MaxAmountVnd) throw Bad("MSG94");
+        if (purpose == PayOsPurposes.Advance && !PaymentRules.AdvanceWithinCap(amount, context.EstimatedTotalVnd, context.MaxAdvanceVnd))
             throw Bad("MSG96", $"Số tiền cọc không được vượt quá tổng dự toán còn lại ({context.MaxAdvanceVnd:N0} đ).");
 
         var orderCode = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000L + RandomNumberGenerator.GetInt32(1_000);
@@ -131,7 +131,7 @@ public sealed class TreatmentPayOsService(
             Purpose = purpose, ActorId = user!.Id, OrderCode = orderCode, AmountVnd = amount,
             PaymentLinkId = link.PaymentLinkId, QrCode = link.QrCode, BankBin = link.BankBin,
             AccountNumber = link.AccountNumber, AccountName = link.AccountName, CreatedAt = DateTimeOffset.UtcNow,
-            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(30),
+            ExpiresAt = DateTimeOffset.UtcNow.Add(PaymentRules.PayOsOrderLifetime),
             Lines = lines.Select(x => new PayOsOrderLine { ActivityId = x.ActivityId, AmountVnd = x.AmountVnd })
                 .Concat(labLines.Select(x => new PayOsOrderLine { LabOrderId = x.LabOrderId, AmountVnd = x.AmountVnd }))
                 .ToList()
@@ -251,24 +251,24 @@ public sealed class TreatmentPayOsService(
         if (context is null) return null;
         if (!await SettledAsync(orderId, ct))
         {
-            if (purpose == "Treatment" && order.Lines.Any(x => context.Lines.All(y => y.ActivityId != x.ActivityId || y.DueVnd < x.AmountVnd)))
+            if (purpose == PayOsPurposes.Treatment && order.Lines.Any(x => context.Lines.All(y => y.ActivityId != x.ActivityId || y.DueVnd < x.AmountVnd)))
                 return new TreatmentPayOsOrderState(order, "REVIEW", context);
             var labLines = order.LabLines ?? [];
-            if (purpose == "Treatment" && !TreatmentPaymentService.ValidateLabPayment(context, order.Lines, labLines))
+            if (purpose == PayOsPurposes.Treatment && !TreatmentPaymentService.ValidateLabPayment(context, order.Lines, labLines))
                 return new TreatmentPayOsOrderState(order, "REVIEW", context);
-            if (purpose == "Advance" && labLines.Any(x => context.LabFees.All(lab =>
+            if (purpose == PayOsPurposes.Advance && labLines.Any(x => context.LabFees.All(lab =>
                 lab.LabOrderId != x.LabOrderId || x.AmountVnd > lab.DueVnd)))
                 return new TreatmentPayOsOrderState(order, "REVIEW", context);
 
             db.Payments.Add(new Payment
             {
                 DossierId = dossierId, PatientId = context.PatientId, BranchId = context.BranchId,
-                Kind = purpose == "Treatment" ? PaymentKinds.TreatmentPayment : PaymentKinds.AdvanceReceived,
+                Kind = purpose == PayOsPurposes.Treatment ? PaymentKinds.TreatmentPayment : PaymentKinds.AdvanceReceived,
                 Method = PaymentMethods.Transfer, AmountVnd = order.AmountVnd,
                 PaidOn = TreatmentPaymentService.VietnamToday(), RecordedAt = DateTimeOffset.UtcNow,
                 ActorId = order.ActorId, PayOsOrderId = orderId,
                 ReceiptNo = await PaymentLedger.NextReceiptNoAsync(db, context.BranchId, ct),
-                Allocations = TreatmentPaymentService.Allocations(purpose == "Treatment" ? order.Lines : [], labLines)
+                Allocations = TreatmentPaymentService.Allocations(purpose == PayOsPurposes.Treatment ? order.Lines : [], labLines)
             });
             if (!await TreatmentPaymentService.TrySaveAsync(db, ct))
             {
