@@ -128,7 +128,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
         var state = await access.RequireAsync(actor, "prescriptions.manage", ct);
         var employee = await db.Employees.AsNoTracking().SingleAsync(x => x.AccountId == actor, ct);
         if (!state.GrantDriven && !state.Roles.Contains(AccountRoles.Dentist) || !state.BranchIds.Contains(c.BranchId)) throw Fail("MSG05", 403);
-        if (c.RequestKey == Guid.Empty || !PrescriptionRules.ItemCountValid(c.Items?.Length ?? 0)) throw Fail("MSG04", field: "items", label: "Danh sách thuốc");
+        if (c.RequestKey == Guid.Empty || c.Items is null || !PrescriptionRules.ItemCountValid(c.Items.Length)) throw Fail("MSG04", field: "items", label: "Danh sách thuốc");
         if (!PrescriptionRules.TextsValid(c.Diagnosis, c.OtherDiagnosis, c.Advice))
             throw Fail("MSG04", field: "diagnosis");
         if (c.Items.Any(x => !PrescriptionRules.ItemValid(x.MedicineId, x.Quantity, x.Instructions, x.Unit))) throw Fail("MSG04", field: "items");

@@ -3,8 +3,10 @@ using DCMS.Domain.Features.Examinations;
 using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.PatientLinks;
+using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Prescriptions;
 using DCMS.Domain.Features.Treatment;
+using DCMS.Domain.Features.Visits;
 using Xunit;
 
 namespace DCMS.UnitTests.Methods;
@@ -1061,4 +1063,84 @@ public sealed class RulesMethodTests
     [InlineData("UT-RUL-345 Cả hai thì nối bằng dấu chấm phẩy", "Viêm lợi", "Sâu răng 36", "Viêm lợi; Sâu răng 36")]
     public void PrescriptionShownDiagnosis(string caseName, string diagnosis, string? other, string expected) =>
         Assert.Equal(expected, PrescriptionRules.ShownDiagnosis(diagnosis, other));
+
+    // ---------- PatientRules ----------
+    [Theory]
+    [InlineData("UT-RUL-346 Số có khoảng trắng và dấu chấm", "090 123.4567", true, "0901234567")]
+    [InlineData("UT-RUL-347 Số quốc tế có dấu +", "+84 90-123-4567", true, "+84901234567")]
+    [InlineData("UT-RUL-348 Chỉ 7 chữ số", "0901234", false, "0901234")]
+    [InlineData("UT-RUL-349 Có chữ cái", "0901abc567", false, "0901567")]
+    [InlineData("UT-RUL-350 Dấu + ở giữa", "090+1234567", false, "0901234567")]
+    public void PatientPhone(string caseName, string phone, bool valid, string normalized) =>
+        Assert.Equal((valid, normalized), (PatientRules.PhoneValid(phone), PatientRules.NormalizePhone(phone)));
+
+    [Fact]
+    public void Patient_UT_RUL_351_dates_and_code()
+    {
+        var today = new DateOnly(2030, 1, 10);
+        Assert.True(PatientRules.DateValid(null, today));
+        Assert.True(PatientRules.DateValid(new DateOnly(1900, 1, 1), today));
+        Assert.False(PatientRules.DateValid(new DateOnly(1899, 12, 31), today));
+        Assert.False(PatientRules.DateValid(today.AddDays(1), today));
+        Assert.True(PatientRules.CodeValid("BN-000123"));
+        Assert.False(PatientRules.CodeValid("-BN1"));
+        Assert.False(PatientRules.CodeValid("bn1"));
+        Assert.Null(PatientRules.NormalizePhone(" - "));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-352 Không khai người giám hộ", null, null, null, null)]
+    [InlineData("UT-RUL-353 Có quan hệ mà thiếu tên", null, "Mẹ", null, GuardianGap.Name)]
+    [InlineData("UT-RUL-354 Có SĐT mà thiếu tên", null, null, "0901234567", GuardianGap.Name)]
+    [InlineData("UT-RUL-355 Có tên mà thiếu quan hệ", "Trần Thị Mai", null, null, GuardianGap.Relationship)]
+    [InlineData("UT-RUL-356 Đủ tên và quan hệ", "Trần Thị Mai", "Mẹ", null, null)]
+    public void PatientGuardian(string caseName, string? name, string? relationship, string? phone, GuardianGap? expected) =>
+        Assert.Equal(expected, PatientRules.GuardianGapOf(name, relationship, phone));
+
+    [Fact]
+    public void PatientDuplicates_UT_RUL_357_reasons_given_name_and_missing_inputs()
+    {
+        var birth = new DateOnly(1990, 5, 12);
+        Assert.Equal("AN", PatientRules.GivenName("NGUYEN VAN AN"));
+        Assert.Equal(new[] { DuplicateMatch.Name, DuplicateMatch.Phone, DuplicateMatch.BirthDate },
+            PatientRules.DuplicateMatches("NGUYEN VAN AN", "0901234567", birth, "NGUYEN VAN AN", "0901234567", birth).ToArray());
+        Assert.Equal(new[] { DuplicateMatch.BirthDate }, PatientRules.DuplicateMatches("LE VAN AN", null, birth, "NGUYEN VAN AN", null, birth).ToArray());
+        Assert.Empty(PatientRules.DuplicateMatches("LE VAN AN", null, null, "NGUYEN VAN AN", null, null));
+    }
+
+    // ---------- ReceptionRules ----------
+    [Theory]
+    [InlineData("UT-RUL-358 Tham số hợp lệ", 2030, 1, 20, null, null, true)]
+    [InlineData("UT-RUL-359 Cỡ trang ngoài 20/50/100", 2030, 1, 30, null, null, false)]
+    [InlineData("UT-RUL-360 Trang 0", 2030, 0, 20, null, null, false)]
+    [InlineData("UT-RUL-361 Năm 1999", 1999, 1, 20, null, null, false)]
+    [InlineData("UT-RUL-362 Mã bác sĩ 0", 2030, 1, 50, null, 0, false)]
+    [InlineData("UT-RUL-363 Từ khóa 101 ký tự", 2030, 1, 100, "x", null, false)]
+    public void ReceptionQuery(string caseName, int year, int page, int pageSize, string? keyword, int? dentistId, bool expected) =>
+        Assert.Equal(expected, ReceptionRules.QueryValid(new DateOnly(year, 1, 10), page, pageSize,
+            keyword == null ? null : new string('x', ReceptionRules.KeywordMaxLength + 1), dentistId));
+
+    [Theory]
+    [InlineData("UT-RUL-364 Tên khác dấu/hoa thường, lịch không có ngày sinh", "nguyen van an", null, "1990-05-12", true)]
+    [InlineData("UT-RUL-365 Ngày sinh khớp", "Nguyễn Văn An", "1990-05-12", "1990-05-12", true)]
+    [InlineData("UT-RUL-366 Ngày sinh khác", "Nguyễn Văn An", "1990-05-12", "1990-05-13", false)]
+    [InlineData("UT-RUL-367 Lịch có ngày sinh, hồ sơ không có", "Nguyễn Văn An", "1990-05-12", null, false)]
+    [InlineData("UT-RUL-368 Chỉ khác dấu", "Nguyễn Văn Ân", null, null, true)]
+    [InlineData("UT-RUL-369 Khác hẳn tên", "Nguyễn Văn Bình", null, null, false)]
+    public void ReceptionAttendee(string caseName, string attendee, string? attendeeBirth, string? patientBirth, bool expected) =>
+        Assert.Equal(expected, ReceptionRules.AttendeeMatches(attendee, attendeeBirth == null ? null : DateOnly.Parse(attendeeBirth),
+            "Nguyễn Văn An", patientBirth == null ? null : DateOnly.Parse(patientBirth)));
+
+    [Fact]
+    public void Reception_UT_RUL_370_arrival_time_and_wait()
+    {
+        // Now is 09:00 in the clinic (02:00 UTC); clinic midnight is 17:00 UTC of the previous day.
+        Assert.True(ReceptionRules.ArrivalValid(Now, Now));
+        Assert.True(ReceptionRules.ArrivalValid(new DateTimeOffset(2030, 1, 9, 17, 0, 0, TimeSpan.Zero), Now));
+        Assert.False(ReceptionRules.ArrivalValid(new DateTimeOffset(2030, 1, 9, 16, 59, 0, TimeSpan.Zero), Now));
+        Assert.False(ReceptionRules.ArrivalValid(Now.AddMinutes(1), Now));
+        Assert.Equal(25, ReceptionRules.WaitMinutes("Queued", Now.AddMinutes(-25.9), Now));
+        Assert.Equal(0, ReceptionRules.WaitMinutes("Queued", Now.AddMinutes(5), Now));
+        Assert.Equal(0, ReceptionRules.WaitMinutes("InProgress", Now.AddMinutes(-25), Now));
+    }
 }

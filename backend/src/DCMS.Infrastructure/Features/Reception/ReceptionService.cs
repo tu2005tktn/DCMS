@@ -87,8 +87,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
 
     private IQueryable<Appointment> Query(ReceptionQuery q, Actor actor, bool queue, bool anyDate = false)
     {
-        if (q.Date.Year is < 2000 or > 2100 || q.Page < 1 || q.Page > 100000 || !new[] { 20, 50, 100 }.Contains(q.PageSize)
-            || q.Keyword?.Length > 100 || q.DentistId is <= 0 || q.Status != null && !(queue ? VisitStatuses.All : AppointmentStatuses.All).Contains(q.Status)) throw Error("MSG04");
+        if (!ReceptionRules.QueryValid(q.Date, q.Page, q.PageSize, q.Keyword, q.DentistId) || q.Status != null && !(queue ? VisitStatuses.All : AppointmentStatuses.All).Contains(q.Status)) throw Error("MSG04");
         var from = Midnight(q.Date); var to = Midnight(q.Date.AddDays(1));
         var rows = db.Appointments.AsNoTracking().Where(x => x.BranchId == q.BranchId);
         if (!anyDate) rows = rows.Where(x => x.StartAt >= from && x.StartAt < to);
@@ -208,7 +207,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         return visits.Select(v => { var a = appointmentsById[v.AppointmentId]; var p = patients[v.PatientId];
         return new VisitResult(v.Id, p.Id, p.PatientCode, p.FullName, a.Id, a.Code, v.BranchId, branches[v.BranchId], v.DentistId, dentists[v.DentistId],
             a.ChairId, a.StartAt, v.ArrivalAt, v.Status, a.Status, v.Version, a.Version,
-            v.Purpose, v.Note, v.ArrivalReason, v.Status == VisitStatuses.Queued ? Math.Max(0, (int)(now - v.ArrivalAt).TotalMinutes) : 0,
+            v.Purpose, v.Note, v.ArrivalReason, ReceptionRules.WaitMinutes(v.Status, v.ArrivalAt, now),
             replayed, OpenPathFor(v, a)); }).ToArray();
     }
 
@@ -216,7 +215,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     {
         var note = Clean(request.Note); var arrivalReason = Clean(request.ArrivalReason);
         if (appointmentId == Guid.Empty || request.PatientId <= 0 || request.ExpectedVersion <= 0 || request.RequestKey == Guid.Empty
-            || !request.IdentityConfirmed || !AttendancePurposes.All.Contains(request.Purpose) || note?.Length > 1000 || arrivalReason?.Length > 500) throw Error("MSG04");
+            || !request.IdentityConfirmed || !AttendancePurposes.All.Contains(request.Purpose) || note?.Length > ReceptionRules.NoteMaxLength || arrivalReason?.Length > ReceptionRules.ArrivalReasonMaxLength) throw Error("MSG04");
         var canonical = new { appointmentId, request.PatientId, request.ExpectedVersion, request.IdentityConfirmed,
             ArrivalAt = request.ArrivalAt?.ToUniversalTime(), arrivalReason, request.Purpose, note };
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(canonical))));
@@ -229,8 +228,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
             .SingleOrDefaultAsync(ct) ?? throw Error("MSG42", 404);
         if (patient.IsArchived) throw Error("MSG51", 409);
         if (a.PatientId.HasValue ? a.PatientId != patient.Id
-            : PatientLinkSupport.NormalizeName(a.AttendeeName) != PatientLinkSupport.NormalizeName(patient.FullName)
-                || a.BookingInfo.AttendeeBirthDate.HasValue && a.BookingInfo.AttendeeBirthDate != patient.BirthDate) throw Error("MSG35", 409);
+            : !ReceptionRules.AttendeeMatches(a.AttendeeName, a.BookingInfo.AttendeeBirthDate, patient.FullName, patient.BirthDate)) throw Error("MSG35", 409);
         var receipt = await db.Set<ReceptionReceipt>().AsNoTracking().SingleOrDefaultAsync(x => x.ActorAccountId == actorId && x.RequestKey == request.RequestKey, ct);
         if (receipt != null && receipt.Fingerprint != fingerprint) throw Error("MSG41", 409);
         var existing = await db.Visits.AsNoTracking().SingleOrDefaultAsync(x => x.AppointmentId == a.Id, ct);
@@ -246,7 +244,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         if (a.Version != request.ExpectedVersion) throw Error("MSG41", 409);
         if (Ineligible(a, now) != null) throw Error(a.Status == AppointmentStatuses.NoShow ? "MSG36" : "MSG34", 409);
         var arrival = request.ArrivalAt?.ToUniversalTime() ?? now;
-        if (arrival > now || ClinicDate(arrival) != ClinicDate(now)) throw Error("MSG04");
+        if (!ReceptionRules.ArrivalValid(arrival, now)) throw Error("MSG04");
         if (request.ArrivalAt.HasValue)
         {
             if (!actor.CanBackdate) throw Error("MSG05", 403);
@@ -279,7 +277,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
 
         var normalizedPatientName = PatientLinkSupport.NormalizeName(patient.FullName);
 
-        if (!a.FamilyMemberId.HasValue && a.BookingInfo.AttendeeRelation == "Self")
+        if (!a.FamilyMemberId.HasValue && a.BookingInfo.AttendeeRelation == AttendeeRelations.Self)
         {
             var otherSelf = await db.Appointments
                 .Where(x => x.Id != a.Id && x.BookerAccountId == booker.Id && x.PatientId == null
@@ -287,9 +285,8 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
                 .ToListAsync(ct);
             foreach (var other in otherSelf)
             {
-                if (other.BookingInfo.AttendeeRelation == "Self"
-                    && PatientLinkSupport.NormalizeName(other.AttendeeName) == normalizedPatientName
-                    && (!other.BookingInfo.AttendeeBirthDate.HasValue || other.BookingInfo.AttendeeBirthDate == patient.BirthDate))
+                if (other.BookingInfo.AttendeeRelation == AttendeeRelations.Self
+                    && ReceptionRules.AttendeeMatches(other.AttendeeName, other.BookingInfo.AttendeeBirthDate, patient.FullName, patient.BirthDate))
                 {
                     other.PatientId = patient.Id;
                     other.Version++;
@@ -372,8 +369,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
                 .ToListAsync(ct);
             foreach (var other in otherFamily)
             {
-                if (PatientLinkSupport.NormalizeName(other.AttendeeName) == normalizedPatientName
-                    && (!other.BookingInfo.AttendeeBirthDate.HasValue || other.BookingInfo.AttendeeBirthDate == patient.BirthDate))
+                if (ReceptionRules.AttendeeMatches(other.AttendeeName, other.BookingInfo.AttendeeBirthDate, patient.FullName, patient.BirthDate))
                 {
                     other.PatientId = patient.Id;
                     other.Version++;
