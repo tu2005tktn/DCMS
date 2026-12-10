@@ -49,5 +49,4 @@ export const accessLabels: Record<AccessStatus, string> = {
   Revoked: 'Đã thu hồi', Withdrawn: 'Đã rút yêu cầu', Expired: 'Đã hết hạn',
 };
 export const scopeLabels: Record<Scope, string> = { Examinations: 'Lịch sử khám', Treatment: 'Điều trị & Thanh toán', Prescriptions: 'Đơn thuốc', Documents: 'Ảnh và tài liệu' };
-export const dossierStateLabel = (state: string) => state === 'Open' ? 'Đang điều trị' : state === 'Cancelled' ? 'Đã hủy' : 'Đã kết thúc';
 export const appointmentLabels: Record<string, string> = { Confirmed: 'Đã đặt', CheckedIn: 'Đã đến khám', Queued: 'Chờ khám', ExaminationConfirmed: 'Đã xác nhận phiếu khám', InProgress: 'Đang khám', Completed: 'Đã hoàn thành', Cancelled: 'Đã hủy', NoShow: 'Không đến' };

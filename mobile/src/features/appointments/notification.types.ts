@@ -112,17 +112,3 @@ export interface CheckDeepLinkResult {
 export interface UnreadCountResult {
   count: number;
 }
-
-// ============================================================================
-// Error code mapping (S26)
-// ============================================================================
-
-/** Mã lỗi từ backend, dùng để UI quyết định retry / hiển thị. */
-export type NotificationErrorCode =
-  | 'UNAUTHORIZED'   // 401 — phiên hết hạn → sign out
-  | 'FORBIDDEN'      // 403 — không thuộc account
-  | 'NOT_FOUND'      // 404 — notification không tồn tại
-  | 'STALE_VERSION'  // 409 — expectedVersion không khớp (MSG41)
-  | 'BAD_REQUEST'    // 400 — payload sai
-  | 'NETWORK'        // fetch fail / timeout
-  | 'SERVER';        // 5xx — MSG49

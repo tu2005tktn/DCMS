@@ -382,17 +382,10 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
         await Assert.ThrowsAsync<BusinessException>(() => service.QueryAsync(query, null, default));
     }
     [Fact]
-    public async Task TransactionRequiredAndDraftPreviewDoesNotPublishOrHoldSlots()
+    public async Task ResourceCheckRequiresAnOpenTransaction()
     {
         var s = await Create(); using var client = await Login();
         using var scope = fixture.Services.CreateScope(); var service = scope.ServiceProvider.GetRequiredService<IAvailabilityService>();
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.CheckInTransactionAsync(new(s.Branch, s.Dentist, s.Service, Start(s, 480), 60, s.Chair, null, null, 0), default));
-        var query = new AvailabilityQuery(s.Branch, s.Dentist, s.Service, s.Date, 60);
-        var response = await client.PostAsJsonAsync("/api/working-schedules/recurring/preview-availability",
-            new RecurringPreviewRequest(Command(s), s.Branch, s.Service, s.Date, s.Date, 60));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotEmpty(Assert.Single((await response.Content.ReadFromJsonAsync<RecurringAvailabilityResult>())!.Days).Slots);
-        Assert.Empty((await service.QueryAsync(query, null, default)).Slots);
-        Assert.False(await scope.ServiceProvider.GetRequiredService<DcmsDbContext>().Appointments.AnyAsync(x => x.BranchId == s.Branch));
     }
 }

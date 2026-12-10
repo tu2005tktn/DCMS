@@ -111,57 +111,6 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
     }
 
     [Fact]
-    public async Task WorkingScheduleShowsSavedConsentAndCurrentAppointmentChanges()
-    {
-        var s = await Prepare(); using var client = await Login();
-        var response = await Book(client, s, s.Dossier); Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var appointment = (await response.Content.ReadFromJsonAsync<AppointmentResult>())!;
-        var path = $"/api/working-schedules/appointments?dentistId={s.Dentist}&from={s.Date:yyyy-MM-dd}&to={s.Date:yyyy-MM-dd}";
-        var items = (await client.GetFromJsonAsync<ScheduleAppointments>(path))!.Items;
-        var row = Assert.Single(items, item => item.Id == appointment.AppointmentId);
-        Assert.True(row.IsTreatmentPlan); Assert.Equal("Confirmed", row.Status);
-        using var assistant = await Login("assistant.demo");
-        var cancelled = await assistant.PostAsJsonAsync($"/api/appointments/{appointment.Code}/cancel",
-            new CancelAppointmentRequest(appointment.Version, Guid.NewGuid(), "SYNTHETIC cancelled", "SYNTHETIC verified patient"));
-        Assert.True(cancelled.IsSuccessStatusCode, await cancelled.Content.ReadAsStringAsync());
-        Assert.Equal("Cancelled", (await client.GetFromJsonAsync<ScheduleAppointments>(path))!.Items.Single(item => item.Id == appointment.AppointmentId).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/working-schedules/appointments?dentistId={s.Dentist}&from={s.Date:yyyy-MM-dd}&to={s.Date.AddDays(31):yyyy-MM-dd}")).StatusCode);
-    }
-
-    [Fact]
-    public async Task DoctorScheduleRejectsOtherDoctorsAndFiltersAssignmentBranches()
-    {
-        var first = await Prepare(); var second = await Prepare(); using var client = await Login();
-        foreach (var setup in new[] { first, second })
-            Assert.Equal(HttpStatusCode.Created, (await Book(client, setup, setup.Dossier)).StatusCode);
-        int otherDentist;
-        using (var scope = fixture.Services.CreateScope()) {
-            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-            otherDentist = await (from e in db.Employees join u in db.Users on e.AccountId equals u.Id where u.UserName == "owner.demo" select e.Id).SingleAsync();
-            await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = first.Branch, EmployeeId = otherDentist, CanDentist = true }); await db.SaveChangesAsync();
-        }
-        var range = $"from={first.Date:yyyy-MM-dd}&to={first.Date:yyyy-MM-dd}";
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/working-schedules/appointments?dentistId={otherDentist}&{range}")).StatusCode);
-        using var owner = await Login("owner.demo");
-        var groupResponse = await owner.PostAsJsonAsync("/api/system-settings/access-groups/", new GroupCommand(Guid.NewGuid(),
-            new AccessGroupValue("CAL-" + Guid.NewGuid().ToString("N"), "SYNTHETIC schedule reader", "Dentist", ["working-schedules.read"])));
-        Assert.True(groupResponse.IsSuccessStatusCode, await groupResponse.Content.ReadAsStringAsync());
-        var group = (await groupResponse.Content.ReadFromJsonAsync<GroupDto>())!;
-        var staff = (await owner.GetFromJsonAsync<StaffAccessDto[]>("/api/system-settings/access-groups/staff"))!.Single(x => x.EmployeeId == first.Dentist);
-        var assignment = await owner.PutAsJsonAsync($"/api/system-settings/staff/{staff.EmployeeId}/access-group",
-            new AssignGroup(group.Id, staff.AccountVersion, group.Version, Guid.NewGuid(), [first.Branch], "SYNTHETIC branch scope"));
-        Assert.True(assignment.IsSuccessStatusCode, await assignment.Content.ReadAsStringAsync());
-        try {
-            var report = (await client.GetFromJsonAsync<ScheduleAppointments>($"/api/working-schedules/appointments?dentistId={first.Dentist}&{range}"))!;
-            Assert.Equal(first.Branch, Assert.Single(report.Items).BranchId);
-        } finally {
-            using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-            var assigned = await db.Set<DCMS.Domain.Features.Settings.StaffAccessAssignment>().SingleAsync(x => x.AccountId == staff.AccountId);
-            db.Remove(assigned); await db.SaveChangesAsync();
-        }
-    }
-
-    [Fact]
     public async Task FollowUpBookingStoresTheDossierAndMarksItsSuggestionBooked()
     {
         var s = await Prepare(); using var client = await Login();
@@ -361,9 +310,6 @@ public sealed class TreatmentPlanBookingApiTests(ApiFixture fixture) : IClassFix
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         var saved = await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == original.AppointmentId);
         Assert.Equal(slot.Start, saved.StartAt); Assert.Equal(s.Dossier, saved.DossierId);
-        var report = (await client.GetFromJsonAsync<ScheduleAppointments>($"/api/working-schedules/appointments?dentistId={s.Dentist}&from={s.Date:yyyy-MM-dd}&to={s.Date:yyyy-MM-dd}"))!;
-        var row = Assert.Single(report.Items, item => item.Id == original.AppointmentId);
-        Assert.Equal(slot.Start, row.StartAt); Assert.True(row.IsTreatmentPlan);
     }
 
     [Fact]

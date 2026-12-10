@@ -43,7 +43,6 @@ export default function MyAppointmentsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<AppointmentApiError | null>(null);
   const [showFilters, setShowFilters] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
 
   const load = useCallback(async (nextPage: number, mode: 'replace' | 'refresh' | 'more') => {
@@ -92,7 +91,6 @@ export default function MyAppointmentsScreen() {
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(1, 'refresh')} />}>
     <Text style={styles.title}>Lịch hẹn của tôi</Text>
     <Text style={styles.muted}>Theo dõi lịch sắp tới và các lần khám trước của bạn.</Text>
-    {notice && <Banner tone="info" message={notice} />}
     <View style={styles.tabs}>
       {(['UPCOMING', 'HISTORY'] as AppointmentScope[]).map(value =>
         <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: scope === value }} onPress={() => setScope(value)}

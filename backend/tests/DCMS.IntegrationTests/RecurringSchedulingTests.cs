@@ -205,18 +205,6 @@ public sealed class RecurringSchedulingTests(ApiFixture fixture) : IClassFixture
         using var scope = fixture.Services.CreateScope();
         Assert.True(await scope.ServiceProvider.GetRequiredService<DcmsDbContext>().Set<WorkingWeek>().AnyAsync(x => x.EmployeeId == s.Employee));
     }
-    [Fact]
-    public async Task RangePreviewUsesProposedRecurringTemplateWithoutPublishingAndEnforcesLimit()
-    {
-        var s = await Create(); using var client = s.Client;
-        var request = new RecurringPreviewRequest(Command(s), s.Branch, s.Service, Monday, Monday.AddDays(14), 75);
-        var response = await s.Client.PostAsJsonAsync("/api/working-schedules/recurring/preview-availability", request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var days = (await response.Content.ReadFromJsonAsync<RecurringAvailabilityResult>())!.Days;
-        Assert.Equal(15, days.Length); Assert.NotEmpty(days[14].Slots); Assert.Empty(days[1].Slots);
-        Assert.Empty((await Slots(s, Monday)).Slots);
-        await Message(await s.Client.PostAsJsonAsync("/api/working-schedules/recurring/preview-availability", request with { To = Monday.AddDays(31) }), HttpStatusCode.BadRequest, "MSG40");
-    }
     private async Task<Setup> CreateColleague(Setup first)
     {
         using var admin = await Login("admin.demo");

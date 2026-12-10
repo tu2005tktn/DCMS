@@ -36,9 +36,6 @@ export type VisitScope = 'UPCOMING' | 'HISTORY';
 export const dossierStateLabels: Record<OwnTreatmentSummaryItem['state'], string> = {
   Open: 'Đang điều trị', Completed: 'Đã kết thúc', Stopped: 'Đã dừng',
 };
-export const decisionLabels: Record<TreatmentItem['decision'], string> = {
-  Proposed: 'Đề xuất', Agreed: 'Đã đồng ý', Refused: 'Từ chối', Deferred: 'Hoãn quyết định',
-};
 // Giá trị progress do máy chủ đặt; nhãn tiếng Việt chỉ cho các trạng thái biết trước, còn lại hiển thị đúng DTO.
 const progressLabels: Record<string, string> = {
   NotStarted: 'Chưa thực hiện', InProgress: 'Đang thực hiện', Completed: 'Đã hoàn thành',

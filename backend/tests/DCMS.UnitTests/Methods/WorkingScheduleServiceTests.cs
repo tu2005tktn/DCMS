@@ -14,9 +14,10 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Method-level tests of WorkingScheduleService (lịch làm việc và khả dụng): OptionsAsync, PublicOptionsAsync, GetAsync, PreviewAsync,
-/// PublishAsync, QueryAsync, QueryForAppointmentAsync, PreviewAvailabilityAsync, ValidateReceptionAsync, CheckInTransactionAsync and
-/// the recurring-template methods (GetRecurringAsync, PreviewRecurringAsync, PublishRecurringAsync, PreviewRecurringAvailabilityAsync).
+/// Method-level tests of WorkingScheduleService (lịch làm việc và khả dụng): OptionsAsync, PublicOptionsAsync, QueryAsync,
+/// QueryForAppointmentAsync, ValidateReceptionAsync, CheckInTransactionAsync and the recurring-template methods
+/// (GetRecurringAsync, PreviewRecurringAsync, PublishRecurringAsync).
+/// Schedules are published as recurring templates; the old per-week publish API no longer exists, legacy weeks are only read.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class WorkingScheduleServiceTests
@@ -33,9 +34,6 @@ public sealed class WorkingScheduleServiceTests
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
-    private static SchedulePeriod Work(int day = 0, int start = 480, int end = 720) => new(day, start, end, "Work");
-    private static SchedulePeriod[] Week5(int start = 480, int end = 720) => Enumerable.Range(0, 5).Select(d => Work(d, start, end)).ToArray();
-
     private sealed class Env : IAsyncDisposable
     {
         public required CreateTestKit.PostgresDb Pg;
@@ -46,10 +44,22 @@ public sealed class WorkingScheduleServiceTests
         public WorkingScheduleService Svc(bool owner = false, int[]? branches = null, string[]? perms = null, DateTimeOffset? now = null) =>
             new(Db, new TestClock(now ?? Now), new Access(owner, true, branches ?? [N], perms ?? []));
 
-        public ScheduleCommand Cmd(int? dentist = null, DateOnly? week = null, int version = 0, SchedulePeriod[]? intervals = null, Guid? key = null) =>
-            new(N, dentist ?? DEmp, week ?? Monday, version, intervals ?? Week5(), key ?? Guid.NewGuid());
-        public Task<PublishResult> Publish(int actor, ScheduleCommand cmd, bool owner = false) { Db.ChangeTracker.Clear(); return Svc(owner).PublishAsync(actor, cmd, CancellationToken.None); }
-        public async Task<PublishResult> Standard(int? dentist = null, DateOnly? week = null, int version = 0) => await Publish(dentist is null || dentist == DEmp ? Dentist : Manager, Cmd(dentist, week, version));
+        public Task<RecurringPublishResult> Publish(int actor, RecurringCommand cmd, bool owner = false)
+        {
+            Db.ChangeTracker.Clear();
+            return Svc(owner).PublishRecurringAsync(actor, cmd, CancellationToken.None);
+        }
+        // Monday-Friday 08:00-12:00 from Monday. The main dentist publishes a recurring template. Other employees get a
+        // legacy published week (version 1) written directly: the branch has one chair, and publishing a second
+        // dentist on the same shift is now refused for chair capacity, while these tests need two dentists competing
+        // for that chair.
+        public async Task Standard(int? dentist = null, int end = 720)
+        {
+            if (dentist is null || dentist == DEmp) { await Publish(Dentist, Rec()); return; }
+            var week = new WorkingWeek { BranchId = N, EmployeeId = dentist.Value, WeekStart = Monday, Version = 1, PublishedBy = Manager, PublishedAt = Now };
+            for (var day = 0; day < 5; day++) week.Periods.Add(new WorkingPeriod { WeekId = week.Id, Day = day, StartMinute = 480, EndMinute = end, Kind = "Work" });
+            Db.ChangeTracker.Clear(); Db.Add(week); await Db.SaveChangesAsync(); Db.ChangeTracker.Clear();
+        }
 
         public async Task<Appointment> Appt(int start = 540, int minutes = 30, int? dentist = null, int? chair = null, string status = "Confirmed", DateOnly? date = null, int? patient = null)
         {
@@ -104,7 +114,7 @@ public sealed class WorkingScheduleServiceTests
         var branch = await db.Set<SchedulingBranch>().SingleAsync(x => x.Id == n);
         var chair = new SchedulingChair { Id = n, BranchId = n, Name = "Ghế " + n };
         branch.Chairs.Add(chair);
-        var service = new SchedulingService { BranchId = n, Name = "Trám răng", PublicDurationMinutes = 30, IsInitialExamination = false };
+        var service = new SchedulingService { BranchId = n, Name = "Trám răng", PublicDurationMinutes = 30, IsInitialExamination = false, PublicBookable = false };
         var exam = new SchedulingService { BranchId = n, Name = "Khám tổng quát", PublicDurationMinutes = 30, IsInitialExamination = true, PublicBookable = true };
         db.Set<SchedulingService>().AddRange(service, exam);
         await db.SaveChangesAsync();
@@ -152,8 +162,8 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_03_OptionsAsync_tro_ly_khong_quan_ly_lich_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.Svc().OptionsAsync(env.Customer, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc().OptionsAsync(env.Customer, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -179,173 +189,6 @@ public sealed class WorkingScheduleServiceTests
         var all = await env.Svc().PublicOptionsAsync(0, CancellationToken.None);
         Assert.Contains(all.Branches, b => b.Id == env.Other);
         Assert.Empty((await env.Svc().PublicOptionsAsync(env.Empty, CancellationToken.None)).Employees);
-    }
-
-    // ================= GetAsync =================
-    [Fact]
-    public async Task UT_SCH_06_GetAsync_tuan_chua_xuat_ban_la_Unpublished_phien_ban_0()
-    {
-        await using var env = await NewEnv();
-        var dto = await env.Svc().GetAsync(env.Dentist, env.N, env.DEmp, Monday, CancellationToken.None);
-        Assert.Equal(("Unpublished", 0, 0), (dto.Status, dto.Version, dto.Intervals.Length));
-        Assert.Null(dto.Id);
-    }
-
-    [Fact]
-    public async Task UT_SCH_07_GetAsync_tuan_da_xuat_ban_tra_ve_cac_khung_gio()
-    {
-        await using var env = await NewEnv();
-        await env.Standard();
-        var dto = await env.Svc().GetAsync(env.Dentist, env.N, env.DEmp, Monday, CancellationToken.None);
-        Assert.Equal(("Published", 1, 5, env.Dentist), (dto.Status, dto.Version, dto.Intervals.Length, dto.PublishedBy ?? 0));
-        Assert.Equal(Now, dto.PublishedAt);
-    }
-
-    public static TheoryData<string, string, int, string> BadGets => new()
-    {
-        { "UT-SCH-08 Ngày không phải thứ Hai", "notMonday", 400, "MSG110" },
-        { "UT-SCH-09 Chi nhánh ngoài phạm vi gán", "otherBranch", 403, "MSG06" },
-        { "UT-SCH-10 Xem lịch của bác sĩ khác khi không có quyền quản lý", "otherDentist", 403, "MSG06" },
-        { "UT-SCH-11 Nhân sự không thuộc chi nhánh", "notMember", 403, "MSG06" },
-    };
-
-    [Theory, MemberData(nameof(BadGets))]
-    public async Task UT_SCH_Get_validation(string caseName, string kind, int status, string code)
-    {
-        await using var env = await NewEnv();
-        _ = caseName;
-        var svc = env.Svc();
-        Func<Task> call = kind switch
-        {
-            "notMonday" => () => svc.GetAsync(env.Dentist, env.N, env.DEmp, Monday.AddDays(1), CancellationToken.None),
-            "otherBranch" => () => svc.GetAsync(env.Dentist, env.Other, env.DEmp, Monday, CancellationToken.None),
-            "otherDentist" => () => svc.GetAsync(env.Dentist, env.N, env.D2Emp, Monday, CancellationToken.None),
-            _ => () => env.Svc(branches: [env.N, env.Other]).GetAsync(env.Manager, env.Other, env.ElEmp, Monday, CancellationToken.None),
-        };
-        await Rejects(call, status, code);
-    }
-
-    [Fact]
-    public async Task UT_SCH_12_GetAsync_nguoi_quan_ly_xem_duoc_lich_dong_nghiep_va_chu_phong_kham_xem_moi_chi_nhanh()
-    {
-        await using var env = await NewEnv();
-        Assert.Equal("Unpublished", (await env.Svc().GetAsync(env.Manager, env.N, env.D2Emp, Monday, CancellationToken.None)).Status);
-        Assert.Equal("Unpublished", (await env.Svc(owner: true, branches: []).GetAsync(env.Owner, env.N, env.D2Emp, Monday, CancellationToken.None)).Status);
-        await Rejects(() => env.Svc(owner: true, branches: []).GetAsync(env.Owner, env.N, env.ElEmp, Monday, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.Svc(owner: true, branches: []).GetAsync(env.Owner, env.Empty + 1000, env.D2Emp, Monday, CancellationToken.None), 403, "MSG06");
-    }
-
-    // ================= PublishAsync =================
-    [Fact]
-    public async Task UT_SCH_13_PublishAsync_lan_dau_tao_tuan_phien_ban_1_va_thong_bao_MSG39()
-    {
-        await using var env = await NewEnv();
-        var result = await env.Standard();
-        Assert.Equal(("Published", 1, 5), (result.Schedule.Status, result.Schedule.Version, result.Schedule.Intervals.Length));
-        Assert.Equal("MSG39", result.Notification.Code);
-    }
-
-    [Fact]
-    public async Task UT_SCH_14_PublishAsync_lan_hai_thay_khung_gio_va_tang_phien_ban()
-    {
-        await using var env = await NewEnv();
-        await env.Standard();
-        var second = await env.Publish(env.Dentist, env.Cmd(version: 1, intervals: [Work(0, 540, 600), new(0, 555, 570, "Break", "Nghỉ")]));
-        Assert.Equal(2, second.Schedule.Version);
-        Assert.Equal(2, second.Schedule.Intervals.Length);
-        env.Db.ChangeTracker.Clear();
-        var again = await env.Svc().GetAsync(env.Dentist, env.N, env.DEmp, Monday, CancellationToken.None);
-        Assert.Equal((2, 2), (again.Version, again.Intervals.Length));
-    }
-
-    public static TheoryData<string, string, int, string> BadPublishes => new()
-    {
-        { "UT-SCH-15 Mã yêu cầu rỗng", "noKey", 400, "MSG110" },
-        { "UT-SCH-16 Danh sách khung giờ null", "nullIntervals", 400, "MSG110" },
-        { "UT-SCH-17 Ngày bắt đầu không phải thứ Hai", "notMonday", 400, "MSG110" },
-        { "UT-SCH-18 Giờ không chia hết cho 15 phút", "step", 400, "MSG110" },
-        { "UT-SCH-19 Giờ bắt đầu không nhỏ hơn giờ kết thúc", "reversed", 400, "MSG110" },
-        { "UT-SCH-20 Hai khung làm việc chồng nhau", "overlap", 400, "MSG110" },
-        { "UT-SCH-21 Giờ nghỉ không có lý do", "breakNoReason", 400, "MSG110" },
-        { "UT-SCH-22 Giờ nghỉ nằm ngoài giờ làm", "breakOutside", 400, "MSG110" },
-        { "UT-SCH-23 Loại khung giờ lạ", "badKind", 400, "MSG110" },
-        { "UT-SCH-24 Phiên bản kỳ vọng sai", "stale", 409, "MSG111" },
-    };
-
-    [Theory, MemberData(nameof(BadPublishes))]
-    public async Task UT_SCH_Publish_validation(string caseName, string kind, int status, string code)
-    {
-        await using var env = await NewEnv();
-        _ = caseName;
-        var cmd = kind switch
-        {
-            "noKey" => env.Cmd(key: Guid.Empty),
-            "nullIntervals" => env.Cmd() with { Intervals = null! },
-            "notMonday" => env.Cmd(week: Monday.AddDays(2)),
-            "step" => env.Cmd(intervals: [Work(0, 485, 600)]),
-            "reversed" => env.Cmd(intervals: [Work(0, 600, 600)]),
-            "overlap" => env.Cmd(intervals: [Work(0, 480, 600), Work(0, 570, 660)]),
-            "breakNoReason" => env.Cmd(intervals: [Work(0, 480, 720), new(0, 540, 570, "Break", "")]),
-            "breakOutside" => env.Cmd(intervals: [Work(0, 480, 600), new(0, 660, 690, "Break", "Nghỉ")]),
-            "badKind" => env.Cmd(intervals: [new(0, 480, 600, "Other")]),
-            _ => env.Cmd(version: 5),
-        };
-        await Rejects(() => env.Publish(env.Dentist, cmd), status, code);
-    }
-
-    [Fact]
-    public async Task UT_SCH_25_PublishAsync_gui_lai_cung_khoa_tra_ve_ket_qua_cu_khac_noi_dung_la_409()
-    {
-        await using var env = await NewEnv();
-        var cmd = env.Cmd();
-        var first = await env.Publish(env.Dentist, cmd);
-        var again = await env.Publish(env.Dentist, cmd);
-        Assert.Equal((first.Schedule.Version, first.Schedule.Id), (again.Schedule.Version, again.Schedule.Id));
-        await Rejects(() => env.Publish(env.Dentist, cmd with { Intervals = [Work(1, 480, 540)] }), 409, "MSG111");
-    }
-
-    [Fact]
-    public async Task UT_SCH_26_PublishAsync_khong_du_quyen_hoac_ngoai_chi_nhanh_la_403()
-    {
-        await using var env = await NewEnv();
-        await Rejects(() => env.Publish(env.Dentist, env.Cmd(dentist: env.D2Emp)), 403, "MSG06");
-        await Rejects(() => env.Publish(env.Assistant, env.Cmd(dentist: env.AEmp)), 403, "MSG06");
-        await Rejects(() => env.Publish(env.Elsewhere, env.Cmd(dentist: env.ElEmp)), 403, "MSG06");
-        var byManager = await env.Publish(env.Manager, env.Cmd(dentist: env.D2Emp));
-        Assert.Equal(1, byManager.Schedule.Version);
-        var byOwner = await env.Publish(env.Owner, env.Cmd(dentist: env.OwEmp), owner: true);
-        Assert.Equal(1, byOwner.Schedule.Version);
-    }
-
-    [Fact]
-    public async Task UT_SCH_27_PublishAsync_lich_hen_da_xac_nhan_bi_anh_huong_la_409_MSG38()
-    {
-        await using var env = await NewEnv();
-        await env.Standard();
-        await env.Appt(start: 540);
-        var cmd = env.Cmd(version: 1, intervals: [Work(0, 600, 720)]);
-        await Rejects(() => env.Publish(env.Dentist, cmd), 409, "MSG38");
-        var preview = await env.Svc().PreviewAsync(env.Dentist, cmd, CancellationToken.None);
-        var affected = Assert.Single(preview.AffectedAppointments);
-        Assert.Equal("Confirmed", affected.Status);
-    }
-
-    [Fact]
-    public async Task UT_SCH_28_PreviewAsync_khong_anh_huong_khi_lich_hen_van_nam_trong_ca()
-    {
-        await using var env = await NewEnv();
-        await env.Standard();
-        await env.Appt(start: 540);
-        var preview = await env.Svc().PreviewAsync(env.Dentist, env.Cmd(version: 1, intervals: Week5(480, 780)), CancellationToken.None);
-        Assert.Empty(preview.AffectedAppointments);
-    }
-
-    [Fact]
-    public async Task UT_SCH_29_PublishAsync_khi_da_co_lich_dinh_ky_thi_409()
-    {
-        await using var env = await NewEnv();
-        await env.Svc().PublishRecurringAsync(env.Dentist, env.Rec(), CancellationToken.None);
-        await Rejects(() => env.Publish(env.Dentist, env.Cmd()), 409, "MSG111");
     }
 
     // ================= QueryAsync / ValidateQuery / Evaluate =================
@@ -383,7 +226,8 @@ public sealed class WorkingScheduleServiceTests
         await using var env = await NewEnv();
         await env.Standard();
         Assert.Empty((await env.Query(env.Q(date: Monday.AddDays(5)))).Slots);
-        Assert.Empty((await env.Query(env.Q(date: NextMonday))).Slots);
+        // Friday 11/01/2030 is still in the future but before the template takes effect on Monday 14/01/2030.
+        Assert.Empty((await env.Query(env.Q(date: Monday.AddDays(-3)))).Slots);
     }
 
     [Fact]
@@ -424,7 +268,7 @@ public sealed class WorkingScheduleServiceTests
             "assistantElsewhere" => env.Q(assistant: env.ElEmp),
             _ => env.Q(service: int.MaxValue - 3),
         };
-        await Rejects(() => env.Query(q), 400, "MSG110");
+        await Rejects(() => env.Query(q), 400, "MSG40");
     }
 
     [Fact]
@@ -434,9 +278,9 @@ public sealed class WorkingScheduleServiceTests
         await env.Standard();
         var ok = await env.Query(env.Q(service: env.PublicServiceId), pub: true);
         Assert.Equal(15, ok.Slots.Length);
-        await Rejects(() => env.Query(env.Q(service: env.ServiceId), pub: true), 400, "MSG110");
-        await Rejects(() => env.Query(env.Q(service: env.PublicServiceId, duration: 45), pub: true), 400, "MSG110");
-        await Rejects(() => env.Query(env.Q(), pub: true), 400, "MSG110");
+        await Rejects(() => env.Query(env.Q(service: env.ServiceId), pub: true), 400, "MSG40");
+        await Rejects(() => env.Query(env.Q(service: env.PublicServiceId, duration: 45), pub: true), 400, "MSG40");
+        await Rejects(() => env.Query(env.Q(), pub: true), 400, "MSG40");
     }
 
     [Fact]
@@ -446,7 +290,7 @@ public sealed class WorkingScheduleServiceTests
         await env.Standard();
         var svc = env.Svc(now: new DateTimeOffset(2030, 1, 14, 0, 30, 0, TimeSpan.Zero)); // 07:30 clinic
         var result = await svc.QueryAsync(env.Q(service: env.PublicServiceId), null, CancellationToken.None);
-        Assert.Empty(result.Slots.Where(s => s.Start < new DateTimeOffset(2030, 1, 14, 8, 30, 0, TimeSpan.FromHours(7))));
+        Assert.DoesNotContain(result.Slots, s => s.Start < new DateTimeOffset(2030, 1, 14, 8, 30, 0, TimeSpan.FromHours(7)));
         Assert.Contains(result.Slots, s => s.Start == new DateTimeOffset(2030, 1, 14, 8, 30, 0, TimeSpan.FromHours(7)));
     }
 
@@ -455,7 +299,7 @@ public sealed class WorkingScheduleServiceTests
     {
         await using var env = await NewEnv();
         await env.Standard();
-        await Rejects(() => env.Query(env.Q(), env.Elsewhere), 403, "MSG06");
+        await Rejects(() => env.Query(env.Q(), env.Elsewhere), 403, "MSG05");
     }
 
     [Fact]
@@ -463,7 +307,7 @@ public sealed class WorkingScheduleServiceTests
     {
         await using var env = await NewEnv();
         await env.Standard();
-        await env.Publish(env.Manager, env.Cmd(dentist: env.MEmp, intervals: [Work(0, 480, 540)]));
+        await env.Standard(env.MEmp, end: 540);
         var result = await env.Query(env.Q(assistant: env.MEmp));
         Assert.All(result.Slots, s => Assert.True(s.Start.Hour * 60 + s.Start.Minute + 30 <= 540));
         Assert.Equal((env.MEmp, 1), (result.Slots[0].AssistantId, result.Slots[0].AssistantScheduleVersion));
@@ -488,7 +332,7 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_47_QueryAsync_khong_chon_bac_si_voi_tro_ly_la_MSG110_va_chi_nhanh_khong_co_bac_si_tra_rong()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Query(env.Q(dentist: 0, assistant: env.AEmp)), 400, "MSG110");
+        await Rejects(() => env.Query(env.Q(dentist: 0, assistant: env.AEmp)), 400, "MSG40");
         var empty = await env.Query(new(env.Empty, 0, null, Monday, 30), pub: true);
         Assert.Empty(empty.Slots);
     }
@@ -504,7 +348,7 @@ public sealed class WorkingScheduleServiceTests
         Assert.Equal(15, withSelf.Slots.Length);
         var withoutExclusion = await env.Svc().QueryForAppointmentAsync(env.Q(), Guid.NewGuid(), null, CancellationToken.None);
         Assert.Equal(12, withoutExclusion.Slots.Length);
-        await Rejects(() => env.Svc().QueryForAppointmentAsync(env.Q(duration: 0), booked.Id, null, CancellationToken.None), 400, "MSG110");
+        await Rejects(() => env.Svc().QueryForAppointmentAsync(env.Q(duration: 0), booked.Id, null, CancellationToken.None), 400, "MSG40");
     }
 
     [Fact]
@@ -520,26 +364,6 @@ public sealed class WorkingScheduleServiceTests
         var anon = await env.Svc().QueryForAppointmentAsync(env.Q(), Guid.NewGuid(), null, CancellationToken.None);
         Assert.Equal(12, same.Slots.Length);
         Assert.Equal(12, anon.Slots.Length);
-    }
-
-    // ================= PreviewAvailabilityAsync =================
-    [Fact]
-    public async Task UT_SCH_50_PreviewAvailabilityAsync_dung_ban_nhap_thay_cho_lich_da_xuat_ban()
-    {
-        await using var env = await NewEnv();
-        var draft = env.Cmd(intervals: [Work(0, 480, 540)]);
-        var result = await env.Svc().PreviewAvailabilityAsync(env.Dentist, new(draft, env.Q()), CancellationToken.None);
-        Assert.Equal(3, result.Slots.Length);
-    }
-
-    [Fact]
-    public async Task UT_SCH_51_PreviewAvailabilityAsync_truy_van_khong_khop_ban_nhap_la_MSG110()
-    {
-        await using var env = await NewEnv();
-        var draft = env.Cmd();
-        await Rejects(() => env.Svc().PreviewAvailabilityAsync(env.Dentist, new(draft, env.Q(date: NextMonday)), CancellationToken.None), 400, "MSG110");
-        await Rejects(() => env.Svc().PreviewAvailabilityAsync(env.Dentist, new(draft, env.Q() with { BranchId = env.Other }), CancellationToken.None), 400, "MSG110");
-        await Rejects(() => env.Svc().PreviewAvailabilityAsync(env.Manager, new(draft, env.Q(dentist: env.D2Emp)), CancellationToken.None), 400, "MSG110");
     }
 
     // ================= ValidateReceptionAsync / CheckInTransactionAsync =================
@@ -567,8 +391,8 @@ public sealed class WorkingScheduleServiceTests
         await env.Standard();
         var cancelled = await env.Appt(start: 540, status: "Cancelled");
         await using var tx = await env.Db.Database.BeginTransactionAsync();
-        await Rejects(() => env.Svc().ValidateReceptionAsync(Guid.NewGuid(), 1, CancellationToken.None), 409, "MSG47");
-        await Rejects(() => env.Svc().ValidateReceptionAsync(cancelled.Id, 1, CancellationToken.None), 409, "MSG47");
+        await Rejects(() => env.Svc().ValidateReceptionAsync(Guid.NewGuid(), 1, CancellationToken.None), 409, "MSG36");
+        await Rejects(() => env.Svc().ValidateReceptionAsync(cancelled.Id, 1, CancellationToken.None), 409, "MSG36");
     }
 
     [Fact]
@@ -577,7 +401,7 @@ public sealed class WorkingScheduleServiceTests
         await using var env = await NewEnv();
         var a = await env.Appt(start: 540); // no schedule published
         await using var tx = await env.Db.Database.BeginTransactionAsync();
-        await Rejects(() => env.Svc().ValidateReceptionAsync(a.Id, 1, CancellationToken.None), 409, "MSG110");
+        await Rejects(() => env.Svc().ValidateReceptionAsync(a.Id, 1, CancellationToken.None), 409, "MSG40");
     }
 
     [Fact]
@@ -597,8 +421,8 @@ public sealed class WorkingScheduleServiceTests
         await using var tx = await env.Db.Database.BeginTransactionAsync();
         var ok = await env.Svc().CheckInTransactionAsync(new(env.N, env.DEmp, null, start, 30, null, null, null, 1), CancellationToken.None);
         Assert.Equal((start, env.ChairId, env.DEmp), (ok.Start, ok.ChairId, ok.DentistId));
-        await Rejects(() => env.Svc().CheckInTransactionAsync(new(env.N, env.DEmp, null, start, 30, null, null, null, 9), CancellationToken.None), 409, "MSG111");
-        await Rejects(() => env.Svc().CheckInTransactionAsync(new(env.N, env.DEmp, null, start, 30, null, null, null, 1, BookingSettingsVersion: 99), CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Svc().CheckInTransactionAsync(new(env.N, env.DEmp, null, start, 30, null, null, null, 9), CancellationToken.None), 409, "MSG41");
+        await Rejects(() => env.Svc().CheckInTransactionAsync(new(env.N, env.DEmp, null, start, 30, null, null, null, 1, BookingSettingsVersion: 99), CancellationToken.None), 409, "MSG41");
         var version = (await env.Db.Set<SchedulingBranch>().AsNoTracking().SingleAsync(x => x.Id == env.N)).Version;
         var sameVersion = await env.Svc().CheckInTransactionAsync(new(env.N, env.DEmp, null, start, 30, null, null, null, 1, BookingSettingsVersion: version), CancellationToken.None);
         Assert.Equal(version, sameVersion.BookingSettingsVersion);
@@ -612,9 +436,9 @@ public sealed class WorkingScheduleServiceTests
         await env.Appt(start: 540);
         await using var tx = await env.Db.Database.BeginTransactionAsync();
         var request = new ResourceCheck(env.N, env.DEmp, null, new DateTimeOffset(2030, 1, 14, 9, 0, 0, TimeSpan.FromHours(7)), 30, null, null, null, 1);
-        await Rejects(() => env.Svc().CheckInTransactionAsync(request, CancellationToken.None), 409, "MSG27");
-        await Rejects(() => env.Svc().CheckInTransactionAsync(request with { Start = new DateTimeOffset(2030, 1, 14, 11, 45, 0, TimeSpan.FromHours(7)) }, CancellationToken.None), 409, "MSG26");
-        await Rejects(() => env.Svc().CheckInTransactionAsync(request with { Start = new DateTimeOffset(2030, 1, 14, 9, 7, 0, TimeSpan.FromHours(7)), DentistId = env.DEmp }, CancellationToken.None), 409, "MSG110");
+        await Rejects(() => env.Svc().CheckInTransactionAsync(request, CancellationToken.None), 409, "MSG22");
+        await Rejects(() => env.Svc().CheckInTransactionAsync(request with { Start = new DateTimeOffset(2030, 1, 14, 11, 45, 0, TimeSpan.FromHours(7)) }, CancellationToken.None), 409, "MSG21");
+        await Rejects(() => env.Svc().CheckInTransactionAsync(request with { Start = new DateTimeOffset(2030, 1, 14, 9, 7, 0, TimeSpan.FromHours(7)), DentistId = env.DEmp }, CancellationToken.None), 409, "MSG40");
     }
 
     [Fact]
@@ -625,7 +449,7 @@ public sealed class WorkingScheduleServiceTests
         await env.Appt(start: 540, dentist: env.DEmp);
         await using var tx = await env.Db.Database.BeginTransactionAsync();
         var request = new ResourceCheck(env.N, env.D2Emp, null, new DateTimeOffset(2030, 1, 14, 9, 0, 0, TimeSpan.FromHours(7)), 30, null, null, null, 1);
-        await Rejects(() => env.Svc().CheckInTransactionAsync(request, CancellationToken.None), 409, "MSG28");
+        await Rejects(() => env.Svc().CheckInTransactionAsync(request, CancellationToken.None), 409, "MSG23");
     }
 
     [Fact]
@@ -637,7 +461,7 @@ public sealed class WorkingScheduleServiceTests
         var request = new ResourceCheck(env.N, env.DEmp, env.PublicServiceId, new DateTimeOffset(2030, 1, 14, 9, 0, 0, TimeSpan.FromHours(7)), 30, null, null, null, 1, Public: true);
         Assert.Equal(env.DEmp, (await env.Svc().CheckInTransactionAsync(request, CancellationToken.None)).DentistId);
         var late = env.Svc(now: new DateTimeOffset(2030, 1, 14, 1, 30, 0, TimeSpan.Zero)); // 08:30 clinic, 30 minutes before 09:00
-        await Rejects(() => late.CheckInTransactionAsync(request, CancellationToken.None), 409, "MSG24");
+        await Rejects(() => late.CheckInTransactionAsync(request, CancellationToken.None), 409, "MSG19");
     }
 
     // ================= Recurring schedules =================
@@ -657,7 +481,9 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_62_GetRecurringAsync_tuan_cu_xuat_ban_theo_tung_tuan_hien_trong_Legacy()
     {
         await using var env = await NewEnv();
-        await env.Standard();
+        var week = new WorkingWeek { BranchId = env.N, EmployeeId = env.DEmp, WeekStart = Monday, Version = 1, PublishedBy = env.Dentist, PublishedAt = Now };
+        week.Periods.Add(new WorkingPeriod { WeekId = week.Id, Day = 0, StartMinute = 480, EndMinute = 720, Kind = "Work" });
+        env.Db.Add(week); await env.Db.SaveChangesAsync(); env.Db.ChangeTracker.Clear();
         var dto = await env.Svc().GetRecurringAsync(env.Dentist, env.DEmp, Monday, CancellationToken.None);
         var legacy = Assert.Single(dto.LegacyWeek);
         Assert.Equal((env.N, Monday), (legacy.BranchId, legacy.WeekStart));
@@ -668,9 +494,9 @@ public sealed class WorkingScheduleServiceTests
     public async Task UT_SCH_63_GetRecurringAsync_nam_ngoai_2000_2100_la_MSG110_va_nhan_su_khong_co_chi_nhanh_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().GetRecurringAsync(env.Dentist, env.DEmp, new DateOnly(1999, 1, 4), CancellationToken.None), 400, "MSG110");
-        await Rejects(() => env.Svc().GetRecurringAsync(env.Dentist, int.MaxValue - 2, Monday, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.Svc().GetRecurringAsync(env.Dentist, env.D2Emp, Monday, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().GetRecurringAsync(env.Dentist, env.DEmp, new DateOnly(1999, 1, 4), CancellationToken.None), 400, "MSG40");
+        await Rejects(() => env.Svc().GetRecurringAsync(env.Dentist, int.MaxValue - 2, Monday, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc().GetRecurringAsync(env.Dentist, env.D2Emp, Monday, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -678,7 +504,7 @@ public sealed class WorkingScheduleServiceTests
     {
         await using var env = await NewEnv();
         var template = await env.Svc().PublishRecurringAsync(env.Dentist, env.Rec(), CancellationToken.None);
-        Assert.Equal("MSG39", template.Notification.Code);
+        Assert.Equal("MSG33", template.Notification.Code);
         Assert.Equal(1, template.Schedule.Version);
         Assert.Equal(5, template.Schedule.Template!.Intervals.Length);
         var exception = await env.Svc().PublishRecurringAsync(env.Dentist, env.Rec("Exception", Monday, 1, [new(env.N, 0, 600, 660, "Work")], "Họp"), CancellationToken.None);
@@ -692,18 +518,18 @@ public sealed class WorkingScheduleServiceTests
 
     public static TheoryData<string, string, int, string> BadRecurring => new()
     {
-        { "UT-SCH-65 Mã yêu cầu rỗng", "noKey", 400, "MSG110" },
-        { "UT-SCH-66 Ngày đã qua", "past", 400, "MSG110" },
-        { "UT-SCH-67 Năm 2101", "year2101", 400, "MSG110" },
-        { "UT-SCH-68 Loại lạ", "badKind", 400, "MSG110" },
-        { "UT-SCH-69 Lý do 501 ký tự", "reason501", 400, "MSG110" },
-        { "UT-SCH-70 Ngoại lệ thiếu lý do", "exceptionNoReason", 400, "MSG110" },
-        { "UT-SCH-71 Giờ không chia hết cho 30 phút", "step30", 400, "MSG110" },
-        { "UT-SCH-72 Một ngày làm ở hai chi nhánh", "twoBranches", 400, "MSG110" },
-        { "UT-SCH-73 Ngoại lệ có khung ngày khác", "exceptionOtherDay", 400, "MSG110" },
-        { "UT-SCH-74 Khung giờ null", "nullPeriod", 400, "MSG110" },
-        { "UT-SCH-75 Phiên bản kỳ vọng sai", "stale", 409, "MSG111" },
-        { "UT-SCH-76 Chi nhánh trong khung giờ ngoài quyền", "foreignBranch", 403, "MSG06" },
+        { "UT-SCH-65 Mã yêu cầu rỗng", "noKey", 400, "MSG40" },
+        { "UT-SCH-66 Ngày đã qua", "past", 400, "MSG40" },
+        { "UT-SCH-67 Năm 2101", "year2101", 400, "MSG40" },
+        { "UT-SCH-68 Loại lạ", "badKind", 400, "MSG40" },
+        { "UT-SCH-69 Lý do 501 ký tự", "reason501", 400, "MSG40" },
+        { "UT-SCH-70 Ngoại lệ thiếu lý do", "exceptionNoReason", 400, "MSG40" },
+        { "UT-SCH-71 Giờ không chia hết cho 30 phút", "step30", 400, "MSG40" },
+        { "UT-SCH-72 Một ngày làm ở hai chi nhánh", "twoBranches", 400, "MSG40" },
+        { "UT-SCH-73 Ngoại lệ có khung ngày khác", "exceptionOtherDay", 400, "MSG40" },
+        { "UT-SCH-74 Khung giờ null", "nullPeriod", 400, "MSG40" },
+        { "UT-SCH-75 Phiên bản kỳ vọng sai", "stale", 409, "MSG41" },
+        { "UT-SCH-76 Chi nhánh trong khung giờ ngoài quyền", "foreignBranch", 403, "MSG05" },
     };
 
     [Theory, MemberData(nameof(BadRecurring))]
@@ -731,6 +557,18 @@ public sealed class WorkingScheduleServiceTests
     }
 
     [Fact]
+    public async Task UT_SCH_26_PublishRecurringAsync_khong_du_quyen_hoac_ngoai_chi_nhanh_la_403()
+    {
+        await using var env = await NewEnv();
+        await Rejects(() => env.Publish(env.Dentist, env.Rec(dentist: env.D2Emp)), 403, "MSG05");
+        await Rejects(() => env.Publish(env.Assistant, env.Rec(dentist: env.AEmp)), 403, "MSG05");
+        await Rejects(() => env.Publish(env.Elsewhere, env.Rec(dentist: env.ElEmp, intervals: [new(env.Other, 0, 480, 540, "Work")])), 403, "MSG05");
+        Assert.Equal(1, (await env.Publish(env.Manager, env.Rec(dentist: env.D2Emp))).Schedule.Version);
+        // Saturday only, so the one-chair branch never has two dentists on the same shift.
+        Assert.Equal(1, (await env.Publish(env.Owner, env.Rec(dentist: env.OwEmp, intervals: [new(env.N, 5, 480, 540, "Work")]), owner: true)).Schedule.Version);
+    }
+
+    [Fact]
     public async Task UT_SCH_77_PublishRecurringAsync_gui_lai_cung_khoa_tra_ve_ket_qua_cu_khac_noi_dung_la_409()
     {
         await using var env = await NewEnv();
@@ -738,7 +576,7 @@ public sealed class WorkingScheduleServiceTests
         var first = await env.Svc().PublishRecurringAsync(env.Dentist, cmd, CancellationToken.None);
         var again = await env.Svc().PublishRecurringAsync(env.Dentist, cmd, CancellationToken.None);
         Assert.Equal(first.Schedule.Version, again.Schedule.Version);
-        await Rejects(() => env.Svc().PublishRecurringAsync(env.Dentist, cmd with { Reason = "khác" }, CancellationToken.None), 409, "MSG111");
+        await Rejects(() => env.Svc().PublishRecurringAsync(env.Dentist, cmd with { Reason = "khác" }, CancellationToken.None), 409, "MSG41");
     }
 
     [Fact]
@@ -748,7 +586,7 @@ public sealed class WorkingScheduleServiceTests
         await env.Svc().PublishRecurringAsync(env.Dentist, env.Rec(), CancellationToken.None);
         var booked = await env.Appt(start: 540);
         var narrower = env.Rec(version: 1, intervals: [new(env.N, 0, 600, 660, "Work")]);
-        await Rejects(() => env.Svc().PublishRecurringAsync(env.Dentist, narrower, CancellationToken.None), 409, "MSG38");
+        await Rejects(() => env.Svc().PublishRecurringAsync(env.Dentist, narrower, CancellationToken.None), 409, "MSG32");
         var preview = await env.Svc().PreviewRecurringAsync(env.Dentist, narrower, CancellationToken.None);
         Assert.Equal([booked.Id], preview.AffectedAppointments.Select(x => x.Id));
         var exceptionElsewhere = env.Rec("Exception", Monday.AddDays(1), 1, [new(env.N, 1, 480, 540, "Work")], "Nghỉ");
@@ -766,23 +604,4 @@ public sealed class WorkingScheduleServiceTests
         Assert.Equal(15, (await env.Query(env.Q(date: Monday.AddDays(1)))).Slots.Length);
     }
 
-    [Fact]
-    public async Task UT_SCH_80_PreviewRecurringAvailabilityAsync_tinh_khung_gio_theo_ban_nhap_cho_tung_ngay()
-    {
-        await using var env = await NewEnv();
-        var request = new RecurringPreviewRequest(env.Rec(intervals: [new(env.N, 0, 480, 540, "Work"), new(env.N, 1, 480, 600, "Work")]), env.N, null, Monday, Monday.AddDays(2), 30);
-        var result = await env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, request, CancellationToken.None);
-        Assert.Equal([3, 7, 0], result.Days.Select(x => x.Slots.Length));
-    }
-
-    [Fact]
-    public async Task UT_SCH_81_PreviewRecurringAvailabilityAsync_khoang_ngay_khong_hop_le_la_MSG110()
-    {
-        await using var env = await NewEnv();
-        var rec = env.Rec();
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.N, null, Monday, Monday.AddDays(-1), 30), CancellationToken.None), 400, "MSG110");
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.N, null, Monday, Monday.AddDays(31), 30), CancellationToken.None), 400, "MSG110");
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.N, null, new DateOnly(1999, 1, 1), Monday, 30), CancellationToken.None), 400, "MSG110");
-        await Rejects(() => env.Svc().PreviewRecurringAvailabilityAsync(env.Dentist, new(rec, env.Other, null, Monday, Monday, 30), CancellationToken.None), 403, "MSG06");
-    }
 }

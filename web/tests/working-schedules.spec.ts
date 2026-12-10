@@ -15,7 +15,6 @@ async function workspace(page: Page) {
   await page.route('**/api/auth/me', route => route.fulfill({ json: user }));
   await page.route('**/api/auth/session/**', route => route.fulfill({ json: { serverNow: new Date().toISOString(), deadlineAt: new Date(Date.now() + 1200000).toISOString(), activityVersion: 1 } }));
   await page.route('**/api/working-schedules/options', route => route.fulfill({ json: options }));
-  await page.route('**/api/working-schedules/appointments?*', route => route.fulfill({ json: { items: [] } }));
   await page.route('**/api/working-schedules/recurring?*', route => route.fulfill({ json: empty() }));
   await page.route('**/api/working-schedules/recurring/preview', route => route.fulfill({ json: { affectedAppointments: [] } }));
   await page.goto('/sign-in'); await page.getByLabel('Tên đăng nhập', { exact: true }).fill('dentist.test'); await page.getByLabel('Mật khẩu', { exact: true }).fill('test-only');

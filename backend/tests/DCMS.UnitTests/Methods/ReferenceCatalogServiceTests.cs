@@ -25,7 +25,7 @@ public sealed class ReferenceCatalogServiceTests
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, false, [], [], []));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
+            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -136,9 +136,9 @@ public sealed class ReferenceCatalogServiceTests
     {
         await using var env = await NewEnv();
         var first = await env.Create(code: env.Code("d"), name: "Trùng " + env.N);
-        await Rejects(() => env.Create(code: env.Code("d"), name: "Khác " + env.N), 409, "MSG201");
+        await Rejects(() => env.Create(code: env.Code("d"), name: "Khác " + env.N), 409, "MSG50");
         var byName = await CreateTestKit.ErrorOf(() => env.Create(code: env.Code("e"), name: "trùng " + env.N));
-        Assert.Equal((409, "MSG201", "name"), (byName.Status, byName.Response.Code, byName.Response.Field));
+        Assert.Equal((409, "MSG50", "name"), (byName.Status, byName.Response.Code, byName.Response.Field));
         // The same code in another kind is allowed.
         var other = await env.Create(ReferenceKinds.Occupations, code: env.Code("d"), name: "Trùng " + env.N);
         Assert.NotEqual(first.Id, other.Id);
@@ -148,7 +148,7 @@ public sealed class ReferenceCatalogServiceTests
     public async Task UT_REF_14_CreateAsync_khong_du_quyen_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Create(denied: $"catalog.{ReferenceKinds.CareTypes}.create"), 403, "MSG06");
+        await Rejects(() => env.Create(denied: $"catalog.{ReferenceKinds.CareTypes}.create"), 403, "MSG05");
     }
 
     [Fact]
@@ -160,8 +160,8 @@ public sealed class ReferenceCatalogServiceTests
         var again = await env.Create(code: env.Code("k"), key: key);
         Assert.Equal(first.Id, again.Id);
         Assert.Equal(1, await env.Db.ReferenceEntries.CountAsync(x => x.Code == env.Code("k").ToUpperInvariant()));
-        await Rejects(() => env.Create(code: env.Code("k"), name: "Khác", key: key), 409, "MSG111");
-        await Rejects(() => env.Create(code: env.Code("k"), key: key, actor: env.Dentist), 409, "MSG111");
+        await Rejects(() => env.Create(code: env.Code("k"), name: "Khác", key: key), 409, "MSG41");
+        await Rejects(() => env.Create(code: env.Code("k"), key: key, actor: env.Dentist), 409, "MSG41");
     }
 
     // ================= UpdateAsync =================
@@ -185,13 +185,13 @@ public sealed class ReferenceCatalogServiceTests
     {
         { "UT-REF-17 Thiếu lý do", "noReason", 400, "MSG02" },
         { "UT-REF-18 Lý do 501 ký tự", "reason501", 400, "MSG03" },
-        { "UT-REF-19 Phiên bản cũ", "stale", 409, "MSG111" },
-        { "UT-REF-20 Không đổi gì", "noChange", 400, "SETTINGS_NO_CHANGE" },
+        { "UT-REF-19 Phiên bản cũ", "stale", 409, "MSG41" },
+        { "UT-REF-20 Không đổi gì", "noChange", 400, "MSG88" },
         { "UT-REF-21 Tên rỗng", "emptyName", 400, "MSG02" },
-        { "UT-REF-22 Trùng tên mục khác", "dupName", 409, "MSG201" },
-        { "UT-REF-23 Trùng mã mục khác", "dupCode", 409, "MSG201" },
-        { "UT-REF-24 Không tìm thấy", "missing", 404, "MSG113" },
-        { "UT-REF-25 Sai loại danh mục", "wrongKind", 404, "MSG113" },
+        { "UT-REF-22 Trùng tên mục khác", "dupName", 409, "MSG50" },
+        { "UT-REF-23 Trùng mã mục khác", "dupCode", 409, "MSG50" },
+        { "UT-REF-24 Không tìm thấy", "missing", 404, "MSG42" },
+        { "UT-REF-25 Sai loại danh mục", "wrongKind", 404, "MSG42" },
     };
 
     [Theory, MemberData(nameof(BadUpdates))]
@@ -277,7 +277,7 @@ public sealed class ReferenceCatalogServiceTests
     public async Task UT_REF_33_ListAsync_khong_du_quyen_doc_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc($"catalog.{ReferenceKinds.CareTypes}.read").ListAsync(env.Owner, ReferenceKinds.CareTypes, null, null, 1, 20, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc($"catalog.{ReferenceKinds.CareTypes}.read").ListAsync(env.Owner, ReferenceKinds.CareTypes, null, null, 1, 20, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -287,8 +287,8 @@ public sealed class ReferenceCatalogServiceTests
         var a = await env.Create(code: env.Code("g"));
         var got = await env.Svc().GetAsync(env.Owner, a.Kind, a.Id, CancellationToken.None);
         Assert.Equal(a, got);
-        await Rejects(() => env.Svc().GetAsync(env.Owner, a.Kind, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
-        await Rejects(() => env.Svc().GetAsync(env.Owner, ReferenceKinds.Occupations, a.Id, CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Svc().GetAsync(env.Owner, a.Kind, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
+        await Rejects(() => env.Svc().GetAsync(env.Owner, ReferenceKinds.Occupations, a.Id, CancellationToken.None), 404, "MSG42");
     }
 
     // ================= StatePreviewAsync / SetStateAsync =================
@@ -309,10 +309,10 @@ public sealed class ReferenceCatalogServiceTests
     public static TheoryData<string, string, int, string> BadStates => new()
     {
         { "UT-REF-36 Thiếu lý do", "noReason", 400, "MSG02" },
-        { "UT-REF-37 Phiên bản cũ", "stale", 409, "MSG111" },
-        { "UT-REF-38 Đã ở trạng thái đó", "sameState", 409, "MSG111" },
-        { "UT-REF-39 Mục hệ thống không được ngừng dùng", "reserved", 409, "SETTINGS_RESERVED_ENTRY" },
-        { "UT-REF-40 Không tìm thấy", "missing", 404, "MSG113" },
+        { "UT-REF-37 Phiên bản cũ", "stale", 409, "MSG41" },
+        { "UT-REF-38 Đã ở trạng thái đó", "sameState", 409, "MSG41" },
+        { "UT-REF-39 Mục hệ thống không được ngừng dùng", "reserved", 409, "MSG87" },
+        { "UT-REF-40 Không tìm thấy", "missing", 404, "MSG42" },
     };
 
     [Theory, MemberData(nameof(BadStates))]
@@ -383,9 +383,9 @@ public sealed class ReferenceCatalogServiceTests
     public async Task UT_REF_44_HistoryAsync_404_khi_khong_thay_va_403_khi_khong_co_quyen()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().HistoryAsync(env.Owner, ReferenceKinds.CareTypes, Guid.NewGuid(), CancellationToken.None), 404, "MSG113");
+        await Rejects(() => env.Svc().HistoryAsync(env.Owner, ReferenceKinds.CareTypes, Guid.NewGuid(), CancellationToken.None), 404, "MSG42");
         var a = await env.Create(code: env.Code("h"));
-        await Rejects(() => env.Svc($"catalog.{ReferenceKinds.CareTypes}.read").HistoryAsync(env.Owner, a.Kind, a.Id, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc($"catalog.{ReferenceKinds.CareTypes}.read").HistoryAsync(env.Owner, a.Kind, a.Id, CancellationToken.None), 403, "MSG05");
     }
 
     // ================= OptionsAsync =================
@@ -425,15 +425,15 @@ public sealed class ReferenceCatalogServiceTests
         };
         _ = caseName;
         if (allowed) Assert.NotNull(await env.Svc().OptionsAsync(actor, kind, null, CancellationToken.None));
-        else await Rejects(() => env.Svc().OptionsAsync(actor, kind, null, CancellationToken.None), 403, "MSG06");
+        else await Rejects(() => env.Svc().OptionsAsync(actor, kind, null, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
     public async Task UT_REF_53_OptionsAsync_khach_hang_hoac_tai_khoan_khoa_la_403()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Svc().OptionsAsync(env.Customer, ReferenceKinds.CareTypes, null, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.Svc().OptionsAsync(env.Inactive, ReferenceKinds.CareTypes, null, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().OptionsAsync(env.Customer, ReferenceKinds.CareTypes, null, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc().OptionsAsync(env.Inactive, ReferenceKinds.CareTypes, null, CancellationToken.None), 403, "MSG05");
     }
 
     [Fact]
@@ -481,7 +481,7 @@ public sealed class ReferenceCatalogServiceTests
         Assert.Equal([tag + " Amoxicillin"], meds.Select(x => x.Name));
         var allMeds = await env.Svc().OptionsAsync(env.Dentist, "medicines", null, CancellationToken.None);
         Assert.NotNull(allMeds);
-        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, "medicines", null, CancellationToken.None), 403, "MSG06");
-        await Rejects(() => env.Svc().OptionsAsync(env.Customer, "suppliers", null, CancellationToken.None), 403, "MSG06");
+        await Rejects(() => env.Svc().OptionsAsync(env.Assistant, "medicines", null, CancellationToken.None), 403, "MSG05");
+        await Rejects(() => env.Svc().OptionsAsync(env.Customer, "suppliers", null, CancellationToken.None), 403, "MSG05");
     }
 }

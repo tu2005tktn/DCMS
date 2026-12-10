@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Banner, Button, Card, palette } from '@/features/patient-link/components/LinkUi';
+import { Banner, Button, palette } from '@/features/patient-link/components/LinkUi';
 import { patientLinkApi } from '@/features/patient-link/patient-link.api';
 import { useSession } from '@/features/auth/session/useSession';
 import { medicalRecordsApi, RecordApiError } from '@/features/medical-records/medical-records.api';

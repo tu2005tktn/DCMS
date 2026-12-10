@@ -31,7 +31,8 @@ public sealed class AppointmentServiceCreateTests
     private const string BadFormat = "Thông tin không đúng định dạng.";
 
     /// <summary>A valid booking of a guest: standard first examination, 48 h from now, 30 minutes, branch 1.</summary>
-    private static CreateAppointmentRequest Valid() => new(1, new BookerContact("Lê Văn Nam", "0987654321", null),
+    private const string GuestPhone = "0987654321";
+    private static CreateAppointmentRequest Valid() => new(1, new BookerContact("Lê Văn Nam", GuestPhone, null),
         new AppointmentAttendee(null, "Lê Văn Nam", new DateOnly(1990, 1, 1)), "Self", "Standard", null, 1, "Đau răng",
         1, null, Now.AddHours(48), 30, null, null, Key, 1, null);
 
@@ -46,14 +47,14 @@ public sealed class AppointmentServiceCreateTests
         { "UT-APC-05 StartAt chưa chọn", "guest", Valid() with { StartAt = default }, 400, "MSG04", null },
         { "UT-APC-06 ReplacesAppointmentId = Guid rỗng", "assistant", Valid() with { ReplacesAppointmentId = Guid.Empty }, 400, "MSG04", null },
         // 2. Account
-        { "UT-APC-07 Tài khoản không tồn tại", "ghost", Valid(), 401, "MSG07", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
-        { "UT-APC-08 Tài khoản bị khóa (IsActive = false)", "inactive", Valid(), 401, "MSG07", null },
-        { "UT-APC-09 Khách đặt thay cho lịch vắng mặt (ReplacesAppointmentId)", "customer", Valid() with { ReplacesAppointmentId = SourceId }, 403, "MSG06", null },
-        { "UT-APC-10 Bác sĩ đặt lịch tại quầy (không phải lịch tái khám)", "dentist", Valid(), 403, "MSG06", null },
-        { "UT-APC-11 Nhân viên không thuộc chi nhánh", "outsider", Valid(), 403, "MSG06", null },
+        { "UT-APC-07 Tài khoản không tồn tại", "ghost", Valid(), 401, "MSG06", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
+        { "UT-APC-08 Tài khoản bị khóa (IsActive = false)", "inactive", Valid(), 401, "MSG06", null },
+        { "UT-APC-09 Khách đặt thay cho lịch vắng mặt (ReplacesAppointmentId)", "customer", Valid() with { ReplacesAppointmentId = SourceId }, 403, "MSG05", null },
+        { "UT-APC-10 Bác sĩ đặt lịch tại quầy (không phải lịch tái khám)", "dentist", Valid(), 403, "MSG05", null },
+        { "UT-APC-11 Nhân viên không thuộc chi nhánh", "outsider", Valid(), 403, "MSG05", null },
         // 3. Relation / kind / source
-        { "UT-APC-12 Có FamilyMemberId nhưng người đặt là khách vãng lai", "guest", Valid() with { FamilyMemberId = Guid.NewGuid(), AttendeeRelation = "Relative" }, 403, "MSG06", null },
-        { "UT-APC-13 Có FamilyMemberId nhưng quan hệ là Self", "customer", Valid() with { FamilyMemberId = Guid.NewGuid() }, 403, "MSG06", null },
+        { "UT-APC-12 Có FamilyMemberId nhưng người đặt là khách vãng lai", "guest", Valid() with { FamilyMemberId = Guid.NewGuid(), AttendeeRelation = "Relative" }, 403, "MSG05", null },
+        { "UT-APC-13 Có FamilyMemberId nhưng quan hệ là Self", "customer", Valid() with { FamilyMemberId = Guid.NewGuid() }, 403, "MSG05", null },
         { "UT-APC-14 Quan hệ không hợp lệ (Friend)", "guest", Valid() with { AttendeeRelation = "Friend" }, 400, "MSG04", null },
         { "UT-APC-15 Loại lịch không hợp lệ (Other)", "guest", Valid() with { Kind = "Other" }, 400, "MSG04", null },
         { "UT-APC-16 Nguồn của nhân viên không hợp lệ (Fax)", "assistant", Valid() with { Source = "Fax" }, 400, "MSG04", null },
@@ -70,12 +71,12 @@ public sealed class AppointmentServiceCreateTests
         { "UT-APC-26 Số điện thoại không bắt đầu bằng 0", "guest", Valid() with { Booker = new BookerContact("Nam", "1987654321", null) }, 400, "MSG04", null },
         { "UT-APC-27 Email thiếu @", "guest", Valid() with { Booker = new BookerContact("Nam", null, "nam-gmail.com") }, 400, "MSG04", null },
         // 5. Attendee
-        { "UT-APC-28 Người khám thiếu họ tên", "guest", Valid() with { Attendee = new AppointmentAttendee(null, " ", null) }, 400, "MSG23", "Vui lòng nhập thông tin người khám thực tế." },
-        { "UT-APC-29 Họ tên người khám 101 ký tự", "guest", Valid() with { Attendee = new AppointmentAttendee(null, new string('a', 101), null) }, 400, "MSG23", null },
-        { "UT-APC-30 Không có người khám (Attendee = null)", "guest", Valid() with { Attendee = null }, 400, "MSG23", null },
+        { "UT-APC-28 Người khám thiếu họ tên", "guest", Valid() with { Attendee = new AppointmentAttendee(null, " ", null) }, 400, "MSG18", "Vui lòng nhập thông tin người khám thực tế." },
+        { "UT-APC-29 Họ tên người khám 101 ký tự", "guest", Valid() with { Attendee = new AppointmentAttendee(null, new string('a', 101), null) }, 400, "MSG18", null },
+        { "UT-APC-30 Không có người khám (Attendee = null)", "guest", Valid() with { Attendee = null }, 400, "MSG18", null },
         { "UT-APC-31 Ngày sinh ở tương lai (11/01/2030)", "guest", Valid() with { Attendee = new AppointmentAttendee(null, "Nam", new DateOnly(2030, 1, 11)) }, 400, "MSG04", null },
-        { "UT-APC-32 Khách gửi PatientId khi chưa liên kết hồ sơ", "customer", Valid() with { Attendee = new AppointmentAttendee(999, "Nam", null) }, 403, "MSG06", null },
-        { "UT-APC-33 Nhân viên gửi PatientId không tồn tại", "assistant", Valid() with { Attendee = new AppointmentAttendee(999999, "Nam", null) }, 404, "MSG06", null },
+        { "UT-APC-32 Khách gửi PatientId khi chưa liên kết hồ sơ", "customer", Valid() with { Attendee = new AppointmentAttendee(999, "Nam", null) }, 403, "MSG05", null },
+        { "UT-APC-33 Nhân viên gửi PatientId không tồn tại", "assistant", Valid() with { Attendee = new AppointmentAttendee(999999, "Nam", null) }, 404, "MSG05", null },
         // 6. Reason / service / duration
         { "UT-APC-34 Lý do 1.001 ký tự", "guest", Valid() with { Reason = new string('a', 1001) }, 400, "MSG04", null },
         { "UT-APC-35 Lý do ngoại lệ 501 ký tự (nhân viên)", "assistant", Valid() with { ExceptionReason = new string('a', 501) }, 400, "MSG04", null },
@@ -85,19 +86,19 @@ public sealed class AppointmentServiceCreateTests
         { "UT-APC-39 Thời lượng 0 phút", "guest", Valid() with { DurationMinutes = 0 }, 400, "MSG04", null },
         { "UT-APC-40 Thời lượng 481 phút", "guest", Valid() with { DurationMinutes = 481 }, 400, "MSG04", null },
         // 7. Service / time rules
-        { "UT-APC-41 Dịch vụ không phải khám lần đầu", "guest", Valid() with { ServiceId = 2 }, 400, "MSG110", null },
-        { "UT-APC-42 Dịch vụ ngừng hoạt động", "guest", Valid() with { ServiceId = 3 }, 400, "MSG110", null },
-        { "UT-APC-43 Dịch vụ thuộc chi nhánh khác", "guest", Valid() with { ServiceId = 4 }, 400, "MSG110", null },
-        { "UT-APC-44 Giờ hẹn đã qua", "assistant", Valid() with { StartAt = Now.AddMinutes(-1) }, 409, "MSG25", null },
-        { "UT-APC-45 Giờ hẹn đúng bây giờ", "assistant", Valid() with { StartAt = Now }, 409, "MSG25", null },
-        { "UT-APC-46 Khách đặt giờ cách 59 phút (dưới 60)", "guest", Valid() with { StartAt = Now.AddMinutes(59) }, 400, "MSG24", null },
-        { "UT-APC-47 Nhân viên đặt giờ cách 59 phút, không có lý do ngoại lệ", "assistant", Valid() with { StartAt = Now.AddMinutes(59) }, 400, "MSG24", null },
+        { "UT-APC-41 Dịch vụ không mở đặt công khai", "guest", Valid() with { ServiceId = 2 }, 400, "MSG40", null },
+        { "UT-APC-42 Dịch vụ ngừng hoạt động", "guest", Valid() with { ServiceId = 3 }, 400, "MSG40", null },
+        { "UT-APC-43 Dịch vụ thuộc chi nhánh khác", "guest", Valid() with { ServiceId = 4 }, 400, "MSG40", null },
+        { "UT-APC-44 Giờ hẹn đã qua", "assistant", Valid() with { StartAt = Now.AddMinutes(-1) }, 409, "MSG20", null },
+        { "UT-APC-45 Giờ hẹn đúng bây giờ", "assistant", Valid() with { StartAt = Now }, 409, "MSG20", null },
+        { "UT-APC-46 Khách đặt giờ cách 59 phút (dưới 60)", "guest", Valid() with { StartAt = Now.AddMinutes(59) }, 400, "MSG19", null },
+        { "UT-APC-47 Nhân viên đặt giờ cách 59 phút, không có lý do ngoại lệ", "assistant", Valid() with { StartAt = Now.AddMinutes(59) }, 400, "MSG19", null },
         // 8. Follow-up dossier
-        { "UT-APC-48 Tái khám: hồ sơ điều trị không tồn tại", "dentist", Valid() with { Kind = "FollowUp", DossierId = Guid.NewGuid(), Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 404, "MSG113", null },
-        { "UT-APC-49 Tái khám: hồ sơ của bệnh nhân khác", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierOther, Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 403, "MSG06", null },
-        { "UT-APC-50 Tái khám: hồ sơ đã đóng", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierClosed, Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 409, "MSG230", null },
-        { "UT-APC-51 Tái khám: chưa xác nhận sự đồng ý của bệnh nhân", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierOpen, Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 400, "APPOINTMENT_PATIENT_CONSENT_REQUIRED", "Vui lòng xác nhận đã có sự đồng ý của bệnh nhân trước khi đặt lịch." },
-        { "UT-APC-52 Tái khám: không xác định được bệnh nhân", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierOpen }, 403, "MSG06", null },
+        { "UT-APC-48 Tái khám: hồ sơ điều trị không tồn tại", "dentist", Valid() with { Kind = "FollowUp", DossierId = Guid.NewGuid(), Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 404, "MSG42", null },
+        { "UT-APC-49 Tái khám: hồ sơ của bệnh nhân khác", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierOther, Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 403, "MSG05", null },
+        { "UT-APC-50 Tái khám: hồ sơ đã đóng", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierClosed, Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 409, "MSG54", null },
+        { "UT-APC-51 Tái khám: chưa xác nhận sự đồng ý của bệnh nhân", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierOpen, Attendee = new AppointmentAttendee(PatientIdPlaceholder, "A", null) }, 400, "MSG65", "Vui lòng xác nhận đã có sự đồng ý của bệnh nhân trước khi đặt lịch." },
+        { "UT-APC-52 Tái khám: không xác định được bệnh nhân", "dentist", Valid() with { Kind = "FollowUp", DossierId = DossierOpen }, 403, "MSG05", null },
     };
 
     /// <summary>The seeded patient has a database-generated id; cases that need it use this marker and the test swaps in the real id.</summary>
@@ -131,6 +132,7 @@ public sealed class AppointmentServiceCreateTests
         public required int Assistant, Dentist, Outsider, Customer, Inactive, PatientId, Branch, DentistEmployeeId, Suffix;
         public required Guid RequestKey, SourceId;
         public DcmsDbContext Db => Pg.Db;
+        public string GuestPhone => $"08{Suffix:D8}";
         public void Dispose() => Pg.Db.Dispose();
         public int? Actor(string name) => name switch
         {
@@ -173,7 +175,7 @@ public sealed class AppointmentServiceCreateTests
         var services = new[]
         {
             new SchedulingService { BranchId = n, Name = "Khám lần đầu", IsInitialExamination = true },
-            new SchedulingService { BranchId = n, Name = "Trám răng", IsInitialExamination = false },
+            new SchedulingService { BranchId = n, Name = "Trám răng", IsInitialExamination = false, PublicBookable = false },
             new SchedulingService { BranchId = n, Name = "Dịch vụ ngừng", IsInitialExamination = false, Active = false },
             new SchedulingService { BranchId = otherBranch, Name = "Khám chi nhánh khác", IsInitialExamination = true }
         };
@@ -205,7 +207,10 @@ public sealed class AppointmentServiceCreateTests
             ServiceId = r.ServiceId is >= 1 and <= 4 ? serviceIds[r.ServiceId.Value - 1] : r.ServiceId,
             DossierId = r.DossierId.HasValue ? local.Map(r.DossierId.Value) : null,
             ReplacesAppointmentId = r.ReplacesAppointmentId.HasValue ? local.Map(r.ReplacesAppointmentId.Value) : null,
-            RequestKey = r.RequestKey == Key ? key : r.RequestKey
+            RequestKey = r.RequestKey == Key ? key : r.RequestKey,
+            // Guests are told apart by name + contact (one open self-booking each, MSG118), and all Postgres tests of a
+            // run share one schema, so the default guest phone is made unique per test.
+            Booker = r.Booker?.Phone == GuestPhone ? r.Booker with { Phone = env.GuestPhone } : r.Booker
         };
         env.Service = new BoundService(inner, Bind);
         return env;
@@ -219,16 +224,16 @@ public sealed class AppointmentServiceCreateTests
         var outcome = await env.Service.CreateAsync(null, Valid(), default);
 
         Assert.False(outcome.Replayed);
-        Assert.Equal("MSG29", outcome.Result.Notification.Code);
+        Assert.Equal("MSG24", outcome.Result.Notification.Code);
         Assert.Equal("Confirmed", outcome.Result.Status);
         Assert.Equal(1, outcome.Result.Version);
-        Assert.StartsWith("AP-", outcome.Result.Code);
+        Assert.StartsWith("LH-", outcome.Result.Code);
         var saved = env.Created();
         Assert.Null(saved.BookerAccountId);
         Assert.Equal("App", saved.Source);
         Assert.Equal("Standard", saved.Kind);
         Assert.Equal("Lê Văn Nam", saved.AttendeeName);
-        Assert.Equal("0987654321", saved.BookingInfo.BookerContact);
+        Assert.Equal(env.GuestPhone, saved.BookingInfo.BookerContact);
         Assert.Equal("Self", saved.BookingInfo.AttendeeRelation);
         Assert.Equal(Now.AddHours(48), saved.StartAt);
         Assert.Equal(Now.AddHours(48).AddMinutes(30), saved.EndAt);
@@ -327,9 +332,9 @@ public sealed class AppointmentServiceCreateTests
     public async Task Create_UT_APC_63_availability_rejection_is_passed_through_and_nothing_is_saved()
     {
         using var env = await NewEnv();
-        env.Availability.OnCheck = _ => throw new DCMS.Application.Common.BusinessException(409, DCMS.Application.Common.SystemMessages.Get("MSG25"));
+        env.Availability.OnCheck = _ => throw new DCMS.Application.Common.BusinessException(409, DCMS.Application.Common.SystemMessages.Get("MSG20"));
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(null, Valid(), default));
-        Assert.Equal("MSG25", error.Response.Code);
+        Assert.Equal("MSG20", error.Response.Code);
         Assert.Equal(0, await env.Db.Appointments.CountAsync(x => x.BranchId == env.Branch && x.Id != env.SourceId));
         Assert.Equal(0, await env.Db.AppointmentReceipts.CountAsync(x => x.RequestKey == env.RequestKey));
     }
@@ -355,7 +360,7 @@ public sealed class AppointmentServiceCreateTests
         var again = await env.Service.CreateAsync(null, Valid(), default);
         Assert.True(again.Replayed);
         Assert.Equal(first.Result.AppointmentId, again.Result.AppointmentId);
-        Assert.Equal("MSG30", again.Result.Notification.Code);
+        Assert.Equal("MSG25", again.Result.Notification.Code);
         Assert.Equal(1, await env.Db.Appointments.CountAsync(x => x.BranchId == env.Branch && x.Id != env.SourceId));
     }
 
@@ -365,7 +370,7 @@ public sealed class AppointmentServiceCreateTests
         using var env = await NewEnv();
         await env.Service.CreateAsync(null, Valid(), default);
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(null, Valid() with { StartAt = Now.AddHours(50) }, default));
-        Assert.Equal((409, "MSG111"), (error.Status, error.Response.Code));
+        Assert.Equal((409, "MSG41"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -374,7 +379,7 @@ public sealed class AppointmentServiceCreateTests
         using var env = await NewEnv();
         await env.Service.CreateAsync(null, Valid(), default);
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(null, Valid() with { Booker = new BookerContact("Nam", "0912345678", null) }, default));
-        Assert.Equal("MSG111", error.Response.Code);
+        Assert.Equal("MSG41", error.Response.Code);
     }
 
     // ---------- Follow-up ----------
@@ -405,7 +410,7 @@ public sealed class AppointmentServiceCreateTests
     {
         using var env = await NewEnv();
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(env.Customer, Valid() with { FamilyMemberId = Guid.NewGuid(), AttendeeRelation = "Relative" }, default));
-        Assert.Equal((404, "FAMILY_MEMBER_NOT_FOUND"), (error.Status, error.Response.Code));
+        Assert.Equal((404, "MSG67"), (error.Status, error.Response.Code));
         Assert.Equal("Không tìm thấy người thân trong danh sách của bạn.", error.Message);
     }
 
@@ -416,7 +421,7 @@ public sealed class AppointmentServiceCreateTests
         var member = new DCMS.Domain.Features.FamilyMembers.FamilyMember { OwnerAccountId = env.Assistant, FullName = "Người nhà", Relationship = "Con" };
         env.Db.Add(member); await env.Db.SaveChangesAsync();
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(env.Customer, Valid() with { FamilyMemberId = member.Id, AttendeeRelation = "Relative" }, default));
-        Assert.Equal("FAMILY_MEMBER_NOT_FOUND", error.Response.Code);
+        Assert.Equal("MSG67", error.Response.Code);
     }
 
     [Fact]
@@ -470,7 +475,7 @@ public sealed class AppointmentServiceCreateTests
         using var env = await NewEnv();
         env.Queries.Detail = env.DetailOf(Source(branch: 9));
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(env.Assistant, Replacement(), default));
-        Assert.Equal((403, "MSG06"), (error.Status, error.Response.Code));
+        Assert.Equal((403, "MSG05"), (error.Status, error.Response.Code));
     }
 
     [Theory]
@@ -483,7 +488,7 @@ public sealed class AppointmentServiceCreateTests
         using var env = await NewEnv();
         env.Queries.Detail = env.DetailOf(Source(status, startHours, endHours, branch, dentist));
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(env.Assistant, Replacement(), default));
-        Assert.Equal((409, "APPOINTMENT_REPLACEMENT_UNAVAILABLE"), (error.Status, error.Response.Code));
+        Assert.Equal((409, "MSG66"), (error.Status, error.Response.Code));
     }
 
     [Fact]
@@ -492,7 +497,7 @@ public sealed class AppointmentServiceCreateTests
         using var env = await NewEnv();
         env.Queries.Detail = env.DetailOf(Source(endHours: 0));
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(env.Assistant, Replacement() with { StartAt = Now.AddMinutes(-30) }, default));
-        Assert.Equal("APPOINTMENT_REPLACEMENT_UNAVAILABLE", error.Response.Code);
+        Assert.Equal("MSG66", error.Response.Code);
     }
 
     [Fact]
@@ -503,6 +508,6 @@ public sealed class AppointmentServiceCreateTests
         env.Db.Visits.Add(new Visit { AppointmentId = env.SourceId, PatientId = env.PatientId, BranchId = env.Branch, DentistId = env.DentistEmployeeId, ArrivalAt = Now, RecordedBy = env.Assistant });
         await env.Db.SaveChangesAsync();
         var error = await CreateTestKit.ErrorOf(() => env.Service.CreateAsync(env.Assistant, Replacement(), default));
-        Assert.Equal("APPOINTMENT_REPLACEMENT_UNAVAILABLE", error.Response.Code);
+        Assert.Equal("MSG66", error.Response.Code);
     }
 }

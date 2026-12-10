@@ -25,7 +25,6 @@
 
 import { ApiError } from '@/services/api/api-error';
 import { authedRequest, request } from '@/services/api/http-client';
-import { tokenStorage } from '@/services/storage/token-storage';
 import type {
   SignInRequest,
   SignInResponse,
@@ -133,23 +132,3 @@ export const signInApi = {
 };
 
 /** Tiện ích thử gọi /me qua token đã lưu mà không cần khởi tạo SessionProvider. */
-export async function probeStoredSession(): Promise<SessionSnapshot | null> {
-  let token: string | null;
-  try {
-    token = await tokenStorage.get();
-  } catch {
-    // Web chưa hỗ trợ SecureStore — coi như chưa có phiên.
-    return null;
-  }
-  if (!token) return null;
-  try {
-    const user = await signInApi.me(token);
-    return { accessToken: token, user, expiresAt: '' };
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-      await tokenStorage.clear().catch(() => undefined);
-      return null;
-    }
-    throw error;
-  }
-}

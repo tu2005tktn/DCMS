@@ -31,7 +31,7 @@ public sealed class TreatmentActivityCommandTests
     {
         public Task<PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(new PermissionState(false, false, [], [], branches));
         public Task<PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) =>
-            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG06")) : ResolveAsync(actorId, ct);
+            denied.Contains(permission) ? throw new BusinessException(403, SystemMessages.Get("MSG05")) : ResolveAsync(actorId, ct);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 
@@ -156,10 +156,10 @@ public sealed class TreatmentActivityCommandTests
         { "UT-TAC-05 Dịch vụ đang ngừng (khác dịch vụ cũ)", "inactiveService", 400, "MSG04" },
         { "UT-TAC-07 Trợ lý là bác sĩ", "assistantDentist", 400, "MSG04" },
         { "UT-TAC-08 Thành tiền không khớp", "cost", 400, "MSG04" },
-        { "UT-TAC-09 Giảm giá âm", "negative", 400, "MSG252" },
-        { "UT-TAC-10 Loại giảm giá lạ", "badType", 400, "MSG252" },
-        { "UT-TAC-11 Phần trăm quá 100", "over", 400, "MSG252" },
-        { "UT-TAC-12 Có giảm giá nhưng thiếu lý do", "noReason", 400, "MSG252" }
+        { "UT-TAC-09 Giảm giá âm", "negative", 400, "MSG59" },
+        { "UT-TAC-10 Loại giảm giá lạ", "badType", 400, "MSG59" },
+        { "UT-TAC-11 Phần trăm quá 100", "over", 400, "MSG59" },
+        { "UT-TAC-12 Có giảm giá nhưng thiếu lý do", "noReason", 400, "MSG59" }
     };
 
     [Theory, MemberData(nameof(BadActivityRows))]
@@ -208,12 +208,12 @@ public sealed class TreatmentActivityCommandTests
     {
         await using var env = await NewEnv();
         await AssertError(() => env.Edit(key: Guid.Empty), 400, "MSG04");
-        await AssertError(() => env.Edit(dossier: Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => env.Edit(actor: env.Dentist2), 403, "MSG06");
-        await AssertError(() => env.Edit(version: Version - 1), 409, "MSG111");
-        await AssertError(() => env.Edit(activity: Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => env.Edit(activityVersion: 9), 409, "MSG111");
-        await AssertError(() => env.Edit(sheetVersion: 9), 409, "MSG111");
+        await AssertError(() => env.Edit(dossier: Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => env.Edit(actor: env.Dentist2), 403, "MSG05");
+        await AssertError(() => env.Edit(version: Version - 1), 409, "MSG41");
+        await AssertError(() => env.Edit(activity: Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => env.Edit(activityVersion: 9), 409, "MSG41");
+        await AssertError(() => env.Edit(sheetVersion: 9), 409, "MSG41");
         Assert.Equal(Version, (await env.Db.TreatmentDossiers.AsNoTracking().SingleAsync(x => x.Id == env.DossierId)).Version);
     }
 
@@ -222,7 +222,7 @@ public sealed class TreatmentActivityCommandTests
     {
         await using var env = await NewEnv();
         void Cheaper(Dictionary<string, object?> r) { r["unitPriceVnd"] = 80000; r["costVnd"] = 160000; }
-        await AssertError(() => env.Edit(Cheaper, denied: "treatment.items.price"), 403, "MSG06");
+        await AssertError(() => env.Edit(Cheaper, denied: "treatment.items.price"), 403, "MSG05");
         env.Db.ChangeTracker.Clear();
         var result = await env.Edit(Cheaper);
         Assert.Equal((80000m, "NeedsAdjustment"), (result.Activity.PriceSnapshotVnd, result.Activity.FeeStatus));
@@ -257,9 +257,9 @@ public sealed class TreatmentActivityCommandTests
         await using var env = await NewEnv();
         await env.Db.ClinicalActivities.Where(x => x.Id == env.ActivityId).ExecuteUpdateAsync(s => s.SetProperty(x => x.PriceSnapshotVnd, 0m));
         await env.Db.SaveChangesAsync();
-        await AssertError(() => env.DeleteActivity(Version - 1), 409, "MSG111");
-        await AssertError(() => env.DeleteActivity(activity: Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => env.DeleteActivity(sheetVersion: 3), 409, "MSG111");
+        await AssertError(() => env.DeleteActivity(Version - 1), 409, "MSG41");
+        await AssertError(() => env.DeleteActivity(activity: Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => env.DeleteActivity(sheetVersion: 3), 409, "MSG41");
         await env.DeleteActivity();
         Assert.Equal(0, await env.Db.TreatmentProgressionEvents.CountAsync(x => x.AggregateId == env.ActivityId));
     }
@@ -317,15 +317,15 @@ public sealed class TreatmentActivityCommandTests
     {
         await using var env = await NewEnv();
         await AssertError(() => env.Perform(key: Guid.Empty), 400, "MSG04");
-        await AssertError(() => env.Perform(version: Version - 1), 409, "MSG111");
-        await AssertError(() => env.Perform(item: Guid.NewGuid()), 404, "MSG113");
-        await AssertError(() => env.Perform(actor: env.Dentist2), 403, "MSG06");
+        await AssertError(() => env.Perform(version: Version - 1), 409, "MSG41");
+        await AssertError(() => env.Perform(item: Guid.NewGuid()), 404, "MSG42");
+        await AssertError(() => env.Perform(actor: env.Dentist2), 403, "MSG05");
         (await env.Db.TreatmentItems.SingleAsync(x => x.Id == env.ItemId)).ResponsibleDentistId = env.Dentist2Emp;
         await env.Db.SaveChangesAsync();
-        await AssertError(() => env.Perform(), 403, "MSG06"); // the item belongs to another dentist
+        await AssertError(() => env.Perform(), 403, "MSG05"); // the item belongs to another dentist
         (await env.Db.TreatmentItems.SingleAsync(x => x.Id == env.ItemId)).ResponsibleDentistId = env.DentistEmp;
         await env.SetState("Closed");
-        await AssertError(() => env.Perform(), 409, "MSG230");
+        await AssertError(() => env.Perform(), 409, "MSG54");
         Assert.Equal(0, env.Clinical?.Calls ?? 0);
     }
 
@@ -335,8 +335,8 @@ public sealed class TreatmentActivityCommandTests
     [InlineData("UT-TAC-27 Thành tiền không khớp", "cost", 400, "MSG04")]
     [InlineData("UT-TAC-28 Dịch vụ không tồn tại", "noService", 400, "MSG04")]
     [InlineData("UT-TAC-29 Trợ lý là bác sĩ", "assistant", 400, "MSG04")]
-    [InlineData("UT-TAC-30 Loại giảm giá lạ", "badType", 400, "MSG252")]
-    [InlineData("UT-TAC-31 Giảm cố định lớn hơn thành tiền", "tooMuch", 400, "MSG252")]
+    [InlineData("UT-TAC-30 Loại giảm giá lạ", "badType", 400, "MSG59")]
+    [InlineData("UT-TAC-31 Giảm cố định lớn hơn thành tiền", "tooMuch", 400, "MSG59")]
     [InlineData("UT-TAC-32 Ghi chú dài 1001 ký tự", "longNote", 400, "MSG04")]
     public async Task Perform_with_a_row_rejects_invalid_rows(string caseName, string problem, int status, string code)
     {
@@ -377,7 +377,7 @@ public sealed class TreatmentActivityCommandTests
     public async Task ConfirmActual_UT_TAC_34_a_draft_for_a_plan_item_must_match_the_item()
     {
         await using var env = await NewEnv();
-        await AssertError(() => env.Confirm(env.ActualDraft(r => r["sourceItemId"] = Guid.NewGuid()).Result), 404, "MSG113");
+        await AssertError(() => env.Confirm(env.ActualDraft(r => r["sourceItemId"] = Guid.NewGuid()).Result), 404, "MSG42");
         await AssertError(() => env.Confirm(env.ActualDraft(r => { r["sourceItemId"] = env.ItemId; r["serviceId"] = env.S2; }).Result), 400, "MSG04");
         await AssertError(() => env.Confirm(env.ActualDraft(r => { r["sourceItemId"] = env.ItemId; r["quantity"] = 3; r["costVnd"] = 300000; }).Result), 400, "MSG04");
         await AssertError(() => env.Confirm(env.ActualDraft(r => { r["sourceItemId"] = env.ItemId; r["regions"] = new[] { "13" }; }).Result), 400, "MSG04"); // outside the agreed region
@@ -391,11 +391,11 @@ public sealed class TreatmentActivityCommandTests
         await using var env = await NewEnv();
         var rowId = await env.ActualDraft();
         await AssertError(() => env.Confirm(rowId, key: Guid.Empty), 400, "MSG04");
-        await AssertError(() => env.Confirm(rowId, version: Version - 1), 409, "MSG111");
-        await AssertError(() => env.Confirm(rowId, draftVersion: 4), 409, "MSG111");
-        await AssertError(() => env.Confirm(Guid.NewGuid()), 404, "MSG113");
+        await AssertError(() => env.Confirm(rowId, version: Version - 1), 409, "MSG41");
+        await AssertError(() => env.Confirm(rowId, draftVersion: 4), 409, "MSG41");
+        await AssertError(() => env.Confirm(Guid.NewGuid()), 404, "MSG42");
         var planDraft = await env.ActualDraft(kind: "Plan");
-        await AssertError(() => env.Confirm(planDraft), 409, "MSG111"); // wrong draft kind
+        await AssertError(() => env.Confirm(planDraft), 409, "MSG41"); // wrong draft kind
         var key = Guid.NewGuid();
         var first = await env.Confirm(rowId, key: key);
         var again = await env.Confirm(rowId, key: key);

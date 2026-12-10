@@ -165,7 +165,7 @@ public sealed class AccountServiceTests
     {
         await using var env = await NewEnv();
         var change = await env.Create(env.Req(1, r => r with { UserName = $"  t{env.Tag}u1  ", FullName = "  Nguyễn Văn An  ", EmployeeCode = $" t{env.Tag}c1 ", Roles = [AccountRoles.Dentist, AccountRoles.ClinicAssistant] }));
-        Assert.Equal("MSG14", change.Notification.Code);
+        Assert.Equal("MSG11", change.Notification.Code);
         var a = change.Account;
         Assert.Equal(($"t{env.Tag}u1", "Nguyễn Văn An", env.Code(1), "Staff", true), (a.UserName, a.FullName, a.EmployeeCode, a.AccountType, a.IsActive));
         Assert.Equal([AccountRoles.ClinicAssistant, AccountRoles.Dentist], a.Roles);
@@ -180,10 +180,10 @@ public sealed class AccountServiceTests
     public async Task Create_UT_ACS_23_only_an_active_admin_may_create()
     {
         await using var env = await NewEnv();
-        await Rejects(() => env.Create(env.Req(1), env.NonAdmin), 403, "MSG06");
-        await Rejects(() => env.Create(env.Req(1), 987654321), 403, "MSG06");
+        await Rejects(() => env.Create(env.Req(1), env.NonAdmin), 403, "MSG05");
+        await Rejects(() => env.Create(env.Req(1), 987654321), 403, "MSG05");
         (await env.Db.Users.SingleAsync(x => x.Id == env.Admin)).IsActive = false; await env.Db.SaveChangesAsync();
-        await Rejects(() => env.Create(env.Req(1)), 403, "MSG06");
+        await Rejects(() => env.Create(env.Req(1)), 403, "MSG05");
         Assert.Equal(0, await env.Db.Users.CountAsync(x => x.UserName == $"t{env.Tag}u1"));
     }
 
@@ -192,7 +192,7 @@ public sealed class AccountServiceTests
     {
         await using var env = await NewEnv();
         foreach (var roles in new[] { new string[0], [AccountRoles.Patient], [AccountRoles.Guest], ["Hacker"], [AccountRoles.Dentist, AccountRoles.Dentist], AccountRoles.Staff.Append(AccountRoles.Dentist).ToArray() })
-            await Rejects(() => env.Create(env.Req(1, r => r with { Roles = roles })), 403, "MSG06");
+            await Rejects(() => env.Create(env.Req(1, r => r with { Roles = roles })), 403, "MSG05");
         await env.Create(env.Req(1, r => r with { Roles = AccountRoles.Staff }));           // all staff roles at once is the upper bound
     }
 
@@ -211,9 +211,9 @@ public sealed class AccountServiceTests
     }
 
     [Theory]
-    [InlineData("UT-ACS-26 Mật khẩu quá yếu (abc)", "abc", 400, "MSG109")]
-    [InlineData("UT-ACS-27 Mật khẩu thiếu chữ số", "Abcdefg!", 400, "MSG109")]
-    [InlineData("UT-ACS-28 Mật khẩu thiếu ký tự đặc biệt", "Abcdef12", 400, "MSG109")]
+    [InlineData("UT-ACS-26 Mật khẩu quá yếu (abc)", "abc", 400, "MSG39")]
+    [InlineData("UT-ACS-27 Mật khẩu thiếu chữ số", "Abcdefg!", 400, "MSG39")]
+    [InlineData("UT-ACS-28 Mật khẩu thiếu ký tự đặc biệt", "Abcdef12", 400, "MSG39")]
     public async Task Create_rejects_passwords_that_fail_the_identity_policy(string caseName, string password, int status, string code)
     {
         await using var env = await NewEnv();
@@ -260,7 +260,7 @@ public sealed class AccountServiceTests
         var result = await env.Svc().UpdateAsync(env.Admin, a.Id, Upd(current, r => r with { UserName = $"t{env.Tag}new", FullName = " Tên mới ", Email = $"t{env.Tag}new@dcms.vn", Phone = newPhone,
             Roles = [AccountRoles.Dentist], Reason = "  Đổi chức vụ  " }), default);
         var dto = result.Account;
-        Assert.Equal("MSG14", result.Notification.Code);
+        Assert.Equal("MSG11", result.Notification.Code);
         Assert.Equal(($"t{env.Tag}new", "Tên mới", current.Version + 1), (dto.UserName, dto.FullName, dto.Version));
         Assert.Equal([AccountRoles.Dentist], dto.Roles);
         var saved = await env.Reload(a.Id);
@@ -289,10 +289,10 @@ public sealed class AccountServiceTests
         var a = await env.Make(1); var b = await env.Make(2);
         await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Reason = "" }), default), 400, "MSG02");
         await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Reason = new string('a', 501) }), default), 400, "MSG03");
-        await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Roles = [] }), default), 403, "MSG06");
-        await Rejects(() => env.Svc().UpdateAsync(env.NonAdmin, a.Id, Upd(a), default), 403, "MSG06");
+        await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Roles = [] }), default), 403, "MSG05");
+        await Rejects(() => env.Svc().UpdateAsync(env.NonAdmin, a.Id, Upd(a), default), 403, "MSG05");
         await Rejects(() => env.Svc().UpdateAsync(env.Admin, 987654321, Upd(a), default), 404, "MSG01");
-        await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Version = 9 }), default), 409, "MSG111");
+        await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Version = 9 }), default), 409, "MSG41");
         await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { UserName = b.UserName }), default), 409);
         await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Email = b.Email }), default), 409);
         await Rejects(() => env.Svc().UpdateAsync(env.Admin, a.Id, Upd(a, r => r with { Phone = b.Phone }), default), 409);
@@ -307,7 +307,7 @@ public sealed class AccountServiceTests
         var publicUser = new ApplicationUser { UserName = $"pub{env.Tag}", FullName = "Khách", AccountType = "Public", IsActive = true, AssignedRoles = [AccountRoles.Patient], Email = $"pub{env.Tag}@dcms.vn" };
         Assert.True((await CreateTestKit.NewRoleUserManager(env.Db).CreateAsync(publicUser, Password)).Succeeded);
         var dto = await env.Svc().DetailAsync(publicUser.Id, default);
-        await Rejects(() => env.Svc().UpdateAsync(env.Admin, publicUser.Id, Upd(dto, r => r with { Roles = [AccountRoles.Dentist] }), default), 403, "MSG06");
+        await Rejects(() => env.Svc().UpdateAsync(env.Admin, publicUser.Id, Upd(dto, r => r with { Roles = [AccountRoles.Dentist] }), default), 403, "MSG05");
     }
 
     // ================= SetStateAsync =================
@@ -323,14 +323,14 @@ public sealed class AccountServiceTests
         var tracked = await env.Db.Users.SingleAsync(x => x.Id == a.Id); tracked.Sessions.Add(session); await env.Db.SaveChangesAsync();
         _ = user;
         var locked = await env.Svc().SetStateAsync(env.Admin, a.Id, new AccountStateRequest(a.Version, true, "  Vi phạm  "), default);
-        Assert.Equal(("MSG15", false, a.Version + 1), (locked.Notification.Code, locked.Account.IsActive, locked.Account.Version));
+        Assert.Equal(("MSG12", false, a.Version + 1), (locked.Notification.Code, locked.Account.IsActive, locked.Account.Version));
         var saved = await env.Reload(a.Id);
         Assert.NotNull(saved.Sessions.Single().RevokedAt);
         Assert.Equal("REVOKED", saved.Sessions.Single().RefreshTokens.Single().Status);
         var audit = await env.Db.AccountAudits.AsNoTracking().SingleAsync(x => x.TargetId == a.Id && x.Action == "Lock");
         Assert.Equal("Vi phạm", audit.Reason);
         var unlocked = await env.Svc().SetStateAsync(env.Admin, a.Id, new AccountStateRequest(locked.Account.Version, false, "Đã xử lý"), default);
-        Assert.Equal(("MSG16", true), (unlocked.Notification.Code, unlocked.Account.IsActive));
+        Assert.Equal(("MSG13", true), (unlocked.Notification.Code, unlocked.Account.IsActive));
         Assert.Contains(env.Db.AccountAudits.Where(x => x.TargetId == a.Id), x => x.Action == "Unlock");
     }
 
@@ -341,9 +341,9 @@ public sealed class AccountServiceTests
         var a = await env.Make(1);
         await Rejects(() => env.Svc().SetStateAsync(env.Admin, a.Id, new AccountStateRequest(a.Version, true, ""), default), 400, "MSG02");
         await Rejects(() => env.Svc().SetStateAsync(env.Admin, a.Id, new AccountStateRequest(a.Version, true, new string('a', 501)), default), 400, "MSG03");
-        await Rejects(() => env.Svc().SetStateAsync(env.NonAdmin, a.Id, new AccountStateRequest(a.Version, true, "x"), default), 403, "MSG06");
+        await Rejects(() => env.Svc().SetStateAsync(env.NonAdmin, a.Id, new AccountStateRequest(a.Version, true, "x"), default), 403, "MSG05");
         await Rejects(() => env.Svc().SetStateAsync(env.Admin, 987654321, new AccountStateRequest(1, true, "x"), default), 404, "MSG01");
-        await Rejects(() => env.Svc().SetStateAsync(env.Admin, a.Id, new AccountStateRequest(a.Version + 1, true, "x"), default), 409, "MSG111");
+        await Rejects(() => env.Svc().SetStateAsync(env.Admin, a.Id, new AccountStateRequest(a.Version + 1, true, "x"), default), 409, "MSG41");
         Assert.True((await env.Reload(a.Id)).IsActive);
     }
 

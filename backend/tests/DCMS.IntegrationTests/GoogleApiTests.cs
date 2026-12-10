@@ -111,7 +111,7 @@ public sealed class GoogleApiTests(GoogleApiFixture fixture) : IClassFixture<Goo
         var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         Assert.Equal(1, await db.Users.CountAsync(x => x.Email != null && x.Email.ToUpper() == email.ToUpperInvariant()));
         Assert.False((await db.Users.SingleAsync(x => x.Id == local.User.Id)).EmailConfirmed);
-        Assert.False((await db.Users.AsNoTracking().Select(x => x.AuthData).ToListAsync()).Any(x => x.Logins.Any(login => login.Provider == "Google" && login.Key == googleSubject)));
+        Assert.DoesNotContain(await db.Users.AsNoTracking().Select(x => x.AuthData).ToListAsync(), x => x.Logins.Any(login => login.Provider == "Google" && login.Key == googleSubject));
         await fixture.AssertPatientUnchangedAsync();
     }
 
