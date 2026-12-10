@@ -19,14 +19,14 @@ public sealed class PatientLinkReviewService(DcmsDbContext db, UserManager<Appli
     {
         if (page < 1 || pageSize is < 1 or > 100 || page > int.MaxValue / pageSize) Invalid("Phân trang");
         var filter = string.IsNullOrWhiteSpace(status) ? PatientLinkStatus.Pending : status.Trim().ToUpperInvariant();
-        if (filter != "ALL" && !PatientLinkStatus.All.Contains(filter)) Invalid("Trạng thái");
+        if (!PatientLinkRules.FilterValid(filter)) Invalid("Trạng thái");
         if (from > to) Invalid("Khoảng ngày");
         var term = Optional(keyword, "Từ khóa", 100);
 
         var query = from link in db.PatientAccountLinks.AsNoTracking()
                     join user in db.Users.AsNoTracking() on link.AccountId equals user.Id
                     select new { link, user };
-        if (filter != "ALL") query = query.Where(x => x.link.Status == filter);
+        if (filter != PatientLinkRules.AllFilter) query = query.Where(x => x.link.Status == filter);
         if (from is { } start)
         {
             var since = ClinicStartOfDay(start);
@@ -81,7 +81,7 @@ public sealed class PatientLinkReviewService(DcmsDbContext db, UserManager<Appli
 
     public Task<LinkDecisionResult> VerifyAsync(int actorId, int id, VerifyLinkRequest request, CancellationToken ct) => GuardAsync(async () =>
     {
-        var note = Required(request.VerificationNote, "Kết quả đối chiếu", 1000);
+        var note = Required(request.VerificationNote, "Kết quả đối chiếu", PatientLinkRules.VerificationNoteMaxLength);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var employee = await RequireAssistantAsync(actorId, ct);
         var link = await LoadForDecisionAsync(id, request.Version, PatientLinkStatus.Pending, ct);
@@ -90,9 +90,7 @@ public sealed class PatientLinkReviewService(DcmsDbContext db, UserManager<Appli
         // A Patient exists only after first check-in (GBR-016); no record means no link may be approved.
         var patient = await db.Patients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.PatientId, ct)
             ?? throw new BusinessException(400, SystemMessages.Get("MSG14"));
-        if (NormalizeName(patient.FullName) != NormalizeName(link.DeclaredFullName)
-            || (link.DeclaredBirthDate != null && patient.BirthDate != null && link.DeclaredBirthDate != patient.BirthDate)
-            || (link.DeclaredPatientCode != null && !string.Equals(link.DeclaredPatientCode, patient.PatientCode, StringComparison.OrdinalIgnoreCase)))
+        if (!PatientLinkRules.IdentityMatches(link, patient.FullName, patient.BirthDate, patient.PatientCode))
             throw Insufficient();
         if (await db.PatientAccountLinks.AnyAsync(x => x.Status == PatientLinkStatus.Verified
                 && (x.AccountId == link.AccountId || x.PatientId == patient.Id), ct))
@@ -114,9 +112,9 @@ public sealed class PatientLinkReviewService(DcmsDbContext db, UserManager<Appli
 
     public Task<LinkDecisionResult> RejectAsync(int actorId, int id, RejectLinkRequest request, CancellationToken ct) => GuardAsync(async () =>
     {
-        var reason = Required(request.DecisionReason, "Lý do", 500);
-        var note = Optional(request.VerificationNote, "Kết quả đối chiếu", 1000);
-        var publicNote = Optional(request.PublicNote, "Nội dung gửi người dùng", 500);
+        var reason = Required(request.DecisionReason, "Lý do", PatientLinkRules.DecisionReasonMaxLength);
+        var note = Optional(request.VerificationNote, "Kết quả đối chiếu", PatientLinkRules.VerificationNoteMaxLength);
+        var publicNote = Optional(request.PublicNote, "Nội dung gửi người dùng", PatientLinkRules.PublicNoteMaxLength);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var employee = await RequireAssistantAsync(actorId, ct);
         var link = await LoadForDecisionAsync(id, request.Version, PatientLinkStatus.Pending, ct);
@@ -137,8 +135,8 @@ public sealed class PatientLinkReviewService(DcmsDbContext db, UserManager<Appli
 
     public Task<LinkDecisionResult> RevokeAsync(int actorId, int id, RevokeLinkRequest request, CancellationToken ct) => GuardAsync(async () =>
     {
-        var reason = Required(request.DecisionReason, "Lý do", 500);
-        var publicNote = Optional(request.PublicNote, "Nội dung gửi người dùng", 500);
+        var reason = Required(request.DecisionReason, "Lý do", PatientLinkRules.DecisionReasonMaxLength);
+        var publicNote = Optional(request.PublicNote, "Nội dung gửi người dùng", PatientLinkRules.PublicNoteMaxLength);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var employee = await RequireAssistantAsync(actorId, ct);
         var link = await LoadForDecisionAsync(id, request.Version, PatientLinkStatus.Verified, ct);

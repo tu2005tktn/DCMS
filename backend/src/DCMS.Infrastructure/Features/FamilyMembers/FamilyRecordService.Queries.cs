@@ -20,7 +20,7 @@ public sealed partial class FamilyRecordService
     {
         await EnsureDefaultAccessAsync(actor, memberId, ct);
         var row = await db.Set<FamilyRecordAccess>().AsNoTracking().SingleOrDefaultAsync(x => x.OwnerAccountId == actor
-            && x.FamilyMemberId == memberId && x.Status == "Verified" && x.ExpiresAt > clock.GetUtcNow()
+            && x.FamilyMemberId == memberId && x.Status == FamilyAccessStatuses.Verified && x.ExpiresAt > clock.GetUtcNow()
             && x.PatientId != null && x.BranchId != null, ct) ?? throw Denied();
         if (scope != null && !row.Scopes.Contains(scope)) throw Denied();
         if (!await db.Patients.AnyAsync(x => x.Id == row.PatientId && !x.IsArchived, ct)) throw Denied();
@@ -117,9 +117,9 @@ public sealed partial class FamilyRecordService
 
     private IQueryable<ClinicalDocument> Documents(FamilyRecordAccess row) => db.Set<ClinicalDocument>().AsNoTracking().Where(d =>
         d.PatientId == row.PatientId && d.FileState == ClinicalFileStates.Ready
-        && (d.DocumentType == "XRay" || d.DocumentType == "IntraoralPhoto" || d.DocumentType == "LabResult" || d.DocumentType == "Referral" || d.DocumentType == "ConsentForm")
+        && FamilyAccessRules.SharedDocumentTypes.Contains(d.DocumentType)
         && (d.VisitId != null
-            ? db.Visits.Any(v => v.Id == d.VisitId && v.PatientId == row.PatientId && v.BranchId == row.BranchId && v.Status != "Cancelled"
+            ? db.Visits.Any(v => v.Id == d.VisitId && v.PatientId == row.PatientId && v.BranchId == row.BranchId && v.Status != DCMS.Domain.Features.Visits.VisitStatuses.Cancelled
                 && DCMS.Domain.Features.Visits.VisitStatuses.HasConfirmedExamination.Contains(v.Status) && db.Set<VisitExamination>().Any(e => e.VisitId == v.Id))
             : db.TreatmentDossiers.Any(t => t.Id == d.DossierId && t.PatientId == row.PatientId && t.BranchId == row.BranchId
                 && t.State != TreatmentDossierStates.Deleted && t.Items.Any())));

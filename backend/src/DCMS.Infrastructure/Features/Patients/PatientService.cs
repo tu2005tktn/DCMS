@@ -487,7 +487,7 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
         var now = DateTimeOffset.UtcNow;
         var delegated = await (from access in db.Set<DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess>().AsNoTracking()
                                join user in db.Users.AsNoTracking() on access.OwnerAccountId equals user.Id
-                               where access.PatientId == x.Id && access.Status == "Verified"
+                               where access.PatientId == x.Id && access.Status == DCMS.Domain.Features.FamilyMembers.FamilyAccessStatuses.Verified
                                    && (access.ExpiresAt == null || access.ExpiresAt > now)
                                orderby access.Details.DecidedAt descending
                                select new PatientDelegatedLinkInfo(user.UserName!, user.FullName, access.Details.Relationship,

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DCMS.Application.Common;
 using DCMS.Application.Features.FamilyMembers;
 using DCMS.Domain.Features.FamilyMembers;
@@ -13,7 +12,6 @@ namespace DCMS.Infrastructure.Features.FamilyMembers;
 
 public sealed class FamilyMemberService(DcmsDbContext db, TimeProvider clock) : IFamilyMemberService
 {
-    private static readonly string[] Relations = ["Father", "Mother", "Spouse", "Child", "Sibling", "Grandparent", "Other"];
     private static BusinessException Missing() => new(404, new("MSG67", "Không tìm thấy người thân trong danh sách của bạn."));
     private static BusinessException Invalid(string field) => new(400, new("MSG68", $"Thông tin {field} không hợp lệ.") { Field = field });
     private static FamilyMemberDto Dto(FamilyMember member) => new(member.Id, member.FullName, member.Relationship, member.BirthDate, member.Version, member.Gender, member.ContactPhone);
@@ -21,8 +19,8 @@ public sealed class FamilyMemberService(DcmsDbContext db, TimeProvider clock) : 
     {
         var sex = string.IsNullOrWhiteSpace(gender) ? null : gender.Trim().ToUpperInvariant();
         var number = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
-        if (sex != null && sex is not ("MALE" or "FEMALE" or "OTHER")) throw Invalid("gender");
-        if (number != null && !Regex.IsMatch(number, "^0[35789][0-9]{8}$")) throw Invalid("contactPhone");
+        if (sex != null && !FamilyMemberRules.GenderValid(sex)) throw Invalid("gender");
+        if (number != null && !FamilyMemberRules.PhoneValid(number)) throw Invalid("contactPhone");
         return (sex, number);
     }
     private static void RequireContact(string? gender, string? phone)
@@ -39,9 +37,9 @@ public sealed class FamilyMemberService(DcmsDbContext db, TimeProvider clock) : 
     {
         if (key == Guid.Empty) throw Invalid("requestKey");
         var clean = name?.Trim() ?? "";
-        if (clean.Length is < 1 or > 100) throw Invalid("fullName");
-        if (!Relations.Contains(relation)) throw Invalid("relationship");
-        if (birth > ClinicTime.DateOf(clock.GetUtcNow())) throw Invalid("birthDate");
+        if (!FamilyMemberRules.FullNameValid(clean)) throw Invalid("fullName");
+        if (!FamilyRelationships.All.Contains(relation)) throw Invalid("relationship");
+        if (!FamilyMemberRules.BirthDateValid(birth, ClinicTime.DateOf(clock.GetUtcNow()))) throw Invalid("birthDate");
         return clean;
     }
     private IQueryable<FamilyMember> Owned(int actor) => db.Set<FamilyMember>().Where(x => x.OwnerAccountId == actor);

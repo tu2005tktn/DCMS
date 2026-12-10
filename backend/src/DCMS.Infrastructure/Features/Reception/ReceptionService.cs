@@ -9,6 +9,8 @@ using DCMS.Application.Features.Scheduling;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Common;
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Features.FamilyMembers;
+using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Visits;
 using DCMS.Infrastructure.Features.Accounts;
@@ -307,9 +309,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
                 var note = $"Đã đối chiếu danh tính trực tiếp tại quầy khi tiếp nhận lịch {a.Code}.";
                 if (pending != null)
                 {
-                    var matchesPending = PatientLinkSupport.NormalizeName(pending.DeclaredFullName) == normalizedPatientName
-                        && (pending.DeclaredBirthDate == null || patient.BirthDate == null || pending.DeclaredBirthDate == patient.BirthDate)
-                        && (pending.DeclaredPatientCode == null || string.Equals(pending.DeclaredPatientCode, patient.PatientCode, StringComparison.OrdinalIgnoreCase));
+                    var matchesPending = PatientLinkRules.IdentityMatches(pending, patient.FullName, patient.BirthDate, patient.PatientCode);
                     if (matchesPending)
                     {
                         var before = PatientLinkSupport.Snapshot(pending);
@@ -383,35 +383,26 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
             var history = await db.Set<DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess>()
                 .Where(x => x.FamilyMemberId == member.Id && x.OwnerAccountId == booker.Id)
                 .ToArrayAsync(ct);
-            if (history.Any(x => x.Status != "Pending")) return;
+            if (!FamilyAccessRules.DefaultGrantAllowed(history)) return;
             if (PatientLinkSupport.NormalizeName(member.FullName) != normalizedPatientName
                 || (member.BirthDate.HasValue && member.BirthDate != patient.BirthDate)) return;
 
             var pendingAccess = history.SingleOrDefault();
-            if (pendingAccess != null && (pendingAccess.DeclaredFullName != member.FullName
-                || pendingAccess.DeclaredBirthDate != member.BirthDate
-                || (pendingAccess.DeclaredPatientCode != null && !pendingAccess.DeclaredPatientCode.Equals(patient.PatientCode, StringComparison.OrdinalIgnoreCase))))
+            if (pendingAccess != null && !FamilyAccessRules.PendingFits(pendingAccess, member, patient.PatientCode))
                 return;
 
             var row = pendingAccess ?? new DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess
             {
                 FamilyMemberId = member.Id,
                 OwnerAccountId = booker.Id,
-                Code = "FA-" + Guid.NewGuid().ToString("N").ToUpperInvariant(),
+                Code = FamilyAccessRules.NewCode(),
                 DeclaredFullName = member.FullName,
                 DeclaredBirthDate = member.BirthDate,
                 Relationship = member.Relationship,
                 RequestedAt = now
             };
             if (pendingAccess == null) db.Add(row); else row.Version++;
-            row.PatientId = patient.Id;
-            row.BranchId = a.BranchId;
-            row.Status = "Verified";
-            row.Scopes = [.. DCMS.Domain.Features.FamilyMembers.FamilyRecordScopes.All];
-            row.ExpiresAt = now.AddDays(365);
-            row.DecidedAt = now;
-            row.DecidedBy = actorId;
-            row.SharingBasis = "DefaultFamilyBooking";
+            FamilyAccessRules.GrantDefault(row, patient.Id, a.BranchId, actorId, now);
             row.VerificationNote = $"Liên kết mặc định từ lịch đặt hộ {a.Id} và lượt tiếp nhận {visit.Id}; không ghi nhận xác minh đồng ý riêng.";
             row.PublicNote = "Bạn được xem hồ sơ người thân mặc định từ lịch đặt hộ đã được phòng khám tiếp nhận.";
             db.Add(new DCMS.Domain.Features.FamilyMembers.FamilyRecordAudit

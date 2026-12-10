@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Domain.Features.PatientLinks;
@@ -40,15 +38,7 @@ internal static class PatientLinkSupport
     public static string NewRequestCode(DateTimeOffset now) =>
         $"LK-{now.ToOffset(ClinicOffset):yyMMdd}-{RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6)}";
 
-    // Name comparison ignores case, Vietnamese diacritics and repeated whitespace [PROPOSED].
-    public static string NormalizeName(string value)
-    {
-        var decomposed = value.Trim().Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(decomposed.Length);
-        foreach (var c in decomposed)
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) builder.Append(char.ToUpperInvariant(c));
-        return string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-    }
+    public static string NormalizeName(string value) => PatientLinkRules.NormalizeName(value);
 
     public static SystemMessage? PublicResult(string status) => status switch
     {

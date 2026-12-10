@@ -1,6 +1,8 @@
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Examinations;
+using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Finance;
+using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Treatment;
 using Xunit;
 
@@ -846,4 +848,170 @@ public sealed class RulesMethodTests
     public void AiAnalyzable_UT_RUL_301_only_xray_images() =>
         Assert.Equal((true, false, false), (ClinicalDocumentRules.AiAnalyzable("XRay", "image/png"),
             ClinicalDocumentRules.AiAnalyzable("XRay", "application/pdf"), ClinicalDocumentRules.AiAnalyzable("IntraoralPhoto", "image/jpeg")));
+
+    // ---------- FamilyMemberRules ----------
+    [Theory]
+    [InlineData("UT-RUL-302 Số di động hợp lệ", "0912345678", true)]
+    [InlineData("UT-RUL-303 Đầu số 02 (cố định)", "0212345678", false)]
+    [InlineData("UT-RUL-304 Thiếu một chữ số", "091234567", false)]
+    [InlineData("UT-RUL-305 Có dấu cách", "091 234 5678", false)]
+    public void FamilyPhoneValid(string caseName, string phone, bool expected) =>
+        Assert.Equal(expected, FamilyMemberRules.PhoneValid(phone));
+
+    [Fact]
+    public void FamilyMember_UT_RUL_306_name_gender_and_birth_date()
+    {
+        var today = new DateOnly(2030, 1, 10);
+        Assert.True(FamilyMemberRules.FullNameValid(new string('a', FamilyMemberRules.FullNameMaxLength)));
+        Assert.False(FamilyMemberRules.FullNameValid(""));
+        Assert.False(FamilyMemberRules.FullNameValid(new string('a', FamilyMemberRules.FullNameMaxLength + 1)));
+        Assert.True(FamilyMemberRules.GenderValid("FEMALE"));
+        Assert.False(FamilyMemberRules.GenderValid("female"));
+        Assert.True(FamilyMemberRules.BirthDateValid(null, today));
+        Assert.True(FamilyMemberRules.BirthDateValid(today, today));
+        Assert.False(FamilyMemberRules.BirthDateValid(today.AddDays(1), today));
+    }
+
+    // ---------- FamilyAccessStatuses / FamilyAccessRules ----------
+    [Theory]
+    [InlineData("UT-RUL-307 Đang chờ thì rút", "Pending", "Withdrawn")]
+    [InlineData("UT-RUL-308 Đã cấp thì thu hồi", "Verified", "Revoked")]
+    public void FamilyAccessEnded(string caseName, string status, string expected) =>
+        Assert.Equal(expected, FamilyAccessStatuses.Ended(status));
+
+    [Theory]
+    [InlineData("UT-RUL-309 Quyền còn hạn", "Verified", 1, "Verified")]
+    [InlineData("UT-RUL-310 Quyền hết hạn đúng lúc này", "Verified", 0, "Expired")]
+    [InlineData("UT-RUL-311 Yêu cầu đang chờ không hết hạn", "Pending", -1, "Pending")]
+    public void FamilyAccessShownStatus(string caseName, string status, int hoursLeft, string expected) =>
+        Assert.Equal(expected, FamilyAccessRules.ShownStatus(status, Now.AddHours(hoursLeft), Now));
+
+    [Fact]
+    public void FamilyAccess_UT_RUL_312_scopes_expiry_and_sharing_basis()
+    {
+        Assert.True(FamilyAccessRules.ScopesValid(["Examinations", "Documents"]));
+        Assert.False(FamilyAccessRules.ScopesValid([]));
+        Assert.False(FamilyAccessRules.ScopesValid(["Billing"]));
+        Assert.True(FamilyAccessRules.ExpiryValid(Now.AddDays(FamilyAccessRules.MaxGrantDays), Now));
+        Assert.False(FamilyAccessRules.ExpiryValid(Now.AddDays(FamilyAccessRules.MaxGrantDays).AddSeconds(1), Now));
+        Assert.False(FamilyAccessRules.ExpiryValid(Now, Now));
+        Assert.True(FamilySharingBases.StaffMayRecord("LegalRepresentative"));
+        Assert.False(FamilySharingBases.StaffMayRecord(FamilySharingBases.DefaultFamilyBooking));
+    }
+
+    private static (FamilyRecordAccess Request, FamilyMember Member) FamilyRequest(string? code = null, DateOnly? birth = null) =>
+        (new FamilyRecordAccess { DeclaredFullName = "Nguyễn Văn Bé", DeclaredBirthDate = birth, DeclaredPatientCode = code },
+         new FamilyMember { FullName = "Nguyễn Văn Bé", BirthDate = birth });
+
+    [Fact]
+    public void FamilyPatientMatches_UT_RUL_313_ignores_case_diacritics_and_code_case()
+    {
+        var (request, member) = FamilyRequest("bn-001", new DateOnly(2020, 5, 1));
+        Assert.True(FamilyAccessRules.PatientMatches(request, member, "nguyen  van be", new DateOnly(2020, 5, 1), "BN-001"));
+    }
+
+    [Fact]
+    public void FamilyPatientMatches_UT_RUL_314_declared_birth_date_must_match_even_when_patient_has_none()
+    {
+        var (request, member) = FamilyRequest(birth: new DateOnly(2020, 5, 1));
+        Assert.False(FamilyAccessRules.PatientMatches(request, member, "Nguyễn Văn Bé", null, "BN-001"));
+        var (undated, undatedMember) = FamilyRequest();
+        Assert.True(FamilyAccessRules.PatientMatches(undated, undatedMember, "Nguyễn Văn Bé", new DateOnly(2020, 5, 1), "BN-001"));
+    }
+
+    [Fact]
+    public void FamilyPatientMatches_UT_RUL_315_relative_edited_after_request_does_not_match()
+    {
+        var (request, member) = FamilyRequest();
+        member.FullName = "Nguyễn Văn Bê";
+        Assert.False(FamilyAccessRules.PatientMatches(request, member, "Nguyễn Văn Bé", null, "BN-001"));
+    }
+
+    [Fact]
+    public void FamilyDefaultGrant_UT_RUL_316_only_over_pending_history_and_matching_request()
+    {
+        Assert.True(FamilyAccessRules.DefaultGrantAllowed([]));
+        Assert.True(FamilyAccessRules.DefaultGrantAllowed([new FamilyRecordAccess()]));
+        Assert.False(FamilyAccessRules.DefaultGrantAllowed([new FamilyRecordAccess(), new FamilyRecordAccess { Status = FamilyAccessStatuses.Rejected }]));
+        var (request, member) = FamilyRequest("BN-001");
+        Assert.True(FamilyAccessRules.PendingFits(request, member, "bn-001"));
+        Assert.False(FamilyAccessRules.PendingFits(request, member, "BN-002"));
+    }
+
+    [Fact]
+    public void FamilyDefaultGrant_UT_RUL_317_grants_every_scope_for_a_year()
+    {
+        var row = new FamilyRecordAccess();
+        FamilyAccessRules.GrantDefault(row, 7, 2, 99, Now);
+        Assert.Equal((FamilyAccessStatuses.Verified, 7, 2, 99, Now.AddDays(365), "DefaultFamilyBooking"),
+            (row.Status, row.PatientId!.Value, row.BranchId!.Value, row.DecidedBy!.Value, row.ExpiresAt!.Value, row.SharingBasis));
+        Assert.Equal(FamilyRecordScopes.All, row.Scopes);
+        Assert.NotSame(FamilyRecordScopes.All, row.Scopes);
+    }
+
+    // ---------- PatientLinkRules ----------
+    [Theory]
+    [InlineData("UT-RUL-318 Bỏ dấu, chữ đ và khoảng trắng thừa", "  Đặng   thị Hồng ", "DANG THI HONG")]
+    [InlineData("UT-RUL-319 Đã chuẩn hóa thì giữ nguyên", "LE MINH", "LE MINH")]
+    public void NormalizeName(string caseName, string value, string expected) =>
+        Assert.Equal(expected, PatientLinkRules.NormalizeName(value));
+
+    [Theory]
+    [InlineData("UT-RUL-320 Chưa có yêu cầu", null, "NOT_LINKED", true)]
+    [InlineData("UT-RUL-321 Chỉ có yêu cầu đã rút", "WITHDRAWN", "NOT_LINKED", true)]
+    [InlineData("UT-RUL-322 Đang chờ duyệt", "PENDING", "PENDING", false)]
+    [InlineData("UT-RUL-323 Đã liên kết", "VERIFIED", "VERIFIED", false)]
+    [InlineData("UT-RUL-324 Bị từ chối thì gửi lại được", "REJECTED", "REJECTED", true)]
+    public void LinkOverview(string caseName, string? current, string expectedStatus, bool canSubmit)
+    {
+        var status = PatientLinkRules.OverviewStatus(current);
+        Assert.Equal((expectedStatus, canSubmit), (status, PatientLinkRules.CanSubmit(status)));
+    }
+
+    [Fact]
+    public void Link_UT_RUL_325_birth_date_code_and_filter()
+    {
+        var today = new DateOnly(2030, 1, 10);
+        Assert.True(PatientLinkRules.BirthDateValid(new DateOnly(1900, 1, 1), today));
+        Assert.False(PatientLinkRules.BirthDateValid(new DateOnly(1899, 12, 31), today));
+        Assert.False(PatientLinkRules.BirthDateValid(today.AddDays(1), today));
+        Assert.True(PatientLinkRules.PatientCodeValid("BN-0001_a"));
+        Assert.False(PatientLinkRules.PatientCodeValid("BN 0001"));
+        Assert.True(PatientLinkRules.FilterValid("ALL"));
+        Assert.True(PatientLinkRules.FilterValid("REVOKED"));
+        Assert.False(PatientLinkRules.FilterValid("NOT_LINKED"));
+    }
+
+    [Fact]
+    public void Link_UT_RUL_326_decision_time_and_public_note_follow_status()
+    {
+        var link = new PatientAccountLink { ReviewedAt = Now, RevokedAt = Now.AddDays(1), WithdrawnAt = Now.AddDays(2) };
+        link.Status = PatientLinkStatus.Revoked;
+        Assert.Equal(Now.AddDays(1), PatientLinkRules.DecidedAt(link));
+        link.Status = PatientLinkStatus.Withdrawn;
+        Assert.Equal(Now.AddDays(2), PatientLinkRules.DecidedAt(link));
+        link.Status = PatientLinkStatus.Rejected;
+        Assert.Equal(Now, PatientLinkRules.DecidedAt(link));
+        Assert.Equal((true, false), (PatientLinkRules.PublicNoteShown(PatientLinkStatus.Rejected), PatientLinkRules.PublicNoteShown(PatientLinkStatus.Withdrawn)));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-327 Khớp tên bỏ dấu, không khai ngày sinh", null, null, true)]
+    [InlineData("UT-RUL-328 Hồ sơ chưa có ngày sinh thì bỏ qua", "1990-05-12", null, true)]
+    [InlineData("UT-RUL-329 Ngày sinh khác nhau", "1990-05-12", "1990-05-13", false)]
+    public void LinkIdentityMatches(string caseName, string? declaredBirth, string? patientBirth, bool expected)
+    {
+        var link = new PatientAccountLink { DeclaredFullName = "nguyen van an",
+            DeclaredBirthDate = declaredBirth == null ? null : DateOnly.Parse(declaredBirth) };
+        Assert.Equal(expected, PatientLinkRules.IdentityMatches(link, "Nguyễn Văn An",
+            patientBirth == null ? null : DateOnly.Parse(patientBirth), "BN-DEMO-0001"));
+    }
+
+    [Fact]
+    public void LinkIdentityMatches_UT_RUL_330_declared_code_compared_ignoring_case()
+    {
+        var link = new PatientAccountLink { DeclaredFullName = "Nguyễn Văn An", DeclaredPatientCode = "bn-demo-0001" };
+        Assert.True(PatientLinkRules.IdentityMatches(link, "Nguyễn Văn An", null, "BN-DEMO-0001"));
+        Assert.False(PatientLinkRules.IdentityMatches(link, "Nguyễn Văn An", null, "BN-DEMO-0002"));
+    }
 }
