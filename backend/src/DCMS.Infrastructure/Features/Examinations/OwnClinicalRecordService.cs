@@ -33,7 +33,7 @@ public sealed class OwnClinicalRecordService(DcmsDbContext db, IClinicalDocument
         db.Investigations.Where(o => o.VisitId == visitId).Select(o => o.Id);
 
     private IQueryable<ClinicalDocument> ReadyDocuments(int patientId) =>
-        db.Set<ClinicalDocument>().AsNoTracking().Where(d => d.PatientId == patientId && d.FileState == "Ready");
+        db.Set<ClinicalDocument>().AsNoTracking().Where(d => d.PatientId == patientId && d.FileState == ClinicalFileStates.Ready);
 
     private IQueryable<OwnVisitRow> Visits(int patientId) =>
         from v in db.Visits.AsNoTracking()
@@ -47,7 +47,7 @@ public sealed class OwnClinicalRecordService(DcmsDbContext db, IClinicalDocument
                 ? db.Set<VisitAudit>().Where(a => a.VisitId == v.Id && a.Action == "CompleteVisit").Select(a => (DateTimeOffset?)a.OccurredAt).Min()
                 : null,
             Version = db.Set<VisitAudit>().Count(a => a.VisitId == v.Id && SaveActions.Contains(a.Action)),
-            DocumentCount = db.Set<ClinicalDocument>().Count(x => x.PatientId == patientId && x.FileState == "Ready"
+            DocumentCount = db.Set<ClinicalDocument>().Count(x => x.PatientId == patientId && x.FileState == ClinicalFileStates.Ready
                 && (x.VisitId == v.Id || db.Investigations.Any(o => o.VisitId == v.Id && o.Id == x.Metadata.InvestigationId))),
             HasPrescription = false };
 
@@ -105,9 +105,9 @@ public sealed class OwnClinicalRecordService(DcmsDbContext db, IClinicalDocument
     // A result is shown only after the dentist has reviewed it.
     internal static async Task<OwnInvestigation[]> InvestigationsAsync(DcmsDbContext db, Guid visitId, CancellationToken ct)
     {
-        var orders = await db.Investigations.AsNoTracking().Where(o => o.VisitId == visitId && o.State != "Cancelled")
+        var orders = await db.Investigations.AsNoTracking().Where(o => o.VisitId == visitId && o.State != InvestigationStates.Cancelled)
             .OrderBy(o => o.CreatedAt).ThenBy(o => o.Id).ToArrayAsync(ct);
-        return orders.Select(o => o.State == "Reviewed"
+        return orders.Select(o => o.State == InvestigationStates.Reviewed
             ? new OwnInvestigation(o.Id, o.Kind, o.Name, o.Region, o.State, o.ResultText, o.Interpretation, o.ReviewedAt)
             : new OwnInvestigation(o.Id, o.Kind, o.Name, o.Region, o.State, null, null, null)).ToArray();
     }

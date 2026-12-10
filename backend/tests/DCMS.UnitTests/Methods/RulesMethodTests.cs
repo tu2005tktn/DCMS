@@ -1,4 +1,5 @@
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Features.Examinations;
 using DCMS.Domain.Features.Finance;
 using DCMS.Domain.Features.Treatment;
 using Xunit;
@@ -708,4 +709,141 @@ public sealed class RulesMethodTests
     [Fact]
     public void ForfeitReasonValid_UT_RUL_250_up_to_500_characters() =>
         Assert.Equal((true, false), (PaymentRules.ForfeitReasonValid(new string('a', 500)), PaymentRules.ForfeitReasonValid(new string('a', 501))));
+
+    // ---------- DentalChart (sơ đồ răng FDI) ----------
+    [Theory]
+    [InlineData("UT-RUL-251 Răng vĩnh viễn 11", 11, true)]
+    [InlineData("UT-RUL-252 Răng vĩnh viễn 48", 48, true)]
+    [InlineData("UT-RUL-253 Răng sữa 85", 85, true)]
+    [InlineData("UT-RUL-254 Răng sữa không có số 6", 56, false)]
+    [InlineData("UT-RUL-255 Vị trí 9 không tồn tại", 19, false)]
+    [InlineData("UT-RUL-256 Phần tư 9 không tồn tại", 91, false)]
+    [InlineData("UT-RUL-257 Số 0", 10, false)]
+    public void IsTooth(string caseName, int tooth, bool expected) =>
+        Assert.Equal(expected, DCMS.Domain.Common.DentalChart.IsTooth(tooth));
+
+    [Fact]
+    public void SurfacesValid_UT_RUL_258_need_a_tooth_and_known_distinct_surfaces()
+    {
+        Assert.True(DCMS.Domain.Common.DentalChart.SurfacesValid(null, null));
+        Assert.True(DCMS.Domain.Common.DentalChart.SurfacesValid(null, []));
+        Assert.True(DCMS.Domain.Common.DentalChart.SurfacesValid(16, ["O", "M"]));
+        Assert.False(DCMS.Domain.Common.DentalChart.SurfacesValid(null, ["O"]));
+        Assert.False(DCMS.Domain.Common.DentalChart.SurfacesValid(16, ["O", "O"]));
+        Assert.False(DCMS.Domain.Common.DentalChart.SurfacesValid(16, ["X"]));
+    }
+
+    // ---------- ExaminationRules (phiếu khám) ----------
+    [Fact]
+    public void DiagnosisListValid_UT_RUL_259_limits_and_duplicates()
+    {
+        Assert.True(ExaminationRules.DiagnosisListValid(null));
+        Assert.True(ExaminationRules.DiagnosisListValid(["Sâu răng", "Viêm nướu"]));
+        Assert.False(ExaminationRules.DiagnosisListValid(["Sâu răng", " sâu răng "]));
+        Assert.False(ExaminationRules.DiagnosisListValid(["Sâu răng", "  "]));
+        Assert.False(ExaminationRules.DiagnosisListValid(Enumerable.Range(1, 31).Select(i => $"Chẩn đoán {i}").ToArray()));
+        Assert.False(ExaminationRules.DiagnosisListValid([new string('a', 2500), new string('b', 2500)]));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-260 Đang chờ khám", "Queued", false, null, "start")]
+    [InlineData("UT-RUL-261 Đang khám", "InProgress", false, null, "save,confirm")]
+    [InlineData("UT-RUL-262 Đã xác nhận khám", "ExaminationConfirmed", true, null, "amend,complete")]
+    [InlineData("UT-RUL-263 Xong lượt, chuyển điều trị", "Completed", true, "ProceedToTreatment", "handoff,amend")]
+    [InlineData("UT-RUL-264 Xong lượt, chỉ tư vấn", "Completed", true, "ConsultationOnly", "amend")]
+    [InlineData("UT-RUL-265 Xong lượt nhưng không có phiếu", "Completed", false, null, "")]
+    [InlineData("UT-RUL-266 Lượt đã hủy", "Cancelled", true, null, "")]
+    public void ExaminationActions(string caseName, string status, bool hasExamination, string? disposition, string expected) =>
+        Assert.Equal(expected, string.Join(",", ExaminationRules.Actions(status, hasExamination, disposition)));
+
+    [Theory]
+    [InlineData("UT-RUL-267 Đã xác nhận khám", "ExaminationConfirmed", null, true)]
+    [InlineData("UT-RUL-268 Xong lượt, chuyển điều trị", "Completed", "ProceedToTreatment", true)]
+    [InlineData("UT-RUL-269 Xong lượt, hẹn tái khám", "Completed", "FollowUp", false)]
+    [InlineData("UT-RUL-270 Đang khám", "InProgress", "ProceedToTreatment", false)]
+    public void HandoffAllowed(string caseName, string status, string? disposition, bool expected) =>
+        Assert.Equal(expected, ExaminationRules.HandoffAllowed(status, disposition));
+
+    [Theory]
+    [InlineData("UT-RUL-271 Có bệnh sử", "Present", "Tiểu đường", "Mild", true)]
+    [InlineData("UT-RUL-272 Trạng thái để trống", "", null, null, true)]
+    [InlineData("UT-RUL-273 Trạng thái lạ", "Maybe", null, null, false)]
+    [InlineData("UT-RUL-274 Mức độ lạ", "Present", null, "Extreme", false)]
+    public void FactValid(string caseName, string? state, string? detail, string? severity, bool expected) =>
+        Assert.Equal(expected, ExaminationRules.FactValid(state, detail, null, severity));
+
+    // ---------- InvestigationRules (chỉ định cận lâm sàng) ----------
+    [Theory]
+    [InlineData("UT-RUL-275 Đã đặt, cần cho chẩn đoán", true, "Ordered", true)]
+    [InlineData("UT-RUL-276 Có kết quả nhưng chưa đọc", true, "ResultAvailable", true)]
+    [InlineData("UT-RUL-277 Đã đọc", true, "Reviewed", false)]
+    [InlineData("UT-RUL-278 Đã hủy", true, "Cancelled", false)]
+    [InlineData("UT-RUL-279 Không bắt buộc cho chẩn đoán", false, "Ordered", false)]
+    public void BlocksDiagnosis(string caseName, bool required, string state, bool expected) =>
+        Assert.Equal(expected, InvestigationRules.BlocksDiagnosis(required, state));
+
+    [Theory]
+    [InlineData("UT-RUL-280 Hợp lệ", "XRay", "Phim quanh chóp", "Răng 16", "Đau", true)]
+    [InlineData("UT-RUL-281 Loại lạ", "Ultrasound", "Siêu âm", null, "Đau", false)]
+    [InlineData("UT-RUL-282 Thiếu tên", "Lab", " ", null, "Đau", false)]
+    [InlineData("UT-RUL-283 Thiếu lý do", "Lab", "Công thức máu", null, "", false)]
+    public void OrderValid(string caseName, string kind, string? name, string? region, string? reason, bool expected) =>
+        Assert.Equal(expected, InvestigationRules.OrderValid(kind, name, region, reason));
+
+    private static readonly string[] AllGrants = ["documents.upload", "investigations.results.receive", "examinations.manage"];
+
+    [Theory]
+    [InlineData("UT-RUL-284 Trợ lý, chỉ định mới", "Ordered", true, false, true, "upload,result")]
+    [InlineData("UT-RUL-285 Bác sĩ của lượt, chỉ định mới", "Ordered", true, true, true, "upload,result,cancel")]
+    [InlineData("UT-RUL-286 Bác sĩ của lượt, có kết quả", "ResultAvailable", true, true, true, "review,cancel")]
+    [InlineData("UT-RUL-287 Bác sĩ khác", "ResultAvailable", true, false, false, "")]
+    [InlineData("UT-RUL-288 Lượt đã đóng", "Ordered", false, true, true, "")]
+    [InlineData("UT-RUL-289 Đã đọc", "Reviewed", true, true, true, "")]
+    public void InvestigationActions(string caseName, string state, bool visitOpen, bool own, bool mayEnterResult, string expected) =>
+        Assert.Equal(expected, string.Join(",", InvestigationRules.Actions(state, visitOpen, own, mayEnterResult, AllGrants)));
+
+    [Fact]
+    public void InvestigationActions_UT_RUL_290_follow_the_grants() =>
+        Assert.Equal("result", string.Join(",", InvestigationRules.Actions("Ordered", true, true, true, ["investigations.results.receive"])));
+
+    // ---------- ClinicalDocumentRules (tệp lâm sàng) ----------
+    private static readonly byte[] Jpeg = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0xff, 0xd9];
+    private static readonly byte[] Pdf = System.Text.Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n%%EOF");
+
+    [Fact]
+    public void FileProblem_UT_RUL_291_accepts_matching_type_extension_and_signature()
+    {
+        Assert.Null(ClinicalDocumentRules.FileProblem("phim.jpg", "image/jpeg", Jpeg));
+        Assert.Null(ClinicalDocumentRules.FileProblem("PHIM.JPEG", "image/jpeg", Jpeg));
+        Assert.Null(ClinicalDocumentRules.FileProblem("ketqua.pdf", "application/pdf", Pdf));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-292 Đuôi không khớp MIME", "phim.png", "image/jpeg", ClinicalFileProblem.TypeMismatch)]
+    [InlineData("UT-RUL-293 Nội dung không phải PDF", "phim.pdf", "application/pdf", ClinicalFileProblem.TypeMismatch)]
+    [InlineData("UT-RUL-294 MIME không hỗ trợ", "phim.gif", "image/gif", ClinicalFileProblem.TypeMismatch)]
+    [InlineData("UT-RUL-295 Tên có đường dẫn", "../phim.jpg", "image/jpeg", ClinicalFileProblem.EmptyTooLargeOrBadName)]
+    public void FileProblem(string caseName, string fileName, string contentType, ClinicalFileProblem expected) =>
+        Assert.Equal((ClinicalFileProblem?)expected, ClinicalDocumentRules.FileProblem(fileName, contentType, Jpeg));
+
+    [Fact]
+    public void FileProblem_UT_RUL_296_rejects_empty_and_oversized_files()
+    {
+        Assert.Equal((ClinicalFileProblem?)ClinicalFileProblem.EmptyTooLargeOrBadName, ClinicalDocumentRules.FileProblem("a.jpg", "image/jpeg", []));
+        Assert.Equal((ClinicalFileProblem?)ClinicalFileProblem.EmptyTooLargeOrBadName,
+            ClinicalDocumentRules.FileProblem("a.jpg", "image/jpeg", new byte[ClinicalDocumentRules.MaxBytes + 1]));
+    }
+
+    [Theory]
+    [InlineData("UT-RUL-297 Lượt đang chờ", "Queued", true)]
+    [InlineData("UT-RUL-298 Đã xác nhận khám", "ExaminationConfirmed", true)]
+    [InlineData("UT-RUL-299 Đã xong lượt", "Completed", false)]
+    [InlineData("UT-RUL-300 Đã hủy lượt", "Cancelled", false)]
+    public void VisitAcceptsUpload(string caseName, string status, bool expected) =>
+        Assert.Equal(expected, ClinicalDocumentRules.VisitAcceptsUpload(status));
+
+    [Fact]
+    public void AiAnalyzable_UT_RUL_301_only_xray_images() =>
+        Assert.Equal((true, false, false), (ClinicalDocumentRules.AiAnalyzable("XRay", "image/png"),
+            ClinicalDocumentRules.AiAnalyzable("XRay", "application/pdf"), ClinicalDocumentRules.AiAnalyzable("IntraoralPhoto", "image/jpeg")));
 }

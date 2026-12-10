@@ -25,7 +25,7 @@ public sealed class InvestigationOrder
     public string? Region { get; set; }
     public string Reason { get; set; } = "";
     public bool RequiredForDiagnosis { get; set; } = true;
-    public string State { get; set; } = "Ordered";
+    public string State { get; set; } = InvestigationStates.Ordered;
     public string? ResultText { get; set; }
     public string ResultDocumentIdsJson { get; set; } = "[]";
     public string? Interpretation { get; set; }

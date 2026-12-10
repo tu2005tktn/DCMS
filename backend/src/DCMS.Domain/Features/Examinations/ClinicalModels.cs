@@ -34,7 +34,7 @@ public sealed class ClinicalDocument
     public string ContentType { get; set; } = "";
     public string DocumentType { get; set; } = "Other";
     public DateOnly SourceDate { get; set; }
-    public string FileState { get; set; } = "PendingScan";
+    public string FileState { get; set; } = ClinicalFileStates.PendingScan;
     public int UploaderId { get; set; }
     public DateTimeOffset UploadedAt { get; set; }
     public int Version { get; set; } = 1;

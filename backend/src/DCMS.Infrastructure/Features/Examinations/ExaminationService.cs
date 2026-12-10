@@ -11,6 +11,7 @@ using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using static DCMS.Infrastructure.Features.Examinations.ClinicalAccess;
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Examinations;
@@ -60,19 +61,15 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
         var responsible = own && await access.BranchAsync(actorId, v.BranchId, false, ct) || !own && await access.ActsForAsync(actorId, v, ct);
         var state = await permissions.ResolveAsync(actorId, ct);
         var canWrite = responsible && state.Permissions.Contains("examinations.manage");
-        string[] actions = canWrite ? v.Status == VisitStatuses.Queued ? ["start"]
-            : v.Status == VisitStatuses.InProgress ? ["save", "confirm"]
-            : row != null && v.Status == VisitStatuses.ExaminationConfirmed ? ["amend", "complete"]
-            : row != null && v.Status == VisitStatuses.Completed ? (Dto(row, v.Status).Content.Disposition == "ProceedToTreatment" ? ["handoff", "amend"] : ["amend"]) : [] : [];
+        string[] actions = canWrite
+            ? ExaminationRules.Actions(v.Status, row != null, row == null ? null : Dto(row, v.Status).Content.Disposition)
+            : [];
         var visitResult = await reception.VisitAsync(actorId, visitId, ct, clinical: true);
         var today = ClinicTime.DateOf(clock.GetUtcNow());
-        int? age = null;
-        if (patient.BirthDate is { } birth && birth <= today) {
-            var years = today.Year - birth.Year;
-            age = birth.AddYears(years) > today ? years - 1 : years;
-        }
+        // No age for a birth date in the future (bad data); see PatientRules.AgeOn.
+        int? age = patient.BirthDate is { } birth && birth <= today ? PatientRules.AgeOn(birth, today) : null;
         var orders = (await investigations.ListAsync(actorId,visitId,ct)).Items;
-        if(orders.Any(x=>x.RequiredForDiagnosis && x.State is not ("Reviewed" or "Cancelled"))) actions = actions.Where(x=>x!="handoff").ToArray();
+        if(orders.Any(x=>InvestigationRules.BlocksDiagnosis(x.RequiredForDiagnosis, x.State))) actions = actions.Where(x=>x!="handoff").ToArray();
         if (!state.Permissions.Contains("treatment.dossiers.create")) actions = actions.Where(x => x != "handoff").ToArray();
         if (responsible && VisitStatuses.Open.Contains(v.Status) && state.Permissions.Contains("prescriptions.manage")) actions = [..actions, "prescribe"];
         var examinationVersion = await db.Set<VisitAudit>().CountAsync(x => x.VisitId == visitId && SaveActions.Contains(x.Action), ct);
@@ -112,7 +109,7 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
         if (action == "Complete") {
             var request = (CompleteExaminationVisit)payload;
             if (!request.WorkReviewed || e == null || v.Status != VisitStatuses.ExaminationConfirmed || a.Status != AppointmentStatuses.InProgress) throw new BusinessException(409, SystemMessages.Get("MSG56", field: "hoàn tất phiếu khám và kiểm tra công việc trước khi kết thúc lượt"));
-            if (await db.Investigations.AnyAsync(x => x.VisitId == visitId && x.State != "Reviewed" && x.State != "Cancelled", ct))
+            if (await db.Investigations.AnyAsync(x => x.VisitId == visitId && x.State != InvestigationStates.Reviewed && x.State != InvestigationStates.Cancelled, ct))
                 throw new BusinessException(409, SystemMessages.Get("MSG56",field:"còn chỉ định cận lâm sàng chưa được bác sĩ đọc hoặc hủy") with { Field = "investigations" });
             var content = Dto(e, v.Status).Content;
             if (!HasDiagnosis(content) || string.IsNullOrWhiteSpace(content.Disposition)) throw new BusinessException(409, SystemMessages.Get("MSG56", field: "phiếu khám còn thiếu chẩn đoán hoặc hướng xử trí"));
@@ -124,9 +121,9 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
             if (action == "Amend") {
                 var amendment = (AmendExamination)payload;
                 if (e == null || !VisitStatuses.HasConfirmedExamination.Contains(v.Status)) throw Error("MSG34", 409);
-                if (string.IsNullOrWhiteSpace(amendment.Reason) || amendment.Reason.Length > 1000) throw new BusinessException(400, SystemMessages.Get("MSG04", field: "Lý do đính chính (tối đa 1000 ký tự)"));
+                if (!ExaminationRules.AmendmentReasonValid(amendment.Reason)) throw new BusinessException(400, SystemMessages.Get("MSG04", field: "Lý do đính chính (tối đa 1000 ký tự)"));
             } else if (v.Status != VisitStatuses.InProgress || a.Status != AppointmentStatuses.InProgress) throw Error("MSG34", 409);
-            if (save.Confirm && await db.Investigations.AnyAsync(x => x.VisitId == visitId && x.RequiredForDiagnosis && x.State != "Reviewed" && x.State != "Cancelled", ct))
+            if (save.Confirm && await db.Investigations.AnyAsync(x => x.VisitId == visitId && x.RequiredForDiagnosis && x.State != InvestigationStates.Reviewed && x.State != InvestigationStates.Cancelled, ct))
                 throw new BusinessException(409, SystemMessages.Get("MSG56",field:"cần nhận và đọc kết quả cận lâm sàng trước khi hoàn tất khám") with { Field = "investigations" });
             Validate(save.Content, save.Confirm);
             await ValidateDiagnosisReferences(save.Content,e == null ? null : JsonSerializer.Deserialize<ExaminationContent>(e.ContentJson,Json),ct);
@@ -192,7 +189,7 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
         string? Keep(string? value) => string.IsNullOrWhiteSpace(value) || value.Trim() == text ? null : value;
         return c with { UnscopedDiagnoses = unscoped, Diagnoses = null, Diagnosis = Keep(c.Diagnosis), Conclusion = Keep(c.Conclusion) };
     }
-    private static bool NormalOnly(ExaminationContent c) => EffectiveDiagnoses(c) is [var only] && only.Equals("Chưa phát hiện bất thường", StringComparison.OrdinalIgnoreCase);
+    private static bool NormalOnly(ExaminationContent c) => EffectiveDiagnoses(c) is [var only] && only.Equals(ExaminationRules.NoAbnormality, StringComparison.OrdinalIgnoreCase);
     private static ExaminationContent NormalizeDiagnoses(ExaminationContent c)
     {
         if (c.UnscopedDiagnoses == null && !c.Findings.Any(f => f.Diagnoses is { Count: > 0 })) {
@@ -208,28 +205,23 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
     }
     private static void ValidateDiagnosisList(IReadOnlyList<string>? values)
     {
-        if (values != null && (values.Count > 30 || values.Any(value => string.IsNullOrWhiteSpace(value) || value.Length > 4000)
-            || values.Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != values.Count
-            || string.Join("; ", values.Select(value => value.Trim())).Length > 4000)) throw Error("MSG04");
+        if (!ExaminationRules.DiagnosisListValid(values)) throw Error("MSG04");
     }
     private static void Validate(ExaminationContent? c, bool confirm)
     {
         static void Required(bool missing, string label, string field) {
             if(missing) throw new BusinessException(400, SystemMessages.Get("MSG02",field:label) with { Field=field });
         }
-        if (c == null || c.Symptoms?.Length > 4000 || c.Diagnosis?.Length > 4000 || c.Notes?.Length > 8000 || c.Findings == null || c.Findings.Count > 100) throw Error("MSG04");
+        if (c == null || c.Symptoms?.Length > 4000 || c.Diagnosis?.Length > 4000 || c.Notes?.Length > 8000 || c.Findings == null || c.Findings.Count > ExaminationRules.MaxFindings) throw Error("MSG04");
         ValidateDiagnosisList(c.Diagnoses);
         ValidateDiagnosisList(c.UnscopedDiagnoses);
         foreach (var fact in new[] { c.MedicalHistory, c.Allergies, c.Medications })
-            if (fact == null || fact.Detail?.Length > 4000
-                || (!string.IsNullOrEmpty(fact.State) && fact.State is not ("Unknown" or "None" or "Present"))
-                || (fact.Items != null && (fact.Items.Count > 50 || fact.Items.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 200)))
-                || (fact.Severity != null && fact.Severity is not ("Mild" or "Moderate" or "Severe")))
+            if (fact == null || !ExaminationRules.FactValid(fact.State, fact.Detail, fact.Items, fact.Severity))
                 throw Error("MSG04");
         for (var index=0;index<c.Findings.Count;index++) {
             var f=c.Findings[index];
-            if (f == null || f.Tooth is { } tooth && !(tooth / 10 is >= 1 and <= 4 && tooth % 10 is >= 1 and <= 8 || tooth / 10 is >= 5 and <= 8 && tooth % 10 is >= 1 and <= 5)
-                || (f.Surfaces is { Count: > 0 } && (f.Tooth == null || f.Surfaces.Count > 5 || f.Surfaces.Distinct().Count() != f.Surfaces.Count || f.Surfaces.Any(surface => surface is not ("O" or "B" or "L" or "M" or "D"))))
+            if (f == null || f.Tooth is { } tooth && !DentalChart.IsTooth(tooth)
+                || !DentalChart.SurfacesValid(f.Tooth, f.Surfaces)
                 || f.Condition == null || f.Region?.Length > 200 || f.Condition?.Length > 2000) throw Error("MSG04");
             ValidateDiagnosisList(f.Diagnoses);
             if(confirm) {
@@ -238,17 +230,17 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
             }
         }
         var effective = EffectiveDiagnoses(c);
-        if (effective.Length > 30 || string.Join("; ", effective).Length > 4000) throw Error("MSG04");
+        if (effective.Length > ExaminationRules.MaxDiagnoses || string.Join("; ", effective).Length > ExaminationRules.DiagnosisTextMaxLength) throw Error("MSG04");
         if (c.Conclusion?.Length > 4000 || c.Advice?.Length > 4000 || c.ReturnNeed?.Length > 2000 || c.ReferralDestination?.Length > 1000
-            || c.Disposition != null && !new[] { "ConsultationOnly", "FollowUp", "Referral", "DeferredDecision", "ProceedToTreatment" }.Contains(c.Disposition)) throw Error("MSG04");
+            || c.Disposition != null && !ExaminationDispositions.All.Contains(c.Disposition)) throw Error("MSG04");
         if(confirm) {
             Required(string.IsNullOrWhiteSpace(c.Symptoms),"lý do khám / triệu chứng","symptoms");
             Required(!HasDiagnosis(c),"chẩn đoán / kết luận cuối cùng",c.Diagnoses == null ? "diagnosis" : "diagnoses");
             Required(c.Findings.Count==0 && !NormalOnly(c),"ít nhất một kết quả khám răng hoặc vùng (dùng Thêm vùng khám nếu khám tổng quát)","findings");
             Required(string.IsNullOrWhiteSpace(c.Advice),"dặn dò / lời khuyên","advice");
             Required(c.Disposition==null,"hướng xử trí","disposition");
-            Required(c.Disposition=="FollowUp" && string.IsNullOrWhiteSpace(c.ReturnNeed),"nhu cầu quay lại","returnNeed");
-            Required(c.Disposition=="Referral" && string.IsNullOrWhiteSpace(c.ReferralDestination),"nơi / lý do chuyển khám","referralDestination");
+            Required(c.Disposition==ExaminationDispositions.FollowUp && string.IsNullOrWhiteSpace(c.ReturnNeed),"nhu cầu quay lại","returnNeed");
+            Required(c.Disposition==ExaminationDispositions.Referral && string.IsNullOrWhiteSpace(c.ReferralDestination),"nơi / lý do chuyển khám","referralDestination");
         }
     }
     public async Task<IReadOnlyList<ExaminationHistory>> HistoryAsync(int actorId, Guid visitId, CancellationToken ct)
@@ -265,8 +257,8 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
     {
         await access.VisitAsync(actorId, visitId, true, ct);
         var w = await GetAsync(actorId, visitId, ct);
-        if (w.Examination?.Confirmed != true || (w.Visit.Status != VisitStatuses.ExaminationConfirmed && !(w.Visit.Status == VisitStatuses.Completed && w.Examination.Content.Disposition == "ProceedToTreatment"))) throw Error("MSG34", 409);
-        if(w.Investigations?.Any(x=>x.RequiredForDiagnosis && x.State is not ("Reviewed" or "Cancelled"))==true) throw new BusinessException(409,SystemMessages.Get("MSG56",field:"cần nhận và đọc kết quả cận lâm sàng bổ sung") with {Field="investigations"});
+        if (w.Examination?.Confirmed != true || !ExaminationRules.HandoffAllowed(w.Visit.Status, w.Examination.Content.Disposition)) throw Error("MSG34", 409);
+        if(w.Investigations?.Any(x=>InvestigationRules.BlocksDiagnosis(x.RequiredForDiagnosis, x.State))==true) throw new BusinessException(409,SystemMessages.Get("MSG56",field:"cần nhận và đọc kết quả cận lâm sàng bổ sung") with {Field="investigations"});
         var files = new List<DocumentDto>();
         for (var pageNumber = 1; ; pageNumber++) {
             var page = await documents.ListAsync(actorId, new(w.Visit.PatientId, VisitId: visitId, Page: pageNumber, PageSize: 100), ct);

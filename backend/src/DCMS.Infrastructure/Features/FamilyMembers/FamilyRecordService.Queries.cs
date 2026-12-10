@@ -116,7 +116,7 @@ public sealed partial class FamilyRecordService
     }
 
     private IQueryable<ClinicalDocument> Documents(FamilyRecordAccess row) => db.Set<ClinicalDocument>().AsNoTracking().Where(d =>
-        d.PatientId == row.PatientId && d.FileState == "Ready"
+        d.PatientId == row.PatientId && d.FileState == ClinicalFileStates.Ready
         && (d.DocumentType == "XRay" || d.DocumentType == "IntraoralPhoto" || d.DocumentType == "LabResult" || d.DocumentType == "Referral" || d.DocumentType == "ConsentForm")
         && (d.VisitId != null
             ? db.Visits.Any(v => v.Id == d.VisitId && v.PatientId == row.PatientId && v.BranchId == row.BranchId && v.Status != "Cancelled"
