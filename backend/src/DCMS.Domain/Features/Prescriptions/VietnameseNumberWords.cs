@@ -1,4 +1,4 @@
-namespace DCMS.Infrastructure.Features.Prescriptions;
+namespace DCMS.Domain.Features.Prescriptions;
 
 // Prescription quantities are printed in digits and words (0..999 999); sufficient for the 1..10 000 quantity range.
 public static class VietnameseNumberWords

@@ -1,5 +1,6 @@
 using DCMS.Domain.Common;
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Features.Authentication;
 using DCMS.Domain.Features.Examinations;
 using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Finance;
@@ -1357,4 +1358,42 @@ public sealed class RulesMethodTests
     [InlineData("UT-RUL-422 Không có cọc", "Open", 0, 0, 0, 0, 0, false)]
     public void FinanceStatisticsForfeit(string caseName, string state, long posted, long lab, long allocated, long received, long advance, bool expected) =>
         Assert.Equal(expected, FinanceStatisticsRules.CanForfeitDeposit(state, posted, lab, allocated, received, advance));
+
+    // ---------- PaymentRules: deposit balance and the patient's record ----------
+    [Theory]
+    [InlineData("UT-RUL-423 Cọc nhận trừ phần lấy cho labo", PaymentKinds.AdvanceReceived, 1000, 300, 700)]
+    [InlineData("UT-RUL-424 Cọc áp dụng làm giảm số dư", PaymentKinds.AdvanceApplied, 400, 0, -400)]
+    [InlineData("UT-RUL-425 Thanh toán điều trị không đổi số dư cọc", PaymentKinds.TreatmentPayment, 500, 0, 0)]
+    [InlineData("UT-RUL-426 Cọc bị giữ không đổi số dư cọc", PaymentKinds.AdvanceForfeited, 500, 0, 0)]
+    public void AdvanceBalanceChange(string caseName, string kind, long amount, long labShare, long expected) =>
+        Assert.Equal(expected, PaymentRules.AdvanceBalanceChangeVnd(kind, amount, labShare));
+
+    [Theory]
+    [InlineData("UT-RUL-427 Cùng bệnh nhân và chi nhánh", 1, 2, PaymentSources.App, true)]
+    [InlineData("UT-RUL-428 Khác chi nhánh", 1, 3, PaymentSources.App, false)]
+    [InlineData("UT-RUL-429 Dữ liệu cũ không xét chi nhánh", 1, 3, PaymentSources.Legacy, true)]
+    [InlineData("UT-RUL-430 Khác bệnh nhân", 9, 2, PaymentSources.Legacy, false)]
+    public void ShownOnPatientRecord(string caseName, int patientId, int branchId, string source, bool expected) =>
+        Assert.Equal(expected, PaymentRules.ShownOnPatientRecord(patientId, branchId, source, 1, 2));
+
+    [Theory]
+    [InlineData("UT-RUL-431 Thanh toán điều trị", PaymentKinds.TreatmentPayment, PaymentSources.App, null, "TreatmentPayment")]
+    [InlineData("UT-RUL-432 Tiền cọc", PaymentKinds.AdvanceReceived, PaymentSources.App, null, "Advance")]
+    [InlineData("UT-RUL-433 Phiếu thu cũ", PaymentKinds.TreatmentPayment, PaymentSources.Legacy, "PAYMENT_RECEIPT", "PaymentReceipt")]
+    [InlineData("UT-RUL-434 Thanh toán hồ sơ cũ", PaymentKinds.AdvanceReceived, PaymentSources.Legacy, "DOSSIER_PAYMENT", "DossierPayment")]
+    public void PatientRecordKind(string caseName, string kind, string source, string? legacyTable, string expected) =>
+        Assert.Equal(expected, PaymentRules.PatientRecordKind(kind, source, legacyTable));
+
+    // ---------- RecoveryContactFormat ----------
+    [Theory]
+    [InlineData("UT-RUL-435 Email", " An.Nguyen@Example.com ", RecoveryChannel.Email, "an.nguyen@example.com")]
+    [InlineData("UT-RUL-436 Số điện thoại", "+84 912-345-678", RecoveryChannel.Phone, "+84 912-345-678")]
+    [InlineData("UT-RUL-437 Số quá ngắn", "12345", RecoveryChannel.Unknown, "12345")]
+    [InlineData("UT-RUL-438 Rỗng", "  ", RecoveryChannel.Unknown, "")]
+    [InlineData("UT-RUL-439 Email thiếu tên miền", "an@example", RecoveryChannel.Unknown, "an@example")]
+    public void RecoveryContact(string caseName, string contact, RecoveryChannel channel, string normalized)
+    {
+        Assert.Equal(channel, RecoveryContactFormat.DetectChannel(contact));
+        Assert.Equal(normalized, RecoveryContactFormat.Normalize(contact));
+    }
 }

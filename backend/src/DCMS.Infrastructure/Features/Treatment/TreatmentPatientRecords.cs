@@ -34,13 +34,10 @@ public static class TreatmentPatientRecords
                 x.Source, x.LegacyTable })
             .ToArrayAsync(ct);
         var dossierById = dossiers.ToDictionary(x => x.Id);
-        var payments = rows.Where(x => x.PatientId == dossierById[x.DossierId].PatientId
-                // Payments of the finance tables removed in 11/2026 were not checked against the branch.
-                && (x.Source == PaymentSources.Legacy || x.BranchId == dossierById[x.DossierId].BranchId))
+        var payments = rows.Where(x => PaymentRules.ShownOnPatientRecord(x.PatientId, x.BranchId, x.Source,
+                dossierById[x.DossierId].PatientId, dossierById[x.DossierId].BranchId))
             .Select(x => (x.DossierId, Item: new OwnTreatmentPaymentItem(x.Id, x.PaidOn, x.Method ?? "", x.AmountVnd,
-                x.Source == PaymentSources.Legacy
-                    ? x.LegacyTable == "PAYMENT_RECEIPT" ? "PaymentReceipt" : "DossierPayment"
-                    : x.Kind == PaymentKinds.AdvanceReceived ? "Advance" : "TreatmentPayment")))
+                PaymentRules.PatientRecordKind(x.Kind, x.Source, x.LegacyTable))))
             .ToArray();
         var result = new Dictionary<Guid, PatientDossierPayments>();
         if (payments.Length == 0) return result;

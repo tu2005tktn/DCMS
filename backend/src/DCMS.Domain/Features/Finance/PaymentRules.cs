@@ -91,4 +91,25 @@ public static class PaymentRules
 
     // A deposit kept because the patient never came needs a reason.
     public static bool ForfeitReasonValid(string? reason) => reason is { Length: > 0 and <= ForfeitReasonMaxLength };
+
+    // How one deposit row moves the unused deposit: a deposit received adds what was not taken for lab fees,
+    // a deposit applied later uses it up; other payments do not touch it.
+    public static long AdvanceBalanceChangeVnd(string kind, long amountVnd, long labShareVnd) => kind switch
+    {
+        PaymentKinds.AdvanceReceived => amountVnd - labShareVnd,
+        PaymentKinds.AdvanceApplied => -amountVnd,
+        _ => 0
+    };
+
+    // A payment on the patient's own record belongs to the dossier's patient and branch. Payments of the finance
+    // tables removed in 11/2026 (Legacy) were not checked against the branch, so only the patient is compared.
+    public static bool ShownOnPatientRecord(int paymentPatientId, int paymentBranchId, string source,
+        int dossierPatientId, int dossierBranchId) =>
+        paymentPatientId == dossierPatientId && (source == PaymentSources.Legacy || paymentBranchId == dossierBranchId);
+
+    // The kind a payment is listed as on the patient's record.
+    public static string PatientRecordKind(string kind, string source, string? legacyTable) =>
+        source == PaymentSources.Legacy
+            ? legacyTable == "PAYMENT_RECEIPT" ? "PaymentReceipt" : "DossierPayment"
+            : kind == PaymentKinds.AdvanceReceived ? "Advance" : "TreatmentPayment";
 }

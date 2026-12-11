@@ -1,11 +1,9 @@
 using System.Text.RegularExpressions;
-using DCMS.Application.Features.Authentication;
-using DCMS.Domain.Features.Authentication;
 
-namespace DCMS.Infrastructure.Features.Authentication;
+namespace DCMS.Domain.Features.Authentication;
 
 // Contact detection and normalisation shared by every recovery delivery adapter (development and SMTP).
-internal static partial class RecoveryContactFormat
+public static partial class RecoveryContactFormat
 {
     public static RecoveryChannel DetectChannel(string? contact)
     {

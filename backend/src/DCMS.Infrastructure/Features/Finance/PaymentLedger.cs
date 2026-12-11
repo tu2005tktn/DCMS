@@ -77,8 +77,8 @@ public static class PaymentLedger
                 p.DossierId, p.Kind, p.AmountVnd,
                 LabShareVnd = p.Allocations.Where(a => a.LabOrderId != null).Sum(a => a.AmountVnd)
             }).ToListAsync(ct);
-        return rows.GroupBy(x => x.DossierId).ToDictionary(g => g.Key, g => g.Sum(x =>
-            x.Kind == PaymentKinds.AdvanceReceived ? x.AmountVnd - x.LabShareVnd : -x.AmountVnd));
+        return rows.GroupBy(x => x.DossierId).ToDictionary(g => g.Key,
+            g => g.Sum(x => PaymentRules.AdvanceBalanceChangeVnd(x.Kind, x.AmountVnd, x.LabShareVnd)));
     }
 
     // Issues the next receipt number of a branch. Call inside the payment's transaction: the row lock on the branch
