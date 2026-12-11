@@ -57,3 +57,4 @@
   .receipt-sheet { border: none; padding: 0; break-inside: avoid; }
   .receipt-sheet + .receipt-sheet { break-before: page; }
 }
+.einvoice-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }

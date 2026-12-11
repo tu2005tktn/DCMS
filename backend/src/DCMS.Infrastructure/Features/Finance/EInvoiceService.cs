@@ -9,13 +9,14 @@ using Microsoft.Extensions.Logging;
 
 namespace DCMS.Infrastructure.Features.Finance;
 
-// Electronic invoices through SePay, one per receipted payment (TreatmentPayment or AdvanceReceived).
+// Electronic invoices through SePay, one per payment that carries invoiceable money (EInvoiceRules.InvoiceableVnd):
+// treatment payments, the lab share of a deposit, and deposits used for services. Deposits themselves get the internal
+// receipt only, forfeited deposits no invoice.
 // The row is saved as Pending before SePay is called, so a crash or timeout never loses track of a request;
 // the outcome is then polled (EInvoiceWorker, or RefreshAsync from the screen). See docs/specs/E-INVOICE-SEPAY.vi.md.
 public sealed class EInvoiceService(
     DcmsDbContext db,
     IEInvoiceGateway gateway,
-    IPaymentReceiptService receipts,
     ILogger<EInvoiceService> logger) : IEInvoiceService
 {
     private static readonly TimeSpan RecheckAfter = TimeSpan.FromSeconds(20);
@@ -25,16 +26,14 @@ public sealed class EInvoiceService(
 
     public async Task<EInvoiceDossierList?> ListAsync(CurrentUser? user, Guid dossierId, CancellationToken ct)
     {
-        var rows = await receipts.ListAsync(user, dossierId, ct);
-        if (rows is null) return null;
+        if (!TreatmentPaymentService.HasPermission(user, "finance.read")) throw Forbidden();
         var buyer = await (
             from d in db.TreatmentDossiers.AsNoTracking()
             join p in db.Patients.AsNoTracking() on d.PatientId equals p.Id
-            where d.Id == dossierId
-            select new EInvoiceBuyerDefaults(p.FullName, p.Address, p.Phone)).SingleAsync(ct);
-        var ids = rows.Select(x => x.PaymentId).ToArray();
-        var invoices = await db.EInvoices.AsNoTracking().Where(x => ids.Contains(x.PaymentId)).ToDictionaryAsync(x => x.PaymentId, ct);
-        return new(gateway.Configured, buyer, rows.Select(x => Entry(x, invoices.GetValueOrDefault(x.PaymentId))).ToArray());
+            where d.Id == dossierId && d.State != TreatmentDossierStates.Deleted
+            select new EInvoiceBuyerDefaults(p.FullName, p.Address, p.Phone)).SingleOrDefaultAsync(ct);
+        if (buyer is null) return null;
+        return new(gateway.Configured, buyer, await RowsAsync(dossierId, null, ct));
     }
 
     public async Task<EInvoiceEntry?> IssueAsync(CurrentUser? user, Guid dossierId, Guid paymentId,
@@ -60,9 +59,14 @@ public sealed class EInvoiceService(
         {
             await TreatmentPaymentService.LockDossierAsync(db, dossierId, ct);
             var payment = await db.Payments.AsNoTracking().Include(x => x.Allocations)
-                .SingleOrDefaultAsync(x => x.Id == paymentId && x.DossierId == dossierId && x.ReceiptNo != null, ct);
+                .SingleOrDefaultAsync(x => x.Id == paymentId && x.DossierId == dossierId, ct);
             if (payment is null || !await db.TreatmentDossiers.AnyAsync(x => x.Id == dossierId && x.State != TreatmentDossierStates.Deleted, ct))
                 return null;
+            var invoiceable = EInvoiceRules.InvoiceableVnd(payment.Kind, payment.AmountVnd, payment.Allocations.Sum(x => x.AmountVnd));
+            if (invoiceable <= 0)
+                throw Error(409, "EINVOICE_NOT_INVOICEABLE", payment.Kind == PaymentKinds.AdvanceForfeited
+                    ? "Tiền bỏ cọc là thu nhập khác, không xuất hóa đơn."
+                    : "Tiền đặt cọc chỉ lập phiếu thu nội bộ; hóa đơn được xuất khi dùng cọc cho dịch vụ.");
             invoice = await db.EInvoices.SingleOrDefaultAsync(x => x.PaymentId == paymentId, ct) ?? new EInvoice { Attempt = 0 };
             if (!EInvoiceRules.CanRequest(invoice.Attempt == 0 ? null : invoice.Status))
                 throw Error(409, "EINVOICE_EXISTS", invoice.Status == EInvoiceStatuses.Issued
@@ -71,10 +75,11 @@ public sealed class EInvoiceService(
 
             var patient = await db.Patients.AsNoTracking().Where(x => x.Id == payment.PatientId)
                 .Select(x => new { x.PatientCode, x.Phone }).SingleAsync(ct);
-            var receiptCode = PaymentReceiptService.Code(payment.ReceiptNo!.Value);
-            var lines = await PaymentReceiptService.LinesAsync(db, payment, ct);
-            if (lines.Length == 0) lines = [new PaymentReceiptLine(payment.Kind == PaymentKinds.AdvanceReceived
-                ? "Tiền nhận trước (đặt cọc) điều trị nha khoa" : "Dịch vụ điều trị nha khoa", payment.AmountVnd)];
+            // A deposit use has no receipt number: its lines are coded by the day it was applied.
+            var lineCode = payment.ReceiptNo is { } receiptNo ? PaymentReceiptService.Code(receiptNo) : $"DC{payment.PaidOn:yyMMdd}";
+            var lines = await PaymentReceiptService.AllocationLinesAsync(db, payment, ct);
+            // Imported payments may carry no (or partial) allocations: one summary line keeps the total right.
+            if (lines.Sum(x => x.AmountVnd) != invoiceable) lines = [new PaymentReceiptLine("Dịch vụ điều trị nha khoa", invoiceable)];
 
             var isNew = invoice.Attempt == 0;
             invoice.Attempt++;
@@ -87,7 +92,7 @@ public sealed class EInvoiceService(
             invoice.InvoiceSeries = template.InvoiceSeries;
             invoice.InvoiceNumber = null;
             invoice.IssuedOn = null;
-            invoice.AmountVnd = payment.AmountVnd;
+            invoice.AmountVnd = invoiceable;
             invoice.BuyerName = buyer.Name;
             invoice.BuyerLegalName = buyer.LegalName;
             invoice.BuyerTaxCode = buyer.TaxCode;
@@ -103,9 +108,9 @@ public sealed class EInvoiceService(
             await transaction.CommitAsync(ct);
 
             draft = new(invoice.ReferenceCode, template.TemplateCode, template.InvoiceSeries, now,
-                EInvoiceRules.PaymentMethodCode(payment.Method),
+                EInvoiceRules.PaymentMethodCode(payment.Kind, payment.Method),
                 buyer with { Phone = patient.Phone, BuyerCode = patient.PatientCode },
-                lines.Select((x, i) => new EInvoiceLine($"{receiptCode}-{i + 1}", x.Description, x.AmountVnd)).ToArray());
+                lines.Select((x, i) => new EInvoiceLine($"{lineCode}-{i + 1}", x.Description, x.AmountVnd)).ToArray());
         }
 
         try
@@ -193,18 +198,36 @@ public sealed class EInvoiceService(
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
-    private async Task<EInvoiceEntry?> EntryAsync(CurrentUser? user, Guid dossierId, Guid paymentId, CancellationToken ct)
-    {
-        var receipt = (await receipts.ListAsync(user, dossierId, ct))?.SingleOrDefault(x => x.PaymentId == paymentId);
-        if (receipt is null) return null;
-        var invoice = await db.EInvoices.AsNoTracking().SingleOrDefaultAsync(x => x.PaymentId == paymentId, ct);
-        return Entry(receipt, invoice);
-    }
+    private async Task<EInvoiceEntry?> EntryAsync(CurrentUser? user, Guid dossierId, Guid paymentId, CancellationToken ct) =>
+        (await RowsAsync(dossierId, paymentId, ct)).SingleOrDefault();
 
-    private static EInvoiceEntry Entry(PaymentReceiptSummary receipt, EInvoice? invoice) =>
-        new(receipt.PaymentId, receipt.ReceiptCode, receipt.Kind, receipt.Method, receipt.AmountVnd, receipt.PaidOn,
-            receipt.CollectorName, invoice?.Status, invoice?.InvoiceSeries, invoice?.InvoiceNumber, invoice?.IssuedOn,
-            invoice?.BuyerLegalName ?? invoice?.BuyerName, invoice?.Message, invoice?.RequestedAt);
+    // Receipted payments, deposit uses and forfeited deposits of a dossier, newest first, with their invoices.
+    private async Task<EInvoiceEntry[]> RowsAsync(Guid dossierId, Guid? paymentId, CancellationToken ct)
+    {
+        var payments = await (
+            from p in db.Payments.AsNoTracking()
+            where p.DossierId == dossierId && (paymentId == null || p.Id == paymentId)
+                && (p.ReceiptNo != null || p.Kind == PaymentKinds.AdvanceApplied || p.Kind == PaymentKinds.AdvanceForfeited)
+            join u in db.Users.AsNoTracking() on p.ActorId equals u.Id into actors
+            from u in actors.DefaultIfEmpty()
+            orderby p.RecordedAt descending
+            select new
+            {
+                p.Id, p.ReceiptNo, p.Kind, p.Method, p.AmountVnd, p.PaidOn,
+                Allocated = p.Allocations.Sum(a => a.AmountVnd),
+                Collector = u == null ? null : u.FullName
+            }).ToListAsync(ct);
+        var ids = payments.Select(x => x.Id).ToArray();
+        var invoices = await db.EInvoices.AsNoTracking().Where(x => ids.Contains(x.PaymentId)).ToDictionaryAsync(x => x.PaymentId, ct);
+        return payments.Select(x =>
+        {
+            var invoice = invoices.GetValueOrDefault(x.Id);
+            return new EInvoiceEntry(x.Id, x.ReceiptNo is { } no ? PaymentReceiptService.Code(no) : null, x.Kind, x.Method,
+                x.AmountVnd, EInvoiceRules.InvoiceableVnd(x.Kind, x.AmountVnd, x.Allocated), x.PaidOn, x.Collector,
+                invoice?.Status, invoice?.InvoiceSeries, invoice?.InvoiceNumber, invoice?.IssuedOn,
+                invoice?.BuyerLegalName ?? invoice?.BuyerName, invoice?.Message, invoice?.RequestedAt);
+        }).ToArray();
+    }
 
     private static EInvoiceBuyer Buyer(IssueEInvoiceRequest request)
     {
