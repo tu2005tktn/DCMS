@@ -117,5 +117,37 @@ internal static class FinanceModel
             // A lab order the patient has paid for cannot be deleted.
             b.HasOne<LabOrder>().WithMany().HasForeignKey(x => x.LabOrderId).OnDelete(DeleteBehavior.Restrict);
         });
+
+        // Electronic invoice of a receipted payment (SePay); see docs/specs/E-INVOICE-SEPAY.vi.md.
+        model.Entity<EInvoice>(b =>
+        {
+            b.ToTable("E_INVOICE", t =>
+            {
+                t.HasCheckConstraint("CK_E_INVOICE_STATUS", "\"Status\" IN ('Pending','Issued','Failed','Unknown')");
+                t.HasCheckConstraint("CK_E_INVOICE_ATTEMPT", "\"Attempt\" > 0");
+                t.HasCheckConstraint("CK_E_INVOICE_AMOUNT", "\"AmountVnd\" > 0");
+            });
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Status).HasMaxLength(16);
+            b.Property(x => x.ReferenceCode).HasMaxLength(64);
+            b.Property(x => x.TemplateCode).HasMaxLength(16);
+            b.Property(x => x.InvoiceSeries).HasMaxLength(16);
+            b.Property(x => x.InvoiceNumber).HasMaxLength(32);
+            b.Property(x => x.BuyerName).HasMaxLength(EInvoiceRules.BuyerNameMaxLength);
+            b.Property(x => x.BuyerLegalName).HasMaxLength(EInvoiceRules.BuyerLegalNameMaxLength);
+            b.Property(x => x.BuyerTaxCode).HasMaxLength(14);
+            b.Property(x => x.BuyerAddress).HasMaxLength(EInvoiceRules.BuyerAddressMaxLength);
+            b.Property(x => x.BuyerEmail).HasMaxLength(EInvoiceRules.BuyerEmailMaxLength);
+            b.Property(x => x.Message).HasMaxLength(EInvoiceRules.MessageMaxLength);
+            b.HasIndex(x => x.PaymentId).IsUnique().HasDatabaseName("UX_E_INVOICE_PaymentId");
+            b.HasIndex(x => x.ReferenceCode).IsUnique().HasDatabaseName("UX_E_INVOICE_ReferenceCode");
+            b.HasIndex(x => x.DossierId);
+            b.HasIndex(x => new { x.Status, x.CheckedAt });
+            b.HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<TreatmentDossier>().WithMany().HasForeignKey(x => x.DossierId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<SchedulingBranch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RequestedBy).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }

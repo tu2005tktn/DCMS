@@ -51,7 +51,7 @@ public sealed class PaymentReceiptService(DcmsDbContext db) : IPaymentReceiptSer
             : await db.Users.AsNoTracking().Where(x => x.Id == payment.ActorId).Select(x => x.FullName).SingleOrDefaultAsync(ct);
         var (_, settings, _) = await ClinicSettingsStore.CurrentAsync(db, ct);
 
-        var lines = await LinesAsync(payment, ct);
+        var lines = await LinesAsync(db, payment, ct);
         var settledByThis = payment.Allocations.Sum(x => x.AmountVnd);
         // Money settled on the dossier's services and lab fees by earlier payments (same rule as PaymentLedger).
         var paidBefore = await (
@@ -81,7 +81,8 @@ public sealed class PaymentReceiptService(DcmsDbContext db) : IPaymentReceiptSer
             total, paidBefore, settledByThis, remaining, outstanding, settings.ReceiptPrint);
     }
 
-    private async Task<PaymentReceiptLine[]> LinesAsync(Payment payment, CancellationToken ct)
+    // What one payment settled, line by line (also the lines of its electronic invoice).
+    internal static async Task<PaymentReceiptLine[]> LinesAsync(DcmsDbContext db, Payment payment, CancellationToken ct)
     {
         var activityIds = payment.Allocations.Where(x => x.ActivityId != null).Select(x => x.ActivityId!.Value).ToArray();
         var labIds = payment.Allocations.Where(x => x.LabOrderId != null).Select(x => x.LabOrderId!.Value).ToArray();

@@ -141,6 +141,9 @@ public static class DependencyInjection
         services.AddScoped<ITreatmentPayOsService, TreatmentPayOsService>();
         services.AddSingleton<ITreatmentPayOsGateway, TreatmentPayOsGateway>();
         services.AddHostedService<TreatmentPayOsWorker>();
+        services.AddScoped<IEInvoiceService, EInvoiceService>();
+        services.AddSingleton<IEInvoiceGateway, SePayInvoiceGateway>();
+        services.AddHostedService<EInvoiceWorker>();
         return services;
     }
 }
