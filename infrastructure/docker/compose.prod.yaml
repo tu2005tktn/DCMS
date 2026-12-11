@@ -21,6 +21,12 @@ x-api-env: &api-env
   PayOs__ClientId: ${PAYOS_CLIENT_ID:-}
   PayOs__ApiKey: ${PAYOS_API_KEY:-}
   PayOs__ChecksumKey: ${PAYOS_CHECKSUM_KEY:-}
+  # SePay electronic invoices (docs/specs/E-INVOICE-SEPAY.vi.md); empty credentials keep the internal receipt.
+  SePayInvoice__BaseUrl: ${SEPAY_EINVOICE_BASE_URL:-}
+  SePayInvoice__ClientId: ${SEPAY_EINVOICE_CLIENT_ID:-}
+  SePayInvoice__ClientSecret: ${SEPAY_EINVOICE_CLIENT_SECRET:-}
+  SePayInvoice__ProviderAccountId: ${SEPAY_EINVOICE_PROVIDER_ACCOUNT_ID:-}
+  SePayInvoice__TemplateCode: ${SEPAY_EINVOICE_TEMPLATE_CODE:-}
   # AI X-ray (docs/specs/AI-CARIES-DETECTION.vi.md §10): http://ai:8090 when the "ai" profile runs; empty disables it.
   DentalAi__BaseUrl: ${DENTAL_AI_BASE_URL:-}
   DentalAi__ApiKey: ${DENTAL_AI_API_KEY:-}

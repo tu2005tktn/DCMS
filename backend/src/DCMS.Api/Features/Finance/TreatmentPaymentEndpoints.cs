@@ -60,6 +60,7 @@ public static class TreatmentPaymentEndpoints
             return result is null ? Results.NotFound() : Results.Ok(result);
         });
 
+        EInvoiceEndpoints.Map(group);
         TreatmentPayOsEndpoints.Map(group);
     }
 }

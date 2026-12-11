@@ -731,6 +731,118 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.ToTable("FAMILY_RECORD_ACCESS", (string)null);
                 });
 
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.EInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountVnd")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BranchId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BuyerAddress")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("BuyerEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("BuyerLegalName")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("BuyerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("BuyerTaxCode")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DossierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InvoiceNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("InvoiceSeries")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateOnly?>("IssuedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReferenceCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RequestedBy")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TemplateCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("DossierId");
+
+                    b.HasIndex("PaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_E_INVOICE_PaymentId");
+
+                    b.HasIndex("ReferenceCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_E_INVOICE_ReferenceCode");
+
+                    b.HasIndex("RequestedBy");
+
+                    b.HasIndex("Status", "CheckedAt");
+
+                    b.ToTable("E_INVOICE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_E_INVOICE_AMOUNT", "\"AmountVnd\" > 0");
+
+                            t.HasCheckConstraint("CK_E_INVOICE_ATTEMPT", "\"Attempt\" > 0");
+
+                            t.HasCheckConstraint("CK_E_INVOICE_STATUS", "\"Status\" IN ('Pending','Issued','Failed','Unknown')");
+                        });
+                });
+
             modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1559,32 +1671,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.ToTable("ACCESS_GROUP", (string)null);
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", b =>
-                {
-                    b.Property<int>("AccountId")
-                        .HasColumnType("integer")
-                        .HasColumnName("Id");
-
-                    b.PrimitiveCollection<int[]>("BranchIds")
-                        .IsRequired()
-                        .HasColumnType("integer[]");
-
-                    b.Property<Guid>("GroupId")
-                        .HasColumnType("uuid");
-
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("AccountId");
-
-                    b.HasIndex("GroupId");
-
-                    b.ToTable("USER_ACCOUNT", (string)null);
-                });
-
             modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.CatalogMedicine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1963,6 +2049,32 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasFilter("\"Code\" IS NOT NULL");
 
                     b.ToTable("REFERENCE_ENTRY", (string)null);
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", b =>
+                {
+                    b.Property<int>("AccountId")
+                        .HasColumnType("integer")
+                        .HasColumnName("Id");
+
+                    b.PrimitiveCollection<int[]>("BranchIds")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("USER_ACCOUNT", (string)null);
                 });
 
             modelBuilder.Entity("DCMS.Domain.Features.Treatment.CareTask", b =>
@@ -4302,6 +4414,33 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("DCMS.Domain.Features.Finance.EInvoice", b =>
+                {
+                    b.HasOne("DCMS.Domain.Features.Scheduling.SchedulingBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Treatment.TreatmentDossier", null)
+                        .WithMany()
+                        .HasForeignKey("DossierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Finance.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DCMS.Domain.Features.Finance.PayOsOrder", b =>
                 {
                     b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
@@ -4489,21 +4628,6 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", b =>
-                {
-                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
-                        .WithOne()
-                        .HasForeignKey("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", "AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("DCMS.Domain.Features.SystemSettings.AccessGroup", null)
-                        .WithMany()
-                        .HasForeignKey("GroupId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.LabWorkType", b =>
                 {
                     b.HasOne("DCMS.Domain.Features.SystemSettings.CatalogProvider", null)
@@ -4552,6 +4676,21 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasOne("DCMS.Domain.Features.SystemSettings.MaterialCatalogItem", null)
                         .WithMany()
                         .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", b =>
+                {
+                    b.HasOne("DCMS.Infrastructure.Features.Accounts.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("DCMS.Domain.Features.SystemSettings.StaffAccessAssignment", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.SystemSettings.AccessGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

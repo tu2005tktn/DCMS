@@ -6,7 +6,7 @@ if (-not (Test-Path -LiteralPath $environmentFile)) {
 }
 $settings = @{}
 foreach ($line in Get-Content -LiteralPath $environmentFile) {
-    if ($line -match '^\s*(POSTGRES_DB|POSTGRES_USER|POSTGRES_PASSWORD|POSTGRES_PORT|JWT_SIGNING_KEY|DEV_SEED_PASSWORD|GOOGLE_WEB_CLIENT_ID|SMTP_HOST|SMTP_PORT|SMTP_ENABLE_SSL|SMTP_USERNAME|SMTP_PASSWORD|SMTP_FROM_ADDRESS|SMTP_FROM_NAME|CLINICAL_DOCUMENTS_STORAGE_PATH|BRANCH_ASSETS_STORAGE_PATH|PAYOS_CLIENT_ID|PAYOS_API_KEY|PAYOS_CHECKSUM_KEY|FIREBASE_SERVICE_ACCOUNT_PATH|DENTAL_AI_BASE_URL|DENTAL_AI_API_KEY|DENTAL_AI_TIMEOUT_SECONDS)=(.*)$') {
+    if ($line -match '^\s*(POSTGRES_DB|POSTGRES_USER|POSTGRES_PASSWORD|POSTGRES_PORT|JWT_SIGNING_KEY|DEV_SEED_PASSWORD|GOOGLE_WEB_CLIENT_ID|SMTP_HOST|SMTP_PORT|SMTP_ENABLE_SSL|SMTP_USERNAME|SMTP_PASSWORD|SMTP_FROM_ADDRESS|SMTP_FROM_NAME|CLINICAL_DOCUMENTS_STORAGE_PATH|BRANCH_ASSETS_STORAGE_PATH|PAYOS_CLIENT_ID|PAYOS_API_KEY|PAYOS_CHECKSUM_KEY|SEPAY_EINVOICE_BASE_URL|SEPAY_EINVOICE_CLIENT_ID|SEPAY_EINVOICE_CLIENT_SECRET|SEPAY_EINVOICE_PROVIDER_ACCOUNT_ID|SEPAY_EINVOICE_TEMPLATE_CODE|FIREBASE_SERVICE_ACCOUNT_PATH|DENTAL_AI_BASE_URL|DENTAL_AI_API_KEY|DENTAL_AI_TIMEOUT_SECONDS)=(.*)$') {
         $settings[$Matches[1]] = $Matches[2].Trim()
     }
 }
@@ -31,6 +31,10 @@ if ($settings['DEV_SEED_PASSWORD']) { $env:DevSeed__Password = $settings['DEV_SE
 if ($settings['PAYOS_CLIENT_ID']) { $env:PayOs__ClientId = $settings['PAYOS_CLIENT_ID'] }
 if ($settings['PAYOS_API_KEY']) { $env:PayOs__ApiKey = $settings['PAYOS_API_KEY'] }
 if ($settings['PAYOS_CHECKSUM_KEY']) { $env:PayOs__ChecksumKey = $settings['PAYOS_CHECKSUM_KEY'] }
+# Optional SePay electronic invoices (docs/specs/E-INVOICE-SEPAY.vi.md); empty credentials keep the internal receipt.
+$sepay = @{ SEPAY_EINVOICE_BASE_URL = 'BaseUrl'; SEPAY_EINVOICE_CLIENT_ID = 'ClientId'; SEPAY_EINVOICE_CLIENT_SECRET = 'ClientSecret'
+    SEPAY_EINVOICE_PROVIDER_ACCOUNT_ID = 'ProviderAccountId'; SEPAY_EINVOICE_TEMPLATE_CODE = 'TemplateCode' }
+foreach ($key in $sepay.Keys) { if ($settings[$key]) { Set-Item -Path "env:SePayInvoice__$($sepay[$key])" -Value $settings[$key] } }
 if ($settings['FIREBASE_SERVICE_ACCOUNT_PATH']) {
     $firebasePath = $settings['FIREBASE_SERVICE_ACCOUNT_PATH']
     $env:Firebase__ServiceAccountPath = if ([System.IO.Path]::IsPathRooted($firebasePath)) { $firebasePath } else { [System.IO.Path]::GetFullPath((Join-Path $repositoryRoot $firebasePath)) }
