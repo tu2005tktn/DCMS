@@ -81,8 +81,17 @@ public sealed class PaymentReceiptService(DcmsDbContext db) : IPaymentReceiptSer
             total, paidBefore, settledByThis, remaining, outstanding, settings.ReceiptPrint);
     }
 
-    // What one payment settled, line by line (also the lines of its electronic invoice).
+    // What one payment settled, line by line, plus the deposit it left unused.
     internal static async Task<PaymentReceiptLine[]> LinesAsync(DcmsDbContext db, Payment payment, CancellationToken ct)
+    {
+        var lines = (await AllocationLinesAsync(db, payment, ct)).ToList();
+        var unallocated = payment.AmountVnd - payment.Allocations.Sum(x => x.AmountVnd);
+        if (unallocated > 0) lines.Add(new PaymentReceiptLine("Tiền nhận trước (đặt cọc) chưa sử dụng", unallocated));
+        return lines.ToArray();
+    }
+
+    // The services and lab fees one payment settled (the lines of its electronic invoice).
+    internal static async Task<PaymentReceiptLine[]> AllocationLinesAsync(DcmsDbContext db, Payment payment, CancellationToken ct)
     {
         var activityIds = payment.Allocations.Where(x => x.ActivityId != null).Select(x => x.ActivityId!.Value).ToArray();
         var labIds = payment.Allocations.Where(x => x.LabOrderId != null).Select(x => x.LabOrderId!.Value).ToArray();
@@ -90,12 +99,9 @@ public sealed class PaymentReceiptService(DcmsDbContext db) : IPaymentReceiptSer
             .ToDictionaryAsync(x => x.Id, x => x.ServiceNameSnapshot, ct);
         var labs = await db.LabOrders.AsNoTracking().Where(x => labIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.WorkName, ct);
-        var lines = payment.Allocations.Select(x => x.ActivityId is { } activity
+        return payment.Allocations.Select(x => x.ActivityId is { } activity
             ? new PaymentReceiptLine(services.GetValueOrDefault(activity) ?? "Dịch vụ điều trị", x.AmountVnd)
-            : new PaymentReceiptLine($"Phí labo: {labs.GetValueOrDefault(x.LabOrderId!.Value) ?? "phiếu labo"}", x.AmountVnd)).ToList();
-        var unallocated = payment.AmountVnd - payment.Allocations.Sum(x => x.AmountVnd);
-        if (unallocated > 0) lines.Add(new PaymentReceiptLine("Tiền nhận trước (đặt cọc) chưa sử dụng", unallocated));
-        return lines.ToArray();
+            : new PaymentReceiptLine($"Phí labo: {labs.GetValueOrDefault(x.LabOrderId!.Value) ?? "phiếu labo"}", x.AmountVnd)).ToArray();
     }
 
     // What the patient still owes on every open dossier, at the moment of printing.

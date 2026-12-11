@@ -23,6 +23,26 @@ public sealed class EInvoiceTests
     }
 
     [Theory]
+    [InlineData(PaymentKinds.TreatmentPayment, 500_000, 500_000, 500_000)]
+    // A deposit is invoiced only for its share auto-applied to lab fees (thu trước để làm labo).
+    [InlineData(PaymentKinds.AdvanceReceived, 1_000_000, 300_000, 300_000)]
+    [InlineData(PaymentKinds.AdvanceReceived, 1_000_000, 0, 0)]
+    // A deposit used for services is invoiced then, in full.
+    [InlineData(PaymentKinds.AdvanceApplied, 700_000, 700_000, 700_000)]
+    // A forfeited deposit is other income: no invoice.
+    [InlineData(PaymentKinds.AdvanceForfeited, 700_000, 0, 0)]
+    public void Only_money_for_services_and_lab_fees_is_invoiced(string kind, long amount, long allocated, long expected) =>
+        Assert.Equal(expected, EInvoiceRules.InvoiceableVnd(kind, amount, allocated));
+
+    [Theory]
+    [InlineData(PaymentKinds.TreatmentPayment, PaymentMethods.Cash, "TM")]
+    [InlineData(PaymentKinds.TreatmentPayment, PaymentMethods.Transfer, "CK")]
+    [InlineData(PaymentKinds.AdvanceReceived, PaymentMethods.Transfer, "CK")]
+    [InlineData(PaymentKinds.AdvanceApplied, null, "KHAC")]
+    public void Payment_method_code_follows_the_money(string kind, string? method, string expected) =>
+        Assert.Equal(expected, EInvoiceRules.PaymentMethodCode(kind, method));
+
+    [Theory]
     [InlineData(null, true)]
     [InlineData(EInvoiceStatuses.Failed, true)]
     [InlineData(EInvoiceStatuses.Pending, false)]

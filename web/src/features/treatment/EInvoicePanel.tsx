@@ -5,12 +5,14 @@ import ReceiptPrintModal, { kindLabel, methodLabel } from './ReceiptPrintModal';
 import { money } from './types';
 import './receiptPrint.css';
 
-// Hóa đơn điện tử (SePay) thay cho phiếu thu nội bộ: mỗi khoản thu có số phiếu được xuất một hóa đơn.
+// Hóa đơn điện tử (SePay) thay cho phiếu thu nội bộ (Nghị định 254/2026 Điều 9, theo cách kế toán phòng khám chốt):
+//   thu tiền điều trị → hóa đơn khi thu; nhận cọc → phiếu thu nội bộ, chỉ phần tự bù 30% labo được xuất hóa đơn;
+//   dùng cọc cho dịch vụ/labo → hóa đơn ghi đúng tên dịch vụ; bỏ cọc → thu nhập khác, không xuất hóa đơn.
 // Khi máy chủ chưa cấu hình SePay (enabled = false) vẫn in phiếu thu nội bộ như cũ.
 // Spec: docs/specs/E-INVOICE-SEPAY.vi.md.
 type InvoiceStatus = 'Pending' | 'Issued' | 'Failed' | 'Unknown';
 export type EInvoiceEntry = {
-  paymentId: string; receiptCode: string; kind: string; method: string; amountVnd: number; paidOn: string;
+  paymentId: string; receiptCode: string | null; kind: string; method: string | null; amountVnd: number; invoiceAmountVnd: number; paidOn: string;
   collectorName: string | null; status: InvoiceStatus | null; invoiceSeries: string | null; invoiceNumber: string | null;
   issuedOn: string | null; buyerName: string | null; message: string | null; requestedAt: string | null;
 };
@@ -20,8 +22,15 @@ type BuyerForm = { buyerName: string; company: boolean; legalName?: string; taxC
 const POLL_MS = 4000;
 const POLL_LIMIT_MS = 3 * 60_000;
 const day = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN');
+const KIND: Record<string, string> = { AdvanceApplied: 'Dùng cọc', AdvanceForfeited: 'Bỏ cọc' };
+const kindText = (item: EInvoiceEntry) => KIND[item.kind] ?? kindLabel(item.kind);
+const methodText = (item: EInvoiceEntry) =>
+  item.kind === 'AdvanceApplied' ? 'Cấn trừ cọc' : item.method ? methodLabel(item.method) : '—';
+const noInvoiceText = (item: EInvoiceEntry) =>
+  item.kind === 'AdvanceForfeited' ? 'Thu nhập khác, không xuất hóa đơn' : 'Đặt cọc: chỉ phiếu thu nội bộ';
 
 function StatusTag({ item }: { item: EInvoiceEntry }) {
+  if (item.invoiceAmountVnd <= 0) return <Tag>{noInvoiceText(item)}</Tag>;
   switch (item.status) {
     case 'Issued': return <Tag color="green">Số {item.invoiceNumber ?? '—'} · {item.invoiceSeries}</Tag>;
     case 'Pending': return <Tag color="processing" icon={<Spin size="small" style={{ marginRight: 6 }} />}>Đang phát hành</Tag>;
@@ -113,17 +122,23 @@ export default function EInvoicePanel({ dossierId, reloadKey, onCount }: {
     if (!viewer?.url) return;
     const a = document.createElement('a');
     a.href = viewer.url;
-    a.download = `HD_${viewer.entry.invoiceSeries ?? ''}_${viewer.entry.invoiceNumber ?? viewer.entry.receiptCode}.pdf`;
+    a.download = `HD_${viewer.entry.invoiceSeries ?? ''}_${viewer.entry.invoiceNumber ?? viewer.entry.receiptCode ?? viewer.entry.paymentId}.pdf`;
     a.click();
   };
 
-  const actions = (item: EInvoiceEntry) => {
-    if (!list?.enabled) return <Button size="small" onClick={() => setPrinting(item.paymentId)}>In phiếu thu</Button>;
+  const invoiceAction = (item: EInvoiceEntry) => {
+    if (!list?.enabled || item.invoiceAmountVnd <= 0) return null;
     if (item.status === 'Issued') return <Button size="small" type="primary" ghost onClick={() => void view(item)}>Xem hóa đơn</Button>;
     if (item.status === null) return <Button size="small" type="primary" onClick={() => openIssue(item)}>Xuất hóa đơn</Button>;
     if (item.status === 'Failed') return <Button size="small" danger onClick={() => openIssue(item)}>Xuất lại</Button>;
     return null;
   };
+  // Every receipted payment keeps its internal receipt (phiếu thu nội bộ): the only document of a deposit, and what a
+  // patient who takes no invoice gets (NĐ 254/2026 Điều 9 khoản 4 điểm m). Deposit uses and forfeits have no receipt.
+  const actions = (item: EInvoiceEntry) => <div className="einvoice-actions">
+    {item.receiptCode && <Button size="small" onClick={() => setPrinting(item.paymentId)}>In phiếu thu</Button>}
+    {invoiceAction(item)}
+  </div>;
 
   return <>
     {error && <Alert type="error" showIcon message={error} />}
@@ -131,22 +146,24 @@ export default function EInvoicePanel({ dossierId, reloadKey, onCount }: {
       message="Máy chủ chưa cấu hình hóa đơn điện tử SePay nên đang dùng phiếu thu nội bộ." />}
     {list?.items.some(x => x.status === 'Unknown') && <Alert type="warning" showIcon style={{ marginBottom: 12 }}
       message="Có hóa đơn SePay chưa xác nhận được kết quả với nhà cung cấp. Không xuất lại; liên hệ SePay kèm số phiếu thu để kiểm tra." />}
-    {list && !list.items.length && <p className="dossier-pay-empty">Chưa có khoản thu nào. Mỗi lần thu tiền mặt, chuyển khoản đã xác nhận hoặc nhận cọc sẽ có một dòng để xuất hóa đơn.</p>}
+    {list && !list.items.length && <p className="dossier-pay-empty">Chưa có khoản thu nào. Thu tiền điều trị và dùng cọc cho dịch vụ được xuất hóa đơn; nhận cọc chỉ lập phiếu thu nội bộ (trừ phần tự bù 30% labo).</p>}
     {!list && !error && <div className="receipt-loading"><Spin /></div>}
     {!!list?.items.length && <div className="dossier-pay-table-scroll"><table className="receipt-list">
       <thead><tr><th>Số phiếu</th><th>Ngày thu</th><th>Loại</th><th>Hình thức</th><th className="num">Số tiền</th>
         {list.enabled && <th>Hóa đơn điện tử</th>}<th /></tr></thead>
       <tbody>{list.items.map(item => <tr key={item.paymentId}>
-        <td><strong>{item.receiptCode}</strong></td><td>{day(item.paidOn)}</td>
-        <td>{kindLabel(item.kind)}</td><td>{methodLabel(item.method)}</td>
-        <td className="num">{money(item.amountVnd)}</td>
+        <td><strong>{item.receiptCode ?? '—'}</strong></td><td>{day(item.paidOn)}</td>
+        <td>{kindText(item)}</td><td>{methodText(item)}</td>
+        <td className="num">{money(item.amountVnd)}
+          {list.enabled && item.invoiceAmountVnd > 0 && item.invoiceAmountVnd !== item.amountVnd
+            && <div className="einvoice-buyer">Xuất hóa đơn (labo): {money(item.invoiceAmountVnd)}</div>}</td>
         {list.enabled && <td><StatusTag item={item} />{item.buyerName && item.status && <div className="einvoice-buyer">{item.buyerName}</div>}</td>}
         <td>{actions(item)}</td>
       </tr>)}</tbody></table></div>}
 
-    <Modal open={!!issuing} title={`Xuất hóa đơn điện tử · ${issuing?.receiptCode ?? ''}`} onCancel={() => setIssuing(null)}
+    <Modal open={!!issuing} title={`Xuất hóa đơn điện tử · ${issuing?.receiptCode ?? `dùng cọc ${issuing ? day(issuing.paidOn) : ''}`}`} onCancel={() => setIssuing(null)}
       okText="Xuất hóa đơn" cancelText="Hủy" confirmLoading={submitting} onOk={() => form.submit()} destroyOnClose>
-      {issuing && <p>Số tiền: <strong>{money(issuing.amountVnd)}</strong> · {kindLabel(issuing.kind)} · {methodLabel(issuing.method)}.
+      {issuing && <p>Số tiền trên hóa đơn: <strong>{money(issuing.invoiceAmountVnd)}</strong> · {kindText(issuing)} · {methodText(issuing)}.
         Dịch vụ nha khoa thuộc diện không chịu thuế GTGT. Hóa đơn đã phát hành không sửa được tại đây.</p>}
       {formError && <Alert type="error" showIcon message={formError} style={{ marginBottom: 12 }} />}
       <Form form={form} layout="vertical" onFinish={values => void issue(values)} requiredMark="optional">

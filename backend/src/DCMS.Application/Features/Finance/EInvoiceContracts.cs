@@ -5,10 +5,12 @@ namespace DCMS.Application.Features.Finance;
 // Electronic invoices (hóa đơn điện tử) through SePay, one per receipted payment.
 // See docs/specs/E-INVOICE-SEPAY.vi.md.
 
-// A receipted payment of a dossier with its invoice, if any. Status is null when no invoice was requested.
-public sealed record EInvoiceEntry(Guid PaymentId, string ReceiptCode, string Kind, string Method, long AmountVnd,
-    DateOnly PaidOn, string? CollectorName, string? Status, string? InvoiceSeries, string? InvoiceNumber,
-    DateOnly? IssuedOn, string? BuyerName, string? Message, DateTimeOffset? RequestedAt);
+// A money movement of a dossier with its invoice, if any: a receipted payment (ReceiptCode set), a deposit used
+// for services (AdvanceApplied) or a forfeited deposit. InvoiceAmountVnd is what goes on the invoice
+// (EInvoiceRules.InvoiceableVnd); 0 means no invoice. Status is null when no invoice was requested.
+public sealed record EInvoiceEntry(Guid PaymentId, string? ReceiptCode, string Kind, string? Method, long AmountVnd,
+    long InvoiceAmountVnd, DateOnly PaidOn, string? CollectorName, string? Status, string? InvoiceSeries,
+    string? InvoiceNumber, DateOnly? IssuedOn, string? BuyerName, string? Message, DateTimeOffset? RequestedAt);
 
 public sealed record EInvoiceBuyerDefaults(string Name, string? Address, string? Phone);
 

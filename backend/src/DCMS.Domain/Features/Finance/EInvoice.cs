@@ -77,7 +77,23 @@ public static partial class EInvoiceRules
     // A payment may be (re)invoiced only when it has no invoice yet or the last request failed.
     public static bool CanRequest(string? status) => status is null or EInvoiceStatuses.Failed;
 
-    public static string PaymentMethodCode(string? method) => method == PaymentMethods.Transfer ? "CK" : "TM";
+    // How much of a payment goes on an invoice, by Nghị định 254/2026/NĐ-CP Điều 9 as read by the clinic's accountant:
+    //   TreatmentPayment  all of it: money for services and lab fees, invoiced when received.
+    //   AdvanceReceived   only its share auto-applied to lab fees (thu trước để làm labo, invoiced when received);
+    //                     the rest is a deposit (đặt cọc, BLDS Điều 328): internal receipt only, no invoice.
+    //   AdvanceApplied    all of it: the deposit used for services or lab fees is invoiced then, with their names.
+    //   AdvanceForfeited  none: a forfeited deposit is other income, not a sale (no invoice).
+    public static long InvoiceableVnd(string kind, long amountVnd, long allocatedVnd) => kind switch
+    {
+        PaymentKinds.TreatmentPayment or PaymentKinds.AdvanceApplied => amountVnd,
+        PaymentKinds.AdvanceReceived => Math.Clamp(allocatedVnd, 0, amountVnd),
+        _ => 0
+    };
+
+    // SePay payment_method. A deposit used for services moved no money now: "KHAC" (cấn trừ tiền cọc).
+    public static string PaymentMethodCode(string kind, string? method) => kind == PaymentKinds.AdvanceApplied
+        ? "KHAC"
+        : method == PaymentMethods.Transfer ? "CK" : "TM";
 
     // Vietnamese tax code: 10 digits, or 10 digits + "-" + 3 digits for a dependent unit.
     public static bool TaxCodeValid(string taxCode) => TaxCodePattern().IsMatch(taxCode);
