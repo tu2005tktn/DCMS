@@ -66,10 +66,9 @@ public static class DependencyInjection
         services.AddHttpClient();
         services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
         services.AddScoped<IGoogleAuthenticationService, GoogleAuthenticationService>();
-        services.AddScoped<DevelopmentAccountSeeder>();
+        services.AddDevelopmentSeeders();
         services.AddScoped<IPatientLinkService, PatientLinkService>();
         services.AddScoped<IPatientLinkReviewService, PatientLinkReviewService>();
-        services.AddScoped<DevelopmentPatientLinkSeeder>();
         services.AddScoped<IPatientService, PatientService>();
         services.AddScoped<ITreatmentDossierService, TreatmentDossierService>();
         services.AddScoped<IServicePriceService, ServicePriceService>();
@@ -86,7 +85,6 @@ public static class DependencyInjection
         services.AddScoped<DCMS.Application.Features.Scheduling.IBookingSettingsService, Features.Scheduling.BookingSettingsService>();
         services.AddScoped<DCMS.Application.Features.Scheduling.IWorkingScheduleService>(sp => sp.GetRequiredService<Features.Scheduling.WorkingScheduleService>());
         services.AddScoped<DCMS.Application.Features.Scheduling.IAvailabilityService>(sp => sp.GetRequiredService<Features.Scheduling.WorkingScheduleService>());
-        services.AddScoped<Features.Scheduling.DevelopmentSchedulingSeeder>();
         services.AddScoped<IAppointmentService, AppointmentService>();
         services.AddScoped<DCMS.Application.Features.Reception.IReceptionService, Features.Reception.ReceptionService>();
         services.AddScoped<Features.Examinations.ClinicalAccess>();
@@ -100,13 +98,6 @@ public static class DependencyInjection
         services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
         services.AddScoped<IAppointmentChangeService, AppointmentChangeService>();
         services.AddScoped<ISupportRequestService, SupportRequestService>();
-        services.AddScoped<DevelopmentAppointmentSeeder>();
-        services.AddScoped<Features.Treatment.DevelopmentTreatmentCatalogSeeder>();
-        services.AddScoped<Features.SystemSettings.DevelopmentMaterialSeeder>();
-        services.AddScoped<Features.SystemSettings.DevelopmentLabSeeder>();
-        services.AddScoped<Features.SystemSettings.DevelopmentMedicineSeeder>();
-        services.AddScoped<Features.Prescriptions.DevelopmentPrescriptionSeeder>();
-        services.AddScoped<Features.SystemSettings.DevelopmentAccessGroupSeeder>();
         services.AddScoped<IAppointmentNotificationDispatcher, AppointmentNotificationDispatcher>();
         services.AddScoped<IExternalNotificationAdapter, FirebasePushAdapter>();
         services.AddScoped<IPushDeviceService, PushDeviceService>();
