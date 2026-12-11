@@ -45,7 +45,7 @@ Cross-cutting patterns you need to know before editing services:
 - **Payments**: treatment payments are `AUDIT_LOG` rows (`AuditType` = `FinanceLedger` / `FinancePayOsOrder`), not a bills table. PayOS QR orders are settled by webhook (`/api/payments/payos/webhook`, HMAC-SHA256) and a 15 s reconcile worker.
 - **Background workers**: appointment notification dispatcher (reminders 24 h/2 h, retries 1/5/15 min), treatment due scanner, clinical file scanner, PayOS worker. There is no automatic no-show job.
 
-**Web** (`web/src`): `app/App.tsx` holds all routes (staff routes wrapped in `Protected permission=…` using server-sent permission keys; customer routes under `/customer` behind `CustomerGuard`). Code is organized by `features/<name>` with CSS per feature. JWTs live in memory only (reload requires sign-in).
+**Web** (`web/src`): `app/App.tsx` holds all routes (staff routes wrapped in `Protected permission=…` using server-sent permission keys; customer routes under `/customer` behind `CustomerGuard`). Code is organized by `features/<name>` with CSS per feature. JWTs live in sessionStorage (staff: `services/api.ts`, customer: `CustomerAuthContext`), so a reload keeps the session and closing the tab ends it; both clients renew the 15-minute access token with the rotating refresh token (`/api/auth/refresh`).
 
 **Mobile** (`mobile/src`): Expo Router; customer flows plus a few staff screens (support requests, schedule impact); push via Firebase.
 
