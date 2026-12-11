@@ -98,7 +98,7 @@ public sealed partial class DcmsDbContext
         }
 
         foreach (var entry in ChangeTracker.Entries<ClinicalDocument>())
-            if (Became(entry, nameof(ClinicalDocument.FileState), "Ready"))
+            if (Became(entry, nameof(ClinicalDocument.FileState), ClinicalFileStates.Ready))
             {
                 var document = entry.Entity;
                 events.Add(new(document.PatientId, null, NotificationKind.MedicalRecordUpdated,

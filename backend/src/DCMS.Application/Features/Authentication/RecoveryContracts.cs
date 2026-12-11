@@ -36,3 +36,10 @@ public interface IContactDeliveryAdapter
     Task<bool> SendRecoveryAsync(int accountId, RecoveryChannel channel, string destination,
         string proof, string resetLink, CancellationToken ct);
 }
+
+// Ghi lại mỗi lần gửi mã khôi phục (không bao giờ lưu bí mật) để theo dõi lần gửi lỗi. Bản cài đặt ở Infrastructure.
+public interface IRecoveryOutbox
+{
+    Task RecordAsync(int accountId, RecoveryChannel channel, string destination, string provider,
+        string status, string? providerMessageId, CancellationToken ct = default);
+}

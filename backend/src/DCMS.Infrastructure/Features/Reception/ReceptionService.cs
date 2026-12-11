@@ -7,7 +7,10 @@ using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Reception;
 using DCMS.Application.Features.Scheduling;
 using DCMS.Domain.Features.Accounts;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Appointments;
+using DCMS.Domain.Features.FamilyMembers;
+using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Visits;
 using DCMS.Infrastructure.Features.Accounts;
@@ -22,14 +25,12 @@ namespace DCMS.Infrastructure.Features.Reception;
 
 public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUser> users,
     IAppointmentQueryService appointments, IAvailabilityService availability,
-    TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess) : IReceptionService
+    TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess) : IReceptionService
 {
-    private static readonly string[] AppointmentStatuses = ["Confirmed", "CheckedIn", "InProgress", "Completed", "Cancelled", "NoShow"];
-    private static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static DateOnly ClinicDate(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(ClinicOffset).DateTime);
-    private static DateTimeOffset Midnight(DateOnly date) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
+    private static string? Clean(string? value) => ContactRules.Clean(value);
+    private static DateOnly ClinicDate(DateTimeOffset instant) => ClinicTime.DateOf(instant);
+    private static DateTimeOffset Midnight(DateOnly date) => ClinicTime.StartOfDay(date);
     private sealed record Actor(int EmployeeId, bool Assistant, bool CanBackdate);
 
     private async Task<Actor> ActorAsync(int actorId, CancellationToken ct)
@@ -86,8 +87,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
 
     private IQueryable<Appointment> Query(ReceptionQuery q, Actor actor, bool queue, bool anyDate = false)
     {
-        if (q.Date.Year is < 2000 or > 2100 || q.Page < 1 || q.Page > 100000 || !new[] { 20, 50, 100 }.Contains(q.PageSize)
-            || q.Keyword?.Length > 100 || q.DentistId is <= 0 || q.Status != null && !(queue ? VisitStatuses.All : AppointmentStatuses).Contains(q.Status)) throw Error("MSG04");
+        if (!ReceptionRules.QueryValid(q.Date, q.Page, q.PageSize, q.Keyword, q.DentistId) || q.Status != null && !(queue ? VisitStatuses.All : AppointmentStatuses.All).Contains(q.Status)) throw Error("MSG04");
         var from = Midnight(q.Date); var to = Midnight(q.Date.AddDays(1));
         var rows = db.Appointments.AsNoTracking().Where(x => x.BranchId == q.BranchId);
         if (!anyDate) rows = rows.Where(x => x.StartAt >= from && x.StartAt < to);
@@ -110,8 +110,8 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var rows = Query(query, actor, false); var total = await rows.CountAsync(ct);
         var now = clock.GetUtcNow();
         // Work still to do comes first: missed bookings, upcoming ones, patients already in, then closed bookings.
-        var page = await rows.OrderBy(x => x.Status == "Confirmed" ? (x.StartAt <= now ? 0 : 1)
-                : x.Status == "CheckedIn" || x.Status == "InProgress" ? 2 : 3)
+        var page = await rows.OrderBy(x => x.Status == AppointmentStatuses.Confirmed ? (x.StartAt <= now ? 0 : 1)
+                : x.Status == AppointmentStatuses.CheckedIn || x.Status == AppointmentStatuses.InProgress ? 2 : 3)
             .ThenBy(x => x.StartAt).ThenBy(x => x.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
         var items = await AppointmentDtosAsync(page, actor.Assistant, ct);
         return new(items, total, query.Page, query.PageSize, ClinicDate(now), now);
@@ -121,15 +121,19 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var actor = await ScopeAsync(actorId, query.BranchId, false, ct);
         var now = clock.GetUtcNow();
         var rows = Query(query with { Status = null }, actor, false, anyDate: true)
-            .Where(x => x.Status == "Confirmed" && x.EndAt <= now && !db.Visits.Any(v => v.AppointmentId == x.Id));
+            .Where(x => x.Status == AppointmentStatuses.Confirmed && x.EndAt <= now && !db.Visits.Any(v => v.AppointmentId == x.Id));
         var total = await rows.CountAsync(ct);
         var page = await rows.OrderByDescending(x => x.StartAt).ThenBy(x => x.Id)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
         return new(await AppointmentDtosAsync(page, actor.Assistant, ct), total, query.Page, query.PageSize, ClinicDate(now), now);
     }
-    private static string? Ineligible(Appointment a, DateTimeOffset now) =>a.Status != "Confirmed" ? "Lịch không còn ở trạng thái đã xác nhận."
-        : ClinicDate(a.StartAt) != ClinicDate(now) ? "Chỉ tiếp nhận lịch trong ngày hiện tại của phòng khám."
-        : a.EndAt <= now ? "Khoảng đặt lịch đã kết thúc. Vui lòng xếp lại lịch hợp lệ trước khi tiếp nhận." : null;
+    private static string? Ineligible(Appointment a, DateTimeOffset now) => AppointmentRules.CheckInBlocked(a.Status, a.StartAt, a.EndAt, now) switch
+    {
+        null => null,
+        CheckInBlock.NotConfirmed => "Lịch không còn ở trạng thái đã xác nhận.",
+        CheckInBlock.NotToday => "Chỉ tiếp nhận lịch trong ngày hiện tại của phòng khám.",
+        _ => "Khoảng đặt lịch đã kết thúc. Vui lòng xếp lại lịch hợp lệ trước khi tiếp nhận."
+    };
 
     private static string OpenPathFor(Visit v, Appointment a) =>
         v.Purpose == AttendancePurposes.TreatmentContinuation
@@ -203,7 +207,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         return visits.Select(v => { var a = appointmentsById[v.AppointmentId]; var p = patients[v.PatientId];
         return new VisitResult(v.Id, p.Id, p.PatientCode, p.FullName, a.Id, a.Code, v.BranchId, branches[v.BranchId], v.DentistId, dentists[v.DentistId],
             a.ChairId, a.StartAt, v.ArrivalAt, v.Status, a.Status, v.Version, a.Version,
-            v.Purpose, v.Note, v.ArrivalReason, v.Status == VisitStatuses.Queued ? Math.Max(0, (int)(now - v.ArrivalAt).TotalMinutes) : 0,
+            v.Purpose, v.Note, v.ArrivalReason, ReceptionRules.WaitMinutes(v.Status, v.ArrivalAt, now),
             replayed, OpenPathFor(v, a)); }).ToArray();
     }
 
@@ -211,7 +215,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
     {
         var note = Clean(request.Note); var arrivalReason = Clean(request.ArrivalReason);
         if (appointmentId == Guid.Empty || request.PatientId <= 0 || request.ExpectedVersion <= 0 || request.RequestKey == Guid.Empty
-            || !request.IdentityConfirmed || !AttendancePurposes.All.Contains(request.Purpose) || note?.Length > 1000 || arrivalReason?.Length > 500) throw Error("MSG04");
+            || !request.IdentityConfirmed || !AttendancePurposes.All.Contains(request.Purpose) || note?.Length > ReceptionRules.NoteMaxLength || arrivalReason?.Length > ReceptionRules.ArrivalReasonMaxLength) throw Error("MSG04");
         var canonical = new { appointmentId, request.PatientId, request.ExpectedVersion, request.IdentityConfirmed,
             ArrivalAt = request.ArrivalAt?.ToUniversalTime(), arrivalReason, request.Purpose, note };
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(canonical))));
@@ -224,8 +228,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
             .SingleOrDefaultAsync(ct) ?? throw Error("MSG42", 404);
         if (patient.IsArchived) throw Error("MSG51", 409);
         if (a.PatientId.HasValue ? a.PatientId != patient.Id
-            : PatientLinkSupport.NormalizeName(a.AttendeeName) != PatientLinkSupport.NormalizeName(patient.FullName)
-                || a.BookingInfo.AttendeeBirthDate.HasValue && a.BookingInfo.AttendeeBirthDate != patient.BirthDate) throw Error("MSG35", 409);
+            : !ReceptionRules.AttendeeMatches(a.AttendeeName, a.BookingInfo.AttendeeBirthDate, patient.FullName, patient.BirthDate)) throw Error("MSG35", 409);
         var receipt = await db.Set<ReceptionReceipt>().AsNoTracking().SingleOrDefaultAsync(x => x.ActorAccountId == actorId && x.RequestKey == request.RequestKey, ct);
         if (receipt != null && receipt.Fingerprint != fingerprint) throw Error("MSG41", 409);
         var existing = await db.Visits.AsNoTracking().SingleOrDefaultAsync(x => x.AppointmentId == a.Id, ct);
@@ -239,9 +242,9 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         }
         var now = clock.GetUtcNow();
         if (a.Version != request.ExpectedVersion) throw Error("MSG41", 409);
-        if (Ineligible(a, now) != null) throw Error(a.Status == "NoShow" ? "MSG36" : "MSG34", 409);
+        if (Ineligible(a, now) != null) throw Error(a.Status == AppointmentStatuses.NoShow ? "MSG36" : "MSG34", 409);
         var arrival = request.ArrivalAt?.ToUniversalTime() ?? now;
-        if (arrival > now || ClinicDate(arrival) != ClinicDate(now)) throw Error("MSG04");
+        if (!ReceptionRules.ArrivalValid(arrival, now)) throw Error("MSG04");
         if (request.ArrivalAt.HasValue)
         {
             if (!actor.CanBackdate) throw Error("MSG05", 403);
@@ -251,7 +254,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var before = JsonSerializer.Serialize(new { a.PatientId, a.Status, a.Version });
         var visit = new Visit { AppointmentId = a.Id, BranchId = a.BranchId, PatientId = patient.Id, DentistId = a.DentistId,
             ArrivalAt = arrival, RecordedBy = actorId, ArrivalReason = arrivalReason, Purpose = request.Purpose, Note = note };
-        a.PatientId = patient.Id; a.Status = "CheckedIn"; a.Version++;
+        a.PatientId = patient.Id; a.Status = AppointmentStatuses.CheckedIn; a.Version++;
         db.Visits.Add(visit);
         db.Add(new VisitAudit { VisitId = visit.Id, ActorAccountId = actorId, OccurredAt = now, BeforeJson = before,
             AfterJson = JsonSerializer.Serialize(new { visit.PatientId, visit.AppointmentId, visit.ArrivalAt, RecordedAt = now,
@@ -274,17 +277,16 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
 
         var normalizedPatientName = PatientLinkSupport.NormalizeName(patient.FullName);
 
-        if (!a.FamilyMemberId.HasValue && a.BookingInfo.AttendeeRelation == "Self")
+        if (!a.FamilyMemberId.HasValue && a.BookingInfo.AttendeeRelation == AttendeeRelations.Self)
         {
             var otherSelf = await db.Appointments
                 .Where(x => x.Id != a.Id && x.BookerAccountId == booker.Id && x.PatientId == null
-                    && x.FamilyMemberId == null && x.Status == "Confirmed")
+                    && x.FamilyMemberId == null && x.Status == AppointmentStatuses.Confirmed)
                 .ToListAsync(ct);
             foreach (var other in otherSelf)
             {
-                if (other.BookingInfo.AttendeeRelation == "Self"
-                    && PatientLinkSupport.NormalizeName(other.AttendeeName) == normalizedPatientName
-                    && (!other.BookingInfo.AttendeeBirthDate.HasValue || other.BookingInfo.AttendeeBirthDate == patient.BirthDate))
+                if (other.BookingInfo.AttendeeRelation == AttendeeRelations.Self
+                    && ReceptionRules.AttendeeMatches(other.AttendeeName, other.BookingInfo.AttendeeBirthDate, patient.FullName, patient.BirthDate))
                 {
                     other.PatientId = patient.Id;
                     other.Version++;
@@ -304,9 +306,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
                 var note = $"Đã đối chiếu danh tính trực tiếp tại quầy khi tiếp nhận lịch {a.Code}.";
                 if (pending != null)
                 {
-                    var matchesPending = PatientLinkSupport.NormalizeName(pending.DeclaredFullName) == normalizedPatientName
-                        && (pending.DeclaredBirthDate == null || patient.BirthDate == null || pending.DeclaredBirthDate == patient.BirthDate)
-                        && (pending.DeclaredPatientCode == null || string.Equals(pending.DeclaredPatientCode, patient.PatientCode, StringComparison.OrdinalIgnoreCase));
+                    var matchesPending = PatientLinkRules.IdentityMatches(pending, patient.FullName, patient.BirthDate, patient.PatientCode);
                     if (matchesPending)
                     {
                         var before = PatientLinkSupport.Snapshot(pending);
@@ -365,12 +365,11 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
 
             var otherFamily = await db.Appointments
                 .Where(x => x.Id != a.Id && x.BookerAccountId == booker.Id && x.FamilyMemberId == member.Id
-                    && x.PatientId == null && x.Status == "Confirmed")
+                    && x.PatientId == null && x.Status == AppointmentStatuses.Confirmed)
                 .ToListAsync(ct);
             foreach (var other in otherFamily)
             {
-                if (PatientLinkSupport.NormalizeName(other.AttendeeName) == normalizedPatientName
-                    && (!other.BookingInfo.AttendeeBirthDate.HasValue || other.BookingInfo.AttendeeBirthDate == patient.BirthDate))
+                if (ReceptionRules.AttendeeMatches(other.AttendeeName, other.BookingInfo.AttendeeBirthDate, patient.FullName, patient.BirthDate))
                 {
                     other.PatientId = patient.Id;
                     other.Version++;
@@ -380,35 +379,26 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
             var history = await db.Set<DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess>()
                 .Where(x => x.FamilyMemberId == member.Id && x.OwnerAccountId == booker.Id)
                 .ToArrayAsync(ct);
-            if (history.Any(x => x.Status != "Pending")) return;
+            if (!FamilyAccessRules.DefaultGrantAllowed(history)) return;
             if (PatientLinkSupport.NormalizeName(member.FullName) != normalizedPatientName
                 || (member.BirthDate.HasValue && member.BirthDate != patient.BirthDate)) return;
 
             var pendingAccess = history.SingleOrDefault();
-            if (pendingAccess != null && (pendingAccess.DeclaredFullName != member.FullName
-                || pendingAccess.DeclaredBirthDate != member.BirthDate
-                || (pendingAccess.DeclaredPatientCode != null && !pendingAccess.DeclaredPatientCode.Equals(patient.PatientCode, StringComparison.OrdinalIgnoreCase))))
+            if (pendingAccess != null && !FamilyAccessRules.PendingFits(pendingAccess, member, patient.PatientCode))
                 return;
 
             var row = pendingAccess ?? new DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess
             {
                 FamilyMemberId = member.Id,
                 OwnerAccountId = booker.Id,
-                Code = "FA-" + Guid.NewGuid().ToString("N").ToUpperInvariant(),
+                Code = FamilyAccessRules.NewCode(),
                 DeclaredFullName = member.FullName,
                 DeclaredBirthDate = member.BirthDate,
                 Relationship = member.Relationship,
                 RequestedAt = now
             };
             if (pendingAccess == null) db.Add(row); else row.Version++;
-            row.PatientId = patient.Id;
-            row.BranchId = a.BranchId;
-            row.Status = "Verified";
-            row.Scopes = [.. DCMS.Domain.Features.FamilyMembers.FamilyRecordScopes.All];
-            row.ExpiresAt = now.AddDays(365);
-            row.DecidedAt = now;
-            row.DecidedBy = actorId;
-            row.SharingBasis = "DefaultFamilyBooking";
+            FamilyAccessRules.GrantDefault(row, patient.Id, a.BranchId, actorId, now);
             row.VerificationNote = $"Liên kết mặc định từ lịch đặt hộ {a.Id} và lượt tiếp nhận {visit.Id}; không ghi nhận xác minh đồng ý riêng.";
             row.PublicNote = "Bạn được xem hồ sơ người thân mặc định từ lịch đặt hộ đã được phòng khám tiếp nhận.";
             db.Add(new DCMS.Domain.Features.FamilyMembers.FamilyRecordAudit

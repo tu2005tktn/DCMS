@@ -1,5 +1,5 @@
 using System.Text;
-using DCMS.Infrastructure.Features.Prescriptions;
+using DCMS.Domain.Features.Prescriptions;
 using Xunit;
 
 namespace DCMS.UnitTests;

@@ -8,15 +8,16 @@ using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using static DCMS.Infrastructure.Features.Examinations.ClinicalAccess;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Examinations;
 
 public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess access, IConfiguration config,
     IClinicalFileScanner scanner, TimeProvider clock, IDentalAiClient ai) : IClinicalDocumentService
 {
-    public static readonly DocumentConstraints Limits = new(10, 20 * 1024 * 1024,
-        ["image/jpeg", "image/png", "application/pdf"], 1000);
-    private static readonly string[] Types = ["XRay", "IntraoralPhoto", "LabResult", "ConsentForm", "Referral", "Other"];
+    public static readonly DocumentConstraints Limits = new(ClinicalDocumentRules.MaxFilesPerUpload, ClinicalDocumentRules.MaxBytes,
+        ClinicalDocumentRules.ContentTypes, ClinicalDocumentRules.DescriptionMaxLength);
+    private static readonly string[] Types = ClinicalDocumentTypes.All;
     private string PathFor(Guid id) => Path.Combine(StorageRoot(), id.ToString("N"));
     private string StorageRoot()
     {
@@ -66,7 +67,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         return new(d.Id, d.Version, d.FileName, d.ContentType, d.SizeBytes, d.DocumentType, d.Source, d.SourceDate,
             d.Description, new(d.VisitId, d.VisitId.HasValue ? $"Lượt {visitCode ?? d.VisitId.Value.ToString()[..8]}" : null, d.DossierId, dossier?.Code,
                 d.InvestigationId, d.InvestigationId.HasValue ? await db.Investigations.Where(x => x.Id == d.InvestigationId).Select(x => x.Name).SingleAsync(ct) : null), uploader, d.UploadedAt, d.FileState, d.RejectReason,
-            d.FileState == "Ready" ? ["view", "download"] : [], reviews, analyses);
+            d.FileState == ClinicalFileStates.Ready ? ["view", "download"] : [], reviews, analyses);
     }
     public async Task<object> ContextsAsync(int actorId, int patientId, CancellationToken ct)
     {
@@ -76,8 +77,8 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         var dossiers = await db.TreatmentDossiers.AsNoTracking().Where(x => x.PatientId == patientId && branches.Contains(x.BranchId)).ToArrayAsync(ct);
         if (visits.Length == 0 && dossiers.Length == 0) throw Error("MSG42", 404);
         // AcceptsUpload mirrors UploadAsync: only an open visit takes new documents (dossiers always do).
-        return new { patient, visits = visits.Select(x => new { x.Id, Label = $"Lượt {x.ArrivalAt.ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm}", Date = x.ArrivalAt,
-                AcceptsUpload = x.Status is VisitStatuses.Queued or VisitStatuses.InProgress or VisitStatuses.ExaminationConfirmed }),
+        return new { patient, visits = visits.Select(x => new { x.Id, Label = $"Lượt {x.ArrivalAt.ToOffset(ClinicTime.Offset):dd/MM/yyyy HH:mm}", Date = x.ArrivalAt,
+                AcceptsUpload = ClinicalDocumentRules.VisitAcceptsUpload(x.Status) }),
             dossiers = dossiers.Select(x => new { x.Id, Label = x.Code }) };
     }
     public async Task<DocumentPage> ListAsync(int actorId, DocumentQuery q, CancellationToken ct)
@@ -109,24 +110,18 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         return await (from a in db.Set<DocumentAudit>() join u in db.Users on a.ActorId equals u.Id into us from u in us.DefaultIfEmpty()
             where a.DocumentId == documentId orderby a.OccurredAt, a.Id select new DocumentHistoryDto(a.Action, u == null ? "Hệ thống" : u.FullName, a.OccurredAt, a.Note)).ToArrayAsync(ct);
     }
-    private static string? FileError(DocumentUpload file)
+    private static string? FileError(DocumentUpload file) => ClinicalDocumentRules.FileProblem(file.FileName, file.ContentType, file.Content) switch
     {
-        var b = file.Content; var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (b.LongLength == 0 || b.LongLength > Limits.MaxBytes || file.FileName.Length > 255 || file.FileName.Any(char.IsControl)
-            || file.FileName.Contains('/') || file.FileName.Contains('\\')) return "Tệp rỗng, quá lớn hoặc tên không hợp lệ.";
-        var valid = file.ContentType switch {
-            "image/jpeg" => ext is ".jpg" or ".jpeg" && b.Length >= 4 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff && b[^2] == 0xff && b[^1] == 0xd9,
-            "image/png" => ext == ".png" && b.Length >= 24 && b.AsSpan(0,8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}) && b.AsSpan(12,4).SequenceEqual("IHDR"u8),
-            "application/pdf" => ext == ".pdf" && b.Length >= 12 && b.AsSpan(0,5).SequenceEqual("%PDF-"u8) && System.Text.Encoding.ASCII.GetString(b.AsSpan(Math.Max(0,b.Length-1024))).Contains("%%EOF"),
-            _ => false };
-        return valid ? null : "Chỉ nhận JPEG/PNG/PDF có MIME, phần mở rộng và chữ ký nội dung phù hợp.";
-    }
+        null => null,
+        ClinicalFileProblem.EmptyTooLargeOrBadName => "Tệp rỗng, quá lớn hoặc tên không hợp lệ.",
+        _ => "Chỉ nhận JPEG/PNG/PDF có MIME, phần mở rộng và chữ ký nội dung phù hợp."
+    };
     private sealed record BatchEntry(Guid? Id, string? Error);
     public async Task<UploadBatchResult> UploadAsync(int actorId, DocumentMetadata m, IReadOnlyList<DocumentUpload> files, CancellationToken ct)
     {
-        if (m.RequestKey == Guid.Empty || files.Count is < 1 or > 10 || !Types.Contains(m.DocumentType) || !new[] {"Clinic","External"}.Contains(m.Source)
-            || m.Description?.Length > 1000 || m.ConsentVersion != null || m.SourceDate.Year < 1900
-            || m.SourceDate > DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime)) throw Error("MSG04");
+        if (m.RequestKey == Guid.Empty || files.Count is < 1 or > ClinicalDocumentRules.MaxFilesPerUpload || !Types.Contains(m.DocumentType)
+            || !ClinicalDocumentSources.All.Contains(m.Source) || m.Description?.Length > ClinicalDocumentRules.DescriptionMaxLength || m.ConsentVersion != null || m.SourceDate.Year < 1900
+            || m.SourceDate > ClinicTime.DateOf(clock.GetUtcNow())) throw Error("MSG04");
         await using var tx = await db.Database.BeginTransactionAsync(ct); await LockAsync(ct);
         var visit = await ContextAsync(actorId, m.PatientId, m.VisitId, m.DossierId, ct);
         InvestigationOrder? investigation = null;
@@ -144,8 +139,8 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
             foreach (var entry in entries) replay.Add(new(entry.Id.HasValue ? await DetailAsync(actorId, entry.Id.Value, ct) : null, entry.Error));
             await tx.CommitAsync(ct); return new(replay.Count == 1 ? replay[0].Document : null, replay);
         }
-        if (visit != null && visit.Status is not (VisitStatuses.Queued or VisitStatuses.InProgress or VisitStatuses.ExaminationConfirmed)) throw Error("MSG34", 409);
-        if (investigation != null && investigation.State != "Ordered") throw Error("MSG34",409);
+        if (visit != null && !ClinicalDocumentRules.VisitAcceptsUpload(visit.Status)) throw Error("MSG34", 409);
+        if (investigation != null && investigation.State != InvestigationStates.Ordered) throw Error("MSG34",409);
         var results = new List<DocumentUploadResult>(); var ids = new List<BatchEntry>(); var written = new List<string>();
         try {
             foreach (var f in files) {
@@ -157,10 +152,10 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
                 Directory.CreateDirectory(StorageRoot()); var path = PathFor(d.Id);
                 await File.WriteAllBytesAsync(path, f.Content, ct); written.Add(path);
                 d.FileState = await scanner.ScanAsync(f.Content, ct);
-                if (d.FileState is not ("Ready" or "Rejected")) d.FileState = "PendingScan";
-                if (d.FileState == "Rejected") d.RejectReason = "Tệp không đạt kiểm tra an toàn.";
+                if (!ClinicalFileStates.IsScanResult(d.FileState)) d.FileState = ClinicalFileStates.PendingScan;
+                if (d.FileState == ClinicalFileStates.Rejected) d.RejectReason = "Tệp không đạt kiểm tra an toàn.";
                 db.Add(d); Audit(d.Id, actorId, "Uploaded");
-                if (d.FileState != "PendingScan") Audit(d.Id, null, d.FileState == "Ready" ? ReadyAudit : "ScanRejected");
+                if (d.FileState != ClinicalFileStates.PendingScan) Audit(d.Id, null, d.FileState == ClinicalFileStates.Ready ? ReadyAudit : "ScanRejected");
                 ids.Add(new(d.Id, null)); results.Add(new(await DtoAsync(d, ct), null));
             }
             if (investigation != null && ids.Any(x => x.Id.HasValue)) {
@@ -176,7 +171,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
     }
     public async Task<DocumentContent> ContentAsync(int actorId, Guid documentId, bool inline, CancellationToken ct)
     {
-        var d = await RowAsync(actorId, documentId, ct); if (d.FileState != "Ready") throw Error("MSG34", 409);
+        var d = await RowAsync(actorId, documentId, ct); if (d.FileState != ClinicalFileStates.Ready) throw Error("MSG34", 409);
         byte[] bytes; try { bytes = await File.ReadAllBytesAsync(PathFor(d.Id), ct); } catch (IOException) { throw Error("MSG49", 503); }
         if (Convert.ToHexString(SHA256.HashData(bytes)) != d.Sha256) throw Error("MSG34", 409);
         Audit(d.Id, actorId, inline ? "Viewed" : "Downloaded"); await db.SaveChangesAsync(ct);
@@ -185,7 +180,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
     public async Task<DocumentContent> PatientContentAsync(int patientId, int accountId, Guid documentId, CancellationToken ct)
     {
         var d = await db.Set<ClinicalDocument>().SingleOrDefaultAsync(x => x.Id == documentId && x.PatientId == patientId, ct) ?? throw Error("MSG42", 404);
-        if (d.FileState != "Ready") throw Error("MSG34", 409);
+        if (d.FileState != ClinicalFileStates.Ready) throw Error("MSG34", 409);
         byte[] bytes; try { bytes = await File.ReadAllBytesAsync(PathFor(d.Id), ct); } catch (IOException) { throw Error("MSG49", 503); }
         if (Convert.ToHexString(SHA256.HashData(bytes)) != d.Sha256) throw Error("MSG34", 409);
         Audit(d.Id, accountId, "PatientViewed"); await db.SaveChangesAsync(ct);
@@ -202,7 +197,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         var hash = ExaminationService.Hash(new { documentId, r });
         var receipt = await db.Set<DocumentReceipt>().SingleOrDefaultAsync(x => x.ActorId == actorId && x.RequestKey == r.RequestKey, ct);
         if (receipt != null && receipt.Fingerprint != hash) throw Error("MSG41", 409);
-        if (d.FileState != "Ready") throw Error("MSG34", 409);
+        if (d.FileState != ClinicalFileStates.Ready) throw Error("MSG34", 409);
         if (receipt == null) {
             if (d.Version != r.ExpectedVersion) throw Error("MSG41", 409);
             if (!VisitStatuses.Open.Contains(v.Status)) throw Error("MSG34", 409);
@@ -218,7 +213,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
     public async Task DeleteAsync(int actorId, Guid documentId, DeleteDocument r, CancellationToken ct)
     {
         var reason = r.Reason?.Trim();
-        if (r.RequestKey == Guid.Empty || r.ExpectedVersion <= 0 || string.IsNullOrEmpty(reason) || reason.Length > 500) throw Error("MSG04");
+        if (r.RequestKey == Guid.Empty || r.ExpectedVersion <= 0 || !ClinicalDocumentRules.DeleteReasonValid(reason)) throw Error("MSG04");
         await using var tx = await db.Database.BeginTransactionAsync(ct); await LockAsync(ct);
         // Permission and branch are checked before a replay is answered, so a revoked grant blocks the retry too.
         var d = await db.Set<ClinicalDocument>().IgnoreQueryFilters().SingleOrDefaultAsync(x => x.Id == documentId, ct) ?? throw Error("MSG42", 404);
@@ -235,7 +230,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
     // AI decision support (docs/specs/AI-CARIES-DETECTION.vi.md §5). The AI call runs outside the transaction.
-    public const int MaxAiAnalyses = 20;
+    public const int MaxAiAnalyses = ClinicalDocumentRules.MaxAiAnalyses;
     private async Task<IReadOnlyList<AiAnalysisDto>> AiDtosAsync(ClinicalDocument d, CancellationToken ct)
     {
         if (d.AiAnalyses.Count == 0) return [];
@@ -257,8 +252,8 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         await access.BranchAsync(actorId, await SourceBranchAsync(d, ct), true, ct, "documents.review");
         var receipt = await db.Set<DocumentReceipt>().AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actorId && x.RequestKey == r.RequestKey, ct);
         if (receipt != null) return await ReplayAiAsync(receipt, hash, documentId, ct);
-        if (d.DocumentType != "XRay" || d.ContentType is not ("image/jpeg" or "image/png")) throw Error("MSG04");
-        if (d.FileState != "Ready" || d.AiAnalyses.Count >= MaxAiAnalyses) throw Error("MSG34", 409);
+        if (!ClinicalDocumentRules.AiAnalyzable(d.DocumentType, d.ContentType)) throw Error("MSG04");
+        if (d.FileState != ClinicalFileStates.Ready || d.AiAnalyses.Count >= MaxAiAnalyses) throw Error("MSG34", 409);
         byte[] bytes; try { bytes = await File.ReadAllBytesAsync(PathFor(d.Id), ct); } catch (IOException) { throw Error("MSG49", 503); }
         if (Convert.ToHexString(SHA256.HashData(bytes)) != d.Sha256) throw Error("MSG34", 409);
         DentalAiResult result;
@@ -271,7 +266,7 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
         receipt = await db.Set<DocumentReceipt>().AsNoTracking().SingleOrDefaultAsync(x => x.ActorId == actorId && x.RequestKey == r.RequestKey, ct);
         if (receipt != null) { await tx.CommitAsync(ct); return await ReplayAiAsync(receipt, hash, documentId, ct); }
         var row = await db.Set<ClinicalDocument>().SingleAsync(x => x.Id == documentId, ct);
-        if (row.FileState != "Ready" || row.Sha256 != d.Sha256 || row.AiAnalyses.Count >= MaxAiAnalyses) throw Error("MSG34", 409);
+        if (row.FileState != ClinicalFileStates.Ready || row.Sha256 != d.Sha256 || row.AiAnalyses.Count >= MaxAiAnalyses) throw Error("MSG34", 409);
         var analysis = new DocumentAiAnalysis {
             AnalysisId = Guid.NewGuid(), Kind = "Caries", SchemaVersion = result.SchemaVersion, ModelName = result.ModelName, ModelSha256 = result.ModelSha256,
             InputSha256 = row.Sha256, RequestedBy = actorId, RequestedAt = clock.GetUtcNow(), ElapsedMs = result.ElapsedMs, Device = result.Device,
@@ -297,14 +292,14 @@ public sealed class ClinicalDocumentService(DcmsDbContext db, ClinicalAccess acc
     public async Task ScanPendingAsync(CancellationToken ct)
     {
         // Network work is outside the transaction; the guarded update below handles concurrent workers.
-        foreach (var d in await db.Set<ClinicalDocument>().AsNoTracking().Where(x => x.FileState == "PendingScan").OrderBy(x => x.UploadedAt).Take(20).ToArrayAsync(ct)) {
+        foreach (var d in await db.Set<ClinicalDocument>().AsNoTracking().Where(x => x.FileState == ClinicalFileStates.PendingScan).OrderBy(x => x.UploadedAt).Take(20).ToArrayAsync(ct)) {
             byte[] bytes; try { bytes = await File.ReadAllBytesAsync(PathFor(d.Id), ct); } catch (IOException) { continue; }
-            var state = Convert.ToHexString(SHA256.HashData(bytes)) == d.Sha256 ? await scanner.ScanAsync(bytes, ct) : "Rejected";
-            if (state is not ("Ready" or "Rejected")) continue;
+            var state = Convert.ToHexString(SHA256.HashData(bytes)) == d.Sha256 ? await scanner.ScanAsync(bytes, ct) : ClinicalFileStates.Rejected;
+            if (!ClinicalFileStates.IsScanResult(state)) continue;
             await using var tx = await db.Database.BeginTransactionAsync(ct); await LockAsync(ct);
             var row = await db.Set<ClinicalDocument>().SingleAsync(x => x.Id == d.Id, ct);
-            if (row.FileState == "PendingScan") { row.FileState = state; row.Version++; row.RejectReason = state == "Rejected" ? "Tệp không đạt kiểm tra an toàn." : null;
-                Audit(row.Id, null, state == "Ready" ? ReadyAudit : "ScanRejected"); await db.SaveChangesAsync(ct); }
+            if (row.FileState == ClinicalFileStates.PendingScan) { row.FileState = state; row.Version++; row.RejectReason = state == ClinicalFileStates.Rejected ? "Tệp không đạt kiểm tra an toàn." : null;
+                Audit(row.Id, null, state == ClinicalFileStates.Ready ? ReadyAudit : "ScanRejected"); await db.SaveChangesAsync(ct); }
             await tx.CommitAsync(ct); db.ChangeTracker.Clear();
         }
     }

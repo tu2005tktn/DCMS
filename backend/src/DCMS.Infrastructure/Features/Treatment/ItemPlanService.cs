@@ -13,12 +13,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
-public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IItemPlanService
+public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IItemPlanService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Missing() => new(404, SystemMessages.Get("MSG42"));
     private static BusinessException Invalid(string field) => new(400, new("MSG75", "Thông tin kế hoạch không hợp lệ.") { Field = field });
-    private static string Name(string? value) => value?.Trim() is { Length: >= 1 and <= 160 } clean ? clean : throw Invalid("name");
+    private static string Name(string? value) => TreatmentTemplateRules.CleanName(value) ?? throw Invalid("name");
     private async Task Authorize(int actor, int branch, CancellationToken ct)
     {
         var account = await users.FindByIdAsync(actor.ToString());
@@ -114,11 +114,9 @@ public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUse
         }, ct);
     public Task<ItemPlanDto> SaveRowAsync(int actor, Guid id, Guid? rowId, ItemPlanRowInput command, CancellationToken ct) =>
         Write(actor, id, 0, command.RequestKey, "SaveRow", new { id, rowId, command }, command.ExpectedVersion, async plan => {
-            if (command.EstimatedMinutes is < 1 or > 480) throw Invalid("estimatedMinutes");
-            if (command.Note?.Length > 1000) throw Invalid("note");
-            if (command.CostVnd < 0 || command.CostVnd > 999999999999m || decimal.Truncate(command.CostVnd) != command.CostVnd) throw Invalid("costVnd");
+            if (TreatmentTemplateRules.RowError(command.EstimatedMinutes, command.Note, command.CostVnd) is { } field) throw Invalid(field);
             var row = rowId.HasValue ? plan!.Items.SingleOrDefault(x => x.Id == rowId && x.DeletedAt == null) ?? throw Missing() : null;
-            if (row == null && await db.TreatmentTemplateItems.CountAsync(x => x.TemplateId == id && x.DeletedAt == null, ct) >= 100) throw Invalid("items");
+            if (row == null && await db.TreatmentTemplateItems.CountAsync(x => x.TemplateId == id && x.DeletedAt == null, ct) >= TreatmentTemplateRules.MaxRows) throw Invalid("items");
             // Resolve only new selections: retained inactive sources keep their original snapshots.
             var options = await OptionsAsync(actor, plan!.BranchId, ct);
             var service = options.Services.SingleOrDefault(x => x.Id == command.ServiceId);

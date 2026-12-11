@@ -140,19 +140,24 @@ public sealed class SystemSettingsCatalogApiTests(ApiHost host)
         Assert.StartsWith("PK", export.Body); // .xlsx is a zip archive
     }
 
-    [Fact, Case("MED-08", "Dentists and customers cannot manage the medicine catalog", "Signed in as dentist.demo or guest.demo, or not signed in.",
-        "Step 1: The dentist calls POST medicines.", "Step 2: The customer calls GET medicines.", "Step 3: Call GET medicines without signing in.")]
+    [Fact, Case("MED-08", "Dentists may add a medicine while prescribing but not manage the catalog; customers cannot use it",
+        "Signed in as dentist.demo or guest.demo, or not signed in.",
+        "Step 1: The dentist calls POST medicines (allowed), then PUT on that medicine (refused).",
+        "Step 2: The customer calls GET medicines.", "Step 3: Call GET medicines without signing in.")]
     public async Task Medicine_catalog_requires_settings_permission()
     {
         var dentist = await host.ClientAsync("dentist.demo");
         var guest = await host.ClientAsync("guest.demo");
         var anonymous = await host.ClientAsync();
 
-        var create = await dentist.PostAsync(Medicines, new CreateSupplyRequest<MedicineInput>(Guid.NewGuid(), Medicine(Unique("TH"))));
+        // catalog.medicines.read/create are default dentist grants (ScreenGrants), so a missing drug can be added from a prescription.
+        var created = await CreateMedicineAsync(dentist);
+        var update = await dentist.PutAsync($"{Medicines}/{created.Id}",
+            new UpdateSupplyRequest<MedicineInput>(created.Version, Guid.NewGuid(), "Sửa giá", Medicine(created.Code, created.Name, 20000)));
         var guestList = await guest.GetAsync(Medicines);
         var anonymousList = await anonymous.GetAsync(Medicines);
 
-        Assert.Equal(403, create.Status);
+        Assert.Equal(403, update.Status);
         Assert.Equal(403, guestList.Status);
         Assert.Equal(401, anonymousList.Status);
     }

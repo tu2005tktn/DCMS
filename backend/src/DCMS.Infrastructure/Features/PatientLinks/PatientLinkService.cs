@@ -1,5 +1,4 @@
 using System.Data;
-using System.Text.RegularExpressions;
 using DCMS.Application.Common;
 using DCMS.Application.Features.PatientLinks;
 using DCMS.Domain.Features.PatientLinks;
@@ -10,7 +9,7 @@ using static DCMS.Infrastructure.Features.PatientLinks.PatientLinkSupport;
 namespace DCMS.Infrastructure.Features.PatientLinks;
 
 // S07: the account in the session is the only subject; no AccountId or PatientId is accepted from the caller.
-public sealed partial class PatientLinkService(DcmsDbContext db) : IPatientLinkService
+public sealed class PatientLinkService(DcmsDbContext db) : IPatientLinkService
 {
     public async Task<SelfLinkOverview> OverviewAsync(int accountId, CancellationToken ct)
     {
@@ -19,8 +18,8 @@ public sealed partial class PatientLinkService(DcmsDbContext db) : IPatientLinkS
         var links = await db.PatientAccountLinks.AsNoTracking().Where(x => x.AccountId == accountId)
             .OrderByDescending(x => x.RequestedAt).ThenByDescending(x => x.Id).Take(50).ToListAsync(ct);
         var current = links.FirstOrDefault(x => x.Status == PatientLinkStatus.Verified) ?? links.FirstOrDefault();
-        var status = current == null || current.Status == PatientLinkStatus.Withdrawn ? PatientLinkStatus.NotLinked : current.Status;
-        var canSubmit = status is not (PatientLinkStatus.Pending or PatientLinkStatus.Verified);
+        var status = PatientLinkRules.OverviewStatus(current?.Status);
+        var canSubmit = PatientLinkRules.CanSubmit(status);
         return new(new(user.Id, user.UserName!, user.FullName, user.EmailConfirmed ? user.Email : null,
                 user.PhoneNumberConfirmed ? user.PhoneNumber : null),
             status, current == null ? null : Map(current), links.Select(Map).ToArray(), canSubmit);
@@ -28,11 +27,11 @@ public sealed partial class PatientLinkService(DcmsDbContext db) : IPatientLinkS
 
     public Task<SelfLinkChange> SubmitAsync(int accountId, SubmitLinkRequest request, CancellationToken ct) => GuardAsync(async () =>
     {
-        var fullName = Required(request.FullName, "Họ tên", 160)!;
-        if (request.BirthDate is { } birth && (birth > ClinicToday() || birth < new DateOnly(1900, 1, 1))) Invalid("Ngày sinh");
-        var patientCode = Optional(request.PatientCode, "Mã hồ sơ", 40);
-        if (patientCode != null && !PatientCodePattern().IsMatch(patientCode)) Invalid("Mã hồ sơ");
-        var matching = Optional(request.MatchingInformation, "Thông tin đối chiếu", 1000);
+        var fullName = Required(request.FullName, "Họ tên", PatientLinkRules.FullNameMaxLength)!;
+        if (request.BirthDate is { } birth && !PatientLinkRules.BirthDateValid(birth, ClinicToday())) Invalid("Ngày sinh");
+        var patientCode = Optional(request.PatientCode, "Mã hồ sơ", PatientLinkRules.PatientCodeMaxLength);
+        if (patientCode != null && !PatientLinkRules.PatientCodeValid(patientCode)) Invalid("Mã hồ sơ");
+        var matching = Optional(request.MatchingInformation, "Thông tin đối chiếu", PatientLinkRules.MatchingInformationMaxLength);
         // Booking for a relative never qualifies: the requester must confirm the record is their own.
         if (!request.ConfirmSelf) throw new BusinessException(400, SystemMessages.Get("MSG02", "xác nhận đây là hồ sơ của chính bạn"));
 
@@ -92,17 +91,11 @@ public sealed partial class PatientLinkService(DcmsDbContext db) : IPatientLinkS
 
     private static SelfLinkRequestDto Map(PatientAccountLink x)
     {
-        var decided = x.Status switch
-        {
-            PatientLinkStatus.Revoked => x.RevokedAt,
-            PatientLinkStatus.Withdrawn => x.WithdrawnAt,
-            _ => x.ReviewedAt
-        };
-        var disclosed = x.Status is PatientLinkStatus.Rejected or PatientLinkStatus.Revoked ? x.PublicNote : null;
+        var decided = PatientLinkRules.DecidedAt(x);
+        var disclosed = PatientLinkRules.PublicNoteShown(x.Status) ? x.PublicNote : null;
         return new(x.Id, x.RequestCode, x.Status, x.RequestedAt, x.DeclaredFullName, x.DeclaredBirthDate,
             x.DeclaredPatientCode, x.RequestNote, decided, PublicResult(x.Status), disclosed, x.Version);
     }
 
     private static BusinessException Forbidden() => new(403, SystemMessages.Get("MSG05"));
-    [GeneratedRegex(@"^[A-Za-z0-9_-]{1,40}$")] private static partial Regex PatientCodePattern();
 }

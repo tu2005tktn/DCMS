@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Examinations;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
@@ -70,7 +70,7 @@ public sealed class TreatmentSourceVisitTests
     {
         var pg = await CreateTestKit.NewPostgresDbAsync();
         var db = pg.Db;
-        var group = db.Set<DCMS.Domain.Features.Settings.AccessGroup>();
+        var group = db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>();
         foreach (var role in AccountRoles.Staff)
             if (!await group.IgnoreQueryFilters().AnyAsync(x => x.RecordKind == "IdentityRole" && x.Name == role))
                 group.Add(new() { RecordKind = "IdentityRole", IdentityRoleId = 100 + Array.IndexOf(AccountRoles.Staff, role), Code = role, Name = role, BaseRole = role });

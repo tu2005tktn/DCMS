@@ -8,7 +8,7 @@ public sealed record ToothFinding(int? Tooth, string? Region, string Condition, 
 public sealed record ExaminationContent(string? Symptoms, MedicalFact MedicalHistory, MedicalFact Allergies,
     MedicalFact Medications, IReadOnlyList<ToothFinding> Findings, string? Diagnosis, string? Notes,
     string? Conclusion = null, string? Advice = null, string? Disposition = null,
-    string? ReturnNeed = null, string? ReferralDestination = null, IReadOnlyList<string>? Diagnoses = null, IReadOnlyList<string>? UnscopedDiagnoses = null, IReadOnlyList<DCMS.Application.Features.Settings.ReferenceSnapshot>? DiagnosisReferences = null);
+    string? ReturnNeed = null, string? ReferralDestination = null, IReadOnlyList<string>? Diagnoses = null, IReadOnlyList<string>? UnscopedDiagnoses = null, IReadOnlyList<DCMS.Application.Features.SystemSettings.ReferenceSnapshot>? DiagnosisReferences = null);
 public sealed record StartExamination(int PatientId, int ExpectedVersion, Guid RequestKey);
 public sealed record SaveExamination(int PatientId, int ExpectedVersion, Guid RequestKey,
     ExaminationContent Content, bool Confirm);

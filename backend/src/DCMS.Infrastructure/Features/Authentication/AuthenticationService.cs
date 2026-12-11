@@ -17,7 +17,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace DCMS.Infrastructure.Features.Authentication;
 
 public sealed class AuthenticationService(DcmsDbContext db, UserManager<ApplicationUser> users,
-    IOptions<JwtSettings> settings, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess,
+    IOptions<JwtSettings> settings, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess,
     StaffIdleService staffIdle, TimeProvider clock) : IAuthenticationService
 {
     public async Task<SignInResponse> SignInAsync(SignInRequest request, CancellationToken ct)

@@ -144,3 +144,36 @@ public interface INotificationStore
     Task<string?> GetCursorForAccountAsync(int accountId, DateTimeOffset since, CancellationToken ct);
     Task<bool> CanOpenAppointmentAsync(int accountId, string appointmentRef, CancellationToken ct);
 }
+
+/// <summary>
+/// Realtime push tới client đang mở app/web. Bản cài đặt SignalR nằm ở tầng Api
+/// (`SignalRRealtimeNotifier`); tách interface để unit test được mà không cần SignalR runtime.
+/// </summary>
+public interface IRealtimeNotifier
+{
+    Task SendToAccountAsync(int accountId, string method, object payload, CancellationToken ct = default);
+    Task SendToStaffBranchAsync(int branchId, string method, object payload, CancellationToken ct = default);
+    Task SendToAllAsync(string method, object payload, CancellationToken ct = default);
+}
+
+// Kênh gửi ra ngoài hệ thống (push Firebase...). Bản cài đặt ở Infrastructure.
+public sealed record ExternalDeliveryResult(bool Delivered, string? ProviderMessageId, string? Error);
+public interface IExternalNotificationAdapter
+{
+    Task<ExternalDeliveryResult> SendAsync(NotificationChannel channel, NotificationDto notification, CancellationToken ct);
+}
+
+// Thiết bị nhận push của app mobile. Một token chỉ thuộc một tài khoản: đăng ký lại token đã có sẽ chuyển nó
+// sang tài khoản đang đăng nhập. Token hoặc nền tảng không hợp lệ -> 400 MSG07.
+public interface IPushDeviceService
+{
+    Task RegisterAsync(int accountId, string? token, string? platform, CancellationToken ct);
+    Task RemoveAsync(int accountId, string? token, CancellationToken ct);
+}
+
+// Chi nhánh mà tài khoản nhân viên đang được phân công (thành viên và chi nhánh còn hoạt động),
+// dùng để hub realtime cho nhân viên vào đúng group staff:branch:{id}.
+public interface IStaffBranchQuery
+{
+    Task<IReadOnlyList<int>> ActiveBranchIdsAsync(int accountId, CancellationToken ct);
+}

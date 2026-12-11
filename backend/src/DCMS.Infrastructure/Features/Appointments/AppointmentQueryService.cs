@@ -1,5 +1,6 @@
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
@@ -15,18 +16,13 @@ namespace DCMS.Infrastructure.Features.Appointments;
 // Read side of UC-05 for S10/S12 (staff) and S14/S16 (patient app). Every request recomputes the actor's scope;
 // filters and IDs from the client never widen it. Contract: docs/implementation/UC04-05-S10-S11.md.
 public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock,
-    IConfiguration configuration, DCMS.Application.Features.Settings.ISettingsAccess access) : IAppointmentQueryService
+    IConfiguration configuration, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IAppointmentQueryService
 {
-    private static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
     private static readonly int[] PageSizes = [20, 50, 100];
-    private static readonly string[] Statuses = ["Confirmed", "CheckedIn", "InProgress", "Completed", "Cancelled", "NoShow"];
-    private static readonly string[] ActiveStatuses = ["Confirmed", "CheckedIn", "InProgress"];
-    private const double SelfServiceHours = 12;
 
     private static BusinessException Error(string code, int status = 400, string field = "Thông tin") => new(status, SystemMessages.Get(code, field));
-    // Npgsql only accepts UTC offsets for timestamptz parameters.
-    private static DateTimeOffset LocalMidnight(DateOnly date) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
-    private static DateOnly LocalDate(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(ClinicOffset).DateTime);
+    // Npgsql only accepts UTC offsets for timestamptz parameters; ClinicTime.StartOfDay returns UTC.
+    private static DateTimeOffset LocalMidnight(DateOnly date) => ClinicTime.StartOfDay(date);
     private static DateOnly Monday(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
 
     // Staff scope in one branch: an active branch member; assistants, owners and schedule managers see the branch,
@@ -154,8 +150,8 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
             && memberships.Any(m => m.BranchId == a.BranchId
                 && (broad || m.CanManageSchedules || (m.CanDentist && a.DentistId == employeeId))));
         var now = clock.GetUtcNow();
-        if (scope == "UPCOMING") source = source.Where(a => a.EndAt > now && ActiveStatuses.Contains(a.Status));
-        if (scope == "HISTORY") source = source.Where(a => a.EndAt <= now || !ActiveStatuses.Contains(a.Status));
+        if (scope == "UPCOMING") source = source.Where(a => a.EndAt > now && AppointmentStatuses.Active.Contains(a.Status));
+        if (scope == "HISTORY") source = source.Where(a => a.EndAt <= now || !AppointmentStatuses.Active.Contains(a.Status));
         var total = await source.CountAsync(ct);
         var ordered = scope == "UPCOMING" ? source.OrderBy(a => a.StartAt).ThenBy(a => a.Id)
             : source.OrderByDescending(a => a.StartAt).ThenBy(a => a.Id);
@@ -193,8 +189,8 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
         var (source, patientId) = await MineQueryAsync(accountId, ct);
         var now = clock.GetUtcNow();
         source = query.Scope == "UPCOMING"
-            ? source.Where(x => x.EndAt > now && ActiveStatuses.Contains(x.Status))
-            : source.Where(x => x.EndAt <= now || !ActiveStatuses.Contains(x.Status));
+            ? source.Where(x => x.EndAt > now && AppointmentStatuses.Active.Contains(x.Status))
+            : source.Where(x => x.EndAt <= now || !AppointmentStatuses.Active.Contains(x.Status));
         if (Status(query.Status) is { } status) source = source.Where(x => x.Status == status);
         if (query.From is { } from) { var since = LocalMidnight(from); source = source.Where(x => x.StartAt >= since); }
         if (query.To is { } to) { var until = LocalMidnight(to.AddDays(1)); source = source.Where(x => x.StartAt < until); }
@@ -230,9 +226,9 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
         var branch = await db.Set<SchedulingBranch>().AsNoTracking().Where(x => x.Id == row.BranchId).Select(x => x.Name).SingleOrDefaultAsync(ct);
         var service = row.ServiceId.HasValue
             ? await db.Set<SchedulingService>().AsNoTracking().Where(x => x.Id == row.ServiceId).Select(x => x.Name).SingleOrDefaultAsync(ct) : null;
-        var hours = (row.StartAt - clock.GetUtcNow()).TotalHours;
-        var reason = row.Status is "CheckedIn" or "InProgress" || hours <= 0 ? "STARTED"
-            : row.Status != "Confirmed" ? "NOT_CONFIRMED" : hours < SelfServiceHours ? "WITHIN_12H" : null;
+        var now = clock.GetUtcNow();
+        var hours = (row.StartAt - now).TotalHours;
+        var reason = AppointmentRules.SelfServiceBlock(row.Status, row.StartAt, now);
         var history = await db.AppointmentChanges.AsNoTracking().Where(x => x.AppointmentId == row.Id)
             .OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.Id)
             .Select(x => new { x.Action, x.ActorKind, x.Old, x.New, x.Reason, x.OccurredAt }).ToArrayAsync(ct);
@@ -264,14 +260,14 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
         var booked = x.BookerAccountId == accountId;
         var own = patientId.HasValue && x.PatientId == patientId;
         return new(x.Code, x.StartAt, x.EndAt, (int)(x.EndAt - x.StartAt).TotalMinutes, names.GetValueOrDefault(x.DentistId, ""),
-            x.AttendeeName, x.BookingInfo.AttendeeRelation == "Self" ? "SELF" : "RELATIVE", x.Status,
+            x.AttendeeName, x.BookingInfo.AttendeeRelation == AttendeeRelations.Self ? "SELF" : "RELATIVE", x.Status,
             booked && own ? "BOTH" : own ? "MY_OWN" : "BOOKED_BY_ME", x.Version);
     }
 
     private static string? Status(string? value)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Equals("ALL", StringComparison.OrdinalIgnoreCase)) return null;
-        return Statuses.FirstOrDefault(x => x.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? throw Error("MSG04", field: "Trạng thái");
+        return AppointmentStatuses.All.FirstOrDefault(x => x.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase)) ?? throw Error("MSG04", field: "Trạng thái");
     }
 
     private IQueryable<Appointment> Range(int branchId, DateOnly from, DateOnly to, int? dentistId, string? status)

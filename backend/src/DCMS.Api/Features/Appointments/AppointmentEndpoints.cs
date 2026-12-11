@@ -1,6 +1,5 @@
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
-using DCMS.Application.Features.SupportRequests;
 using DCMS.Api.Features.Authentication;
 
 namespace DCMS.Api.Features.Appointments;

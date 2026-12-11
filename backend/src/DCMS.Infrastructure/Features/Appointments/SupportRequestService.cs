@@ -1,9 +1,9 @@
-using System.Security.Cryptography;
-using System.Text;
+using DCMS.Infrastructure.Common;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
-using DCMS.Application.Features.SupportRequests;
+using DCMS.Application.Features.Notifications;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
@@ -19,12 +19,11 @@ namespace DCMS.Infrastructure.Features.Appointments;
 
 public sealed class SupportRequestService(DcmsDbContext db, UserManager<ApplicationUser> users,
     IAppointmentChangeService changes, IRealtimeNotifier realtime,
-    ILogger<SupportRequestService> logger, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess settingsAccess) : ISupportRequestService
+    ILogger<SupportRequestService> logger, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess settingsAccess) : ISupportRequestService
 {
     private static BusinessException Error(string code, int status = 409) => new(status, SystemMessages.Get(code));
-    private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value))));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string Hash(object value) => RequestFingerprint.OfJson(value);
+    private static string? Clean(string? value) => ContactRules.Clean(value);
 
     public async Task<SupportRequestPage> ListAsync(int actorId, string? statuses, int? branchId,
         int page, int pageSize, CancellationToken ct, Guid? appointmentId = null)
@@ -33,7 +32,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         var branches = await StaffBranchesAsync(actorId, ct);
         if (branchId.HasValue && !branches.Contains(branchId.Value)) throw Error("MSG05", 403);
         var selected = branchId.HasValue ? [branchId.Value] : branches;
-        var allowed = new HashSet<string>((statuses ?? "Pending").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        var allowed = new HashSet<string>((statuses ?? SupportRequestStatuses.Pending).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             StringComparer.OrdinalIgnoreCase);
         var query = from request in db.AppointmentSupportRequests.AsNoTracking()
                     join appointment in db.Appointments.AsNoTracking() on request.AppointmentId equals appointment.Id
@@ -41,7 +40,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
                     select new { request, appointment };
         if (appointmentId.HasValue) query = query.Where(x => x.appointment.Id == appointmentId.Value);
         var total = await query.CountAsync(ct);
-        var rows = await query.OrderBy(x => x.request.Status == "Pending" ? 0 : 1)
+        var rows = await query.OrderBy(x => x.request.Status == SupportRequestStatuses.Pending ? 0 : 1)
             .ThenByDescending(x => x.request.UpdatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         var items = rows.Select(x => ToDto(x.request, x.appointment, true,
             x.request.AppointmentActionRequestKey.HasValue)).ToArray();
@@ -92,10 +91,10 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         RequirePending(request, command.ExpectedVersion);
         if (request.RequesterVerifiedAt == null || string.IsNullOrWhiteSpace(request.RequesterVerification))
             throw new BusinessException(400, SystemMessages.Get("MSG02", "Xác minh người yêu cầu"));
-        if (request.Kind is not ("Change" or "Cancel")) throw Error("MSG04", 400);
+        if (!SupportRequestRules.ChangesBooking(request.Kind)) throw Error("MSG04", 400);
 
         AppointmentChangeResult changed;
-        if (request.Kind == "Cancel")
+        if (request.Kind == SupportRequestKinds.Cancel)
         {
             changed = await changes.CancelAsync(actorId, appointment.Code,
                 new CancelAppointmentRequest(appointment.Version, command.RequestKey,
@@ -105,7 +104,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         {
             var start = command.NewStartAt ?? request.ProposedStartAt ?? throw Error("MSG04", 400);
             var availability = await changes.AvailabilityAsync(actorId, appointment.Code,
-                DateOnly.FromDateTime(start.ToOffset(TimeSpan.FromHours(7)).DateTime), appointment.DentistId, ct);
+                ClinicTime.DateOf(start), appointment.DentistId, ct);
             var slot = availability.Slots.FirstOrDefault(x => x.Start == start.ToUniversalTime())
                 ?? throw Error("MSG29", 409);
             changed = await changes.RescheduleAsync(actorId, appointment.Code,
@@ -121,7 +120,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         request.AppointmentActionRequestKey = command.RequestKey;
         request.Version++; request.UpdatedAt = clock.GetUtcNow();
         db.AppointmentSupportHistories.Add(History(request, appointment, actorId,
-            request.Kind == "Cancel" ? "Cancelled" : "Rescheduled", Clean(command.Notes)));
+            request.Kind == SupportRequestKinds.Cancel ? "Cancelled" : "Rescheduled", Clean(command.Notes)));
         await db.SaveChangesAsync(ct);
         var current = await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == appointment.Id, ct);
         var result = new StaffSupportChangeResult(true, await AppointmentSummaryAsync(current, ct),
@@ -132,7 +131,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         await db.SaveChangesAsync(ct);
         await markerTx.CommitAsync(ct);
         await PublishSupportUpdatedAsync(request, current,
-            request.Kind == "Cancel" ? "AppointmentCancelled" : "AppointmentRescheduled");
+            request.Kind == SupportRequestKinds.Cancel ? "AppointmentCancelled" : "AppointmentRescheduled");
         return result;
     }
 
@@ -144,7 +143,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         var reason = Clean(command.DecisionReason);
         if (command.Decision == "Reject" && reason == null)
             throw new BusinessException(400, SystemMessages.Get("MSG02", "Lý do từ chối"));
-        if (reason?.Length > 500 || Clean(command.Notes)?.Length > 500) throw Error("MSG04", 400);
+        if (reason?.Length > SupportRequestRules.ReasonMaxLength || Clean(command.Notes)?.Length > SupportRequestRules.ReasonMaxLength) throw Error("MSG04", 400);
         var fingerprint = Hash(new { action = command.Decision, id, command.ExpectedVersion, reason, command.Notes });
         await AuthorizedAsync(actorId, id, ct);
         var replay = await ReplayAsync<ResolveSupportResult>(actorId, command.RequestKey, fingerprint, ct);
@@ -153,14 +152,9 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var (request, appointment) = await AuthorizedAsync(actorId, id, ct);
         RequirePending(request, command.ExpectedVersion);
-        if (command.Decision == "Resolve" && request.Kind is "Change" or "Cancel")
-        {
-            if (!request.AppointmentActionRequestKey.HasValue || !await db.AppointmentChanges.AsNoTracking().AnyAsync(x =>
-                    x.AppointmentId == appointment.Id && x.RequestKey == request.AppointmentActionRequestKey
-                    && x.Action == (request.Kind == "Cancel" ? "CANCEL" : "RESCHEDULE"), ct))
-                throw Error("MSG41");
-        }
-        request.Status = command.Decision == "Reject" ? "Rejected" : "Resolved";
+        if (command.Decision == "Resolve" && SupportRequestRules.ChangesBooking(request.Kind)
+            && !await HasCommittedActionAsync(request, appointment, ct)) throw Error("MSG41");
+        request.Status = command.Decision == "Reject" ? SupportRequestStatuses.Rejected : SupportRequestStatuses.Resolved;
         request.DecisionReason = reason ?? Clean(command.Notes) ?? "Đã xử lý yêu cầu.";
         request.PublicNote = Clean(command.Notes); request.DecidedAt = clock.GetUtcNow(); request.DecidedBy = actorId;
         request.Version++; request.UpdatedAt = clock.GetUtcNow();
@@ -190,8 +184,9 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         if (command.RequestKey == Guid.Empty) throw Error("MSG04", 400);
         var reason = Clean(command.Reason);
         if (reason == null) throw new BusinessException(400, SystemMessages.Get("MSG02", "Lý do"));
-        if (reason.Length > 500) throw new BusinessException(400, SystemMessages.Get("MSG03", "Lý do", 500));
-        var kind = command.Kind.Equals("Cancel", StringComparison.OrdinalIgnoreCase) ? "Cancel" : "Change";
+        if (reason.Length > SupportRequestRules.ReasonMaxLength)
+            throw new BusinessException(400, SystemMessages.Get("MSG03", "Lý do", SupportRequestRules.ReasonMaxLength));
+        var kind = SupportRequestRules.CustomerKind(command.Kind);
 
         var fingerprint = Hash(new { action = "customer-support-request", code, kind, reason,
             NewStartAt = command.NewStartAt?.ToUniversalTime(), command.DentistId, command.ChairId });
@@ -208,10 +203,10 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         while (await db.AppointmentSupportRequests.AnyAsync(x => x.Code == requestCode, ct));
 
         var appointment = await AuthorizeCustomerAppointmentAsync(actorId, code, ct);
-        if (appointment.Status != "Confirmed" || appointment.StartAt <= clock.GetUtcNow())
+        if (!AppointmentRules.CanChange(appointment.Status, appointment.StartAt, clock.GetUtcNow()))
             throw Error("MSG26", 409);
 
-        if (await db.AppointmentSupportRequests.AnyAsync(x => x.AppointmentId == appointment.Id && x.Status == "Pending", ct))
+        if (await db.AppointmentSupportRequests.AnyAsync(x => x.AppointmentId == appointment.Id && x.Status == SupportRequestStatuses.Pending, ct))
             throw Error("MSG41", 409);
 
         var request = new AppointmentSupportRequest
@@ -220,7 +215,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
             Code = requestCode,
             AppointmentId = appointment.Id,
             Kind = kind,
-            Status = "Pending",
+            Status = SupportRequestStatuses.Pending,
             Version = 1,
             RequestKey = command.RequestKey,
             RequesterAccountId = actorId,
@@ -253,8 +248,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         });
         await db.SaveChangesAsync(ct);
 
-        var dto = new SupportCustomerRequestDto(request.Code, appointment.Code,
-            request.Kind == "Change" ? "RESCHEDULE" : request.Kind == "Cancel" ? "CANCEL" : request.Kind,
+        var dto = new SupportCustomerRequestDto(request.Code, appointment.Code, SupportRequestRules.PublicKind(request.Kind),
             request.Reason ?? "", request.Status, request.CreatedAt, request.DecidedAt, request.PublicNote,
             request.Version, request.ProposedStartAt);
         var result = new SupportCustomerResult(dto, SystemMessages.Get("MSG28"));
@@ -280,10 +274,10 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
             if (!linked) throw Error("MSG37", 404);
         }
 
-        if (request.Status != "Pending" || request.Version != command.ExpectedVersion)
+        if (!SupportRequestRules.CanAct(request.Status, request.Version, command.ExpectedVersion))
             throw Error("MSG41", 409);
 
-        request.Status = "Withdrawn";
+        request.Status = SupportRequestStatuses.Withdrawn;
         request.DecidedAt = clock.GetUtcNow();
         request.Version++;
         request.UpdatedAt = clock.GetUtcNow();
@@ -309,8 +303,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
 
         await PublishSupportUpdatedAsync(request, appointment, "Withdrawn");
 
-        return new SupportCustomerRequestDto(request.Code, appointment.Code,
-            request.Kind == "Change" ? "RESCHEDULE" : request.Kind == "Cancel" ? "CANCEL" : request.Kind,
+        return new SupportCustomerRequestDto(request.Code, appointment.Code, SupportRequestRules.PublicKind(request.Kind),
             request.Reason ?? "", request.Status, request.CreatedAt, request.DecidedAt, request.PublicNote,
             request.Version, request.ProposedStartAt);
     }
@@ -362,7 +355,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
 
     private static void RequirePending(AppointmentSupportRequest request, int expectedVersion)
     {
-        if (request.Status != "Pending" || request.Version != expectedVersion) throw Error("MSG41");
+        if (!SupportRequestRules.CanAct(request.Status, request.Version, expectedVersion)) throw Error("MSG41");
     }
 
     private AppointmentSupportHistory History(AppointmentSupportRequest request, Appointment appointment,
@@ -396,7 +389,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
             .OrderBy(x => x.OccurredAt).ToListAsync(ct);
         histories.AddRange(appointmentHistory.Select(x => new SupportHistoryEntry(x.OccurredAt,
             x.ActorKind == "STAFF" ? "Staff" : "Booker", x.ActorAccountId,
-            x.Action == "CANCEL" ? "Cancelled" : "Rescheduled",
+            x.Action == AppointmentChangeActions.Cancel ? "Cancelled" : "Rescheduled",
             new { startAt = x.OldStart }, new { startAt = x.NewStart, reason = x.Reason }, x.RequesterVerification)));
         var supportHistory = await db.AppointmentSupportHistories.AsNoTracking().Where(x => x.RequestId == request.Id)
             .OrderBy(x => x.OccurredAt).ToListAsync(ct);
@@ -414,8 +407,8 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
     private async Task<bool> HasCommittedActionAsync(AppointmentSupportRequest request, Appointment appointment,
         CancellationToken ct)
     {
-        if (request.Kind is not ("Change" or "Cancel") || !request.AppointmentActionRequestKey.HasValue) return false;
-        var action = request.Kind == "Cancel" ? "CANCEL" : "RESCHEDULE";
+        if (!SupportRequestRules.ChangesBooking(request.Kind) || !request.AppointmentActionRequestKey.HasValue) return false;
+        var action = SupportRequestRules.ChangeAction(request.Kind);
         return await db.AppointmentChanges.AsNoTracking().AnyAsync(x => x.AppointmentId == appointment.Id
             && x.RequestKey == request.AppointmentActionRequestKey && x.Action == action, ct);
     }

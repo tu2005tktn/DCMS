@@ -1,4 +1,4 @@
-using DCMS.Infrastructure.Features.Notifications;
+using DCMS.Application.Features.Notifications;
 using Microsoft.AspNetCore.SignalR;
 
 namespace DCMS.Api.Features.Realtime;

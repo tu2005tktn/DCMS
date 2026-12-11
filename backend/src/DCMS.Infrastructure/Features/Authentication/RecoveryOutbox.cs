@@ -1,14 +1,9 @@
+using DCMS.Application.Features.Authentication;
 using DCMS.Domain.Features.Authentication;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Authentication;
-
-public interface IRecoveryOutbox
-{
-    Task RecordAsync(int accountId, RecoveryChannel channel, string destination, string provider,
-        string status, string? providerMessageId, CancellationToken ct = default);
-}
 
 // Delivery attempts are recorded so a failed send can be followed up without ever storing a secret.
 public sealed class RecoveryOutboxWriter(DcmsDbContext db) : IRecoveryOutbox

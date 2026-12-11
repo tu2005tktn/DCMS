@@ -8,18 +8,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Notifications;
 
 public interface IAppointmentNotificationDispatcher
 {
     Task<int> ProcessPendingAsync(CancellationToken ct);
-}
-
-public sealed record ExternalDeliveryResult(bool Delivered, string? ProviderMessageId, string? Error);
-public interface IExternalNotificationAdapter
-{
-    Task<ExternalDeliveryResult> SendAsync(NotificationChannel channel, NotificationDto notification, CancellationToken ct);
 }
 
 /// <summary>
@@ -65,9 +60,9 @@ public sealed class AppointmentNotificationDispatcher(
 
             await SupersedeRemindersAsync(appointment.Id, ct);
             var cancelled = item.EventType.Contains("cancel", StringComparison.OrdinalIgnoreCase)
-                || appointment.Status == "Cancelled";
-            var noShow = item.EventType.Equals("appointment.no_show", StringComparison.OrdinalIgnoreCase) || appointment.Status == "NoShow";
-            if (!cancelled && !noShow && appointment.Status == "Confirmed")
+                || appointment.Status == AppointmentStatuses.Cancelled;
+            var noShow = item.EventType.Equals("appointment.no_show", StringComparison.OrdinalIgnoreCase) || appointment.Status == AppointmentStatuses.NoShow;
+            if (!cancelled && !noShow && appointment.Status == AppointmentStatuses.Confirmed)
                 await ScheduleRemindersAsync(appointment, ct);
 
             if (item.EventType.Equals("appointment.attendance", StringComparison.OrdinalIgnoreCase))
@@ -82,7 +77,7 @@ public sealed class AppointmentNotificationDispatcher(
                 var kind = noShow || restored ? NotificationKind.NoShow : cancelled ? NotificationKind.AppointmentCancelled
                     : item.EventType.Contains("resched", StringComparison.OrdinalIgnoreCase)
                         ? NotificationKind.AppointmentRescheduled : NotificationKind.AppointmentBooked;
-                var when = appointment.StartAt.ToOffset(TimeSpan.FromHours(7))
+                var when = appointment.StartAt.ToOffset(ClinicTime.Offset)
                     .ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
                 var title = kind switch
                 {
@@ -117,14 +112,14 @@ public sealed class AppointmentNotificationDispatcher(
             var appointment = await db.Appointments.SingleAsync(x => x.Id == candidate.AppointmentId, ct);
             var reminder = appointment.Reminders.Single(x => x.Id == candidate.Id);
             if (appointment == null || appointment.Version != reminder.AppointmentVersion
-                || appointment.Status != "Confirmed" ||
+                || appointment.Status != AppointmentStatuses.Confirmed ||
                 !(await RecipientsAsync(appointment, ct)).Contains(reminder.AccountId))
             {
                 reminder.Status = "Superseded"; reminder.ProcessedAt = now;
             }
             else
             {
-                var when = appointment.StartAt.ToOffset(TimeSpan.FromHours(7))
+                var when = appointment.StartAt.ToOffset(ClinicTime.Offset)
                     .ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
                 await notifications.CreateAsync(reminder.AccountId, appointment.BranchId,
                     NotificationKind.ReminderUpcoming, "Nhắc lịch hẹn",

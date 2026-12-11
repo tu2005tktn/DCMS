@@ -5,16 +5,16 @@ using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Scheduling;
 
-public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IWorkingScheduleService, IAvailabilityService
+public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IWorkingScheduleService, IAvailabilityService
 {
     public const long TransactionLock = 90403;
-    private static readonly string[] OccupiedStatuses = ["Confirmed", "CheckedIn", "InProgress"];
     private static BusinessException Error(string code, int status = 400) => new(status, SystemMessages.Get(code));
-    private static DateOnly Monday(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
-    private static DateTimeOffset Local(DateOnly date, int minute = 0) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).AddMinutes(minute);
+    private static DateOnly Monday(DateOnly date) => ScheduleRules.WeekStart(date);
+    private static DateTimeOffset Local(DateOnly date, int minute = 0) => ScheduleRules.ClinicMoment(date, minute);
     private static SchedulePeriod[] Periods(WorkingWeek? week) => week?.Periods.Select(p => new SchedulePeriod(p.Day, p.StartMinute, p.EndMinute, p.Kind, p.Reason)).ToArray() ?? [];
     private static ScheduleDto Dto(WorkingWeek? week, int branchId, int employeeId, DateOnly date) => new(week?.Id, branchId, employeeId, date,
         week?.Version ?? 0, week == null ? "Unpublished" : "Published", Periods(week), week?.PublishedBy, week?.PublishedAt);
@@ -34,7 +34,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
             {
                 member.BranchId, member.EmployeeId, member.Active, member.CanManageSchedules,
                 CanDentist = member.CanDentist && db.UserRoles.Any(ur => ur.UserId == account.Id
-                    && db.Roles.Any(role => role.Id == ur.RoleId && (role.Name == "Dentist" || role.Name == "ClinicOwner"))),
+                    && db.Roles.Any(role => role.Id == ur.RoleId && (role.Name == DCMS.Domain.Features.Accounts.AccountRoles.Dentist || role.Name == DCMS.Domain.Features.Accounts.AccountRoles.ClinicOwner))),
                 account.AuthData
             }).ToArrayAsync(ct);
         return rows
@@ -90,7 +90,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
             members.Select(x => new EmployeeOption(x.EmployeeId, x.BranchId, employees[x.EmployeeId].FullName, true, false, false)).ToArray(), [],
             await db.Set<SchedulingService>().Where(x => branches.Contains(x.BranchId) && x.Active && x.PublicBookable)
                 .OrderByDescending(x => x.IsInitialExamination).ThenBy(x => x.Name)
-                .Select(x => new ServiceOption(x.Id, x.BranchId, x.IsInitialExamination ? "Khám" : x.Name, x.PublicDurationMinutes)).ToArrayAsync(ct));
+                .Select(x => new ServiceOption(x.Id, x.BranchId, x.IsInitialExamination ? BookingSettingsRules.InitialExaminationName : x.Name, x.PublicDurationMinutes)).ToArrayAsync(ct));
     }
     private async Task Lock(CancellationToken ct) => await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(90403)", ct);
 
@@ -113,7 +113,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         await ValidateQuery(q with { DentistId = dentists[0] }, isPublic, ct);
         var from = Local(q.Date).ToUniversalTime(); var to = from.AddDays(1);
         var load = await db.Appointments.AsNoTracking()
-            .Where(x => x.BranchId == q.BranchId && OccupiedStatuses.Contains(x.Status) && x.StartAt < to && x.EndAt > from)
+            .Where(x => x.BranchId == q.BranchId && AppointmentStatuses.Active.Contains(x.Status) && x.StartAt < to && x.EndAt > from)
             .GroupBy(x => x.DentistId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         var chosen = new Dictionary<DateTimeOffset, AvailabilitySlot>();
         foreach (var dentistId in dentists.OrderBy(id => load.GetValueOrDefault(id)).ThenBy(id => id))
@@ -141,7 +141,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
     }
     private async Task ValidateQuery(AvailabilityQuery q, bool isPublic, CancellationToken ct)
     {
-        if (!ScheduleRules.ValidDuration(q.DurationMinutes, isPublic) || q.Date.Year is < 2000 or > 2100 || q.AssistantId == q.DentistId) throw Error("MSG40");
+        if (!ScheduleRules.ValidDuration(q.DurationMinutes, isPublic) || !ScheduleRules.DateInRange(q.Date) || q.AssistantId == q.DentistId) throw Error("MSG40");
         var members = await ActiveMembers(ct);
         if (!members.Any(x => x.BranchId == q.BranchId && x.EmployeeId == q.DentistId && x.CanDentist)
             || (q.AssistantId.HasValue && !members.Any(x => x.BranchId == q.BranchId && x.EmployeeId == q.AssistantId))) throw Error("MSG40");
@@ -166,14 +166,8 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         }
         return new("Asia/Ho_Chi_Minh", q.Date, slots.ToArray());
     }
-    private static IEnumerable<int> CandidateMinutes(AvailabilityQuery query, Resources data)
-    {
-        var day = query.Date.DayNumber - Monday(query.Date).DayNumber;
-        return data.MainPeriods.Where(p => p.Day == day && p.Kind == "Work")
-            .SelectMany(p => Enumerable.Range(0, (p.EndMinute - p.StartMinute - 1) / data.Branch.SlotIntervalMinutes + 1)
-                .Select(index => p.StartMinute + index * data.Branch.SlotIntervalMinutes))
-            .Where(minute => minute + query.DurationMinutes <= 1440).Distinct().Order();
-    }
+    private static IEnumerable<int> CandidateMinutes(AvailabilityQuery query, Resources data) =>
+        ScheduleRules.CandidateMinutes(data.MainPeriods, ScheduleRules.DayIndex(query.Date), data.Branch.SlotIntervalMinutes, query.DurationMinutes);
     private sealed record Resources(SchedulingBranch Branch, WorkingWeek? Main, WorkingWeek? Assistant, SchedulePeriod[] MainPeriods,
         SchedulePeriod[] AssistantPeriods, SchedulingChair[] Chairs, Appointment[] Occupied);
     private async Task<Resources> Load(AvailabilityQuery q, CancellationToken ct, RecurringCommand? recurringDraft = null)
@@ -187,7 +181,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
             Periods(main),
             Periods(assistant),
             await db.SchedulingChairs.AsNoTracking().Where(x => x.BranchId == q.BranchId && x.Active).OrderBy(x => x.Id).ToArrayAsync(ct),
-            await db.Appointments.AsNoTracking().Where(x => OccupiedStatuses.Contains(x.Status) && x.StartAt < to && x.EndAt > from).ToArrayAsync(ct));
+            await db.Appointments.AsNoTracking().Where(x => AppointmentStatuses.Active.Contains(x.Status) && x.StartAt < to && x.EndAt > from).ToArrayAsync(ct));
     }
     private AvailabilitySlot? Evaluate(AvailabilityQuery q, bool isPublic, DateTimeOffset start, int? chairId, int? patientId, Guid? exclude, Resources data, bool throwOnConflict = false)
     {
@@ -197,12 +191,10 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
             if (code == "MSG21") throw new BusinessException(409, new("MSG21", $"Không còn khoảng thời gian liên tiếp đủ {q.DurationMinutes} phút. Vui lòng chọn giờ khác."));
             throw Error(code, 409);
         }
-        var end = start.AddMinutes(q.DurationMinutes); var minute = start.Hour * 60 + start.Minute; var day = q.Date.DayNumber - Monday(q.Date).DayNumber;
-        if (start.Second != 0 || start.Ticks % TimeSpan.TicksPerSecond != 0 || minute + q.DurationMinutes > 1440
-            || !data.MainPeriods.Any(p => p.Day == day && p.Kind == "Work" && p.StartMinute <= minute && minute < p.EndMinute
-                && (minute - p.StartMinute) % data.Branch.SlotIntervalMinutes == 0)
-            ) return Fail("MSG40");
-        if (isPublic && start < clock.GetUtcNow().AddMinutes(60)) return Fail("MSG19");
+        var end = start.AddMinutes(q.DurationMinutes); var minute = start.Hour * 60 + start.Minute; var day = ScheduleRules.DayIndex(q.Date);
+        if (start.Second != 0 || start.Ticks % TimeSpan.TicksPerSecond != 0
+            || !ScheduleRules.OnSlotGrid(data.MainPeriods, day, minute, q.DurationMinutes, data.Branch.SlotIntervalMinutes)) return Fail("MSG40");
+        if (isPublic && !AppointmentRules.PublicLeadTimeValid(clock.GetUtcNow(), start)) return Fail("MSG19");
         if (!ScheduleRules.Covers(data.MainPeriods, day, minute, minute + q.DurationMinutes)
             || (q.AssistantId.HasValue && !ScheduleRules.Covers(data.AssistantPeriods, day, minute, minute + q.DurationMinutes))) return Fail("MSG21");
         var overlaps = data.Occupied.Where(r => r.Id != exclude && r.StartAt < end && start < r.EndAt).ToArray();
@@ -217,8 +209,8 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         await Lock(ct);
         var a = await db.Appointments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == appointmentId, ct)
             ?? throw Error("MSG36", 409);
-        if (a.Status != "Confirmed") throw Error("MSG36", 409);
-        var start = a.StartAt.ToOffset(TimeSpan.FromHours(7));
+        if (a.Status != AppointmentStatuses.Confirmed) throw Error("MSG36", 409);
+        var start = a.StartAt.ToOffset(ClinicTime.Offset);
         var q = new AvailabilityQuery(a.BranchId, a.DentistId, a.ServiceId, DateOnly.FromDateTime(start.DateTime),
             (int)(a.EndAt - a.StartAt).TotalMinutes);
         await ValidateQuery(q, false, ct);
@@ -232,7 +224,7 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
         if (db.Database.CurrentTransaction.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.ReadCommitted)
             throw new InvalidOperationException("Resource checks require ReadCommitted isolation.");
         await Lock(ct);
-        var start = request.Start.ToOffset(TimeSpan.FromHours(7));
+        var start = request.Start.ToOffset(ClinicTime.Offset);
         var q = new AvailabilityQuery(request.BranchId, request.DentistId, request.ServiceId, DateOnly.FromDateTime(start.DateTime), request.DurationMinutes, request.AssistantId);
         if (request.BookingSettingsVersion.HasValue && request.BookingSettingsVersion != await db.Set<SchedulingBranch>()
             .Where(x => x.Id == q.BranchId).Select(x => x.Version).SingleOrDefaultAsync(ct)) throw Error("MSG41", 409);

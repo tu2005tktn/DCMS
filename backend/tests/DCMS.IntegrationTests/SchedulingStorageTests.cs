@@ -1,7 +1,7 @@
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;

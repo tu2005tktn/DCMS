@@ -1,5 +1,5 @@
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
@@ -16,8 +16,8 @@ using Xunit;
 namespace DCMS.UnitTests.Methods;
 
 /// <summary>
-/// Method-level tests of TreatmentNextVisit.cs: NextVisitCandidatesAsync, PlannedDatePreviewAsync, ApplyPlannedDatesAsync and helpers
-/// (RoundVisitMinutes, PerformedItemIdsAsync / TreatmentBookingQueries, TreatmentItemRules.BookingWindow through the DTO).
+/// Method-level tests of TreatmentDossierService.NextVisit.cs: NextVisitCandidatesAsync, PlannedDatePreviewAsync, ApplyPlannedDatesAsync and helpers
+/// (RoundVisitMinutes, PerformedItemIdsAsync / TreatmentActivitySnapshotReader, TreatmentItemRules.BookingWindow through the DTO).
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class TreatmentNextVisitTests
@@ -78,7 +78,7 @@ public sealed class TreatmentNextVisitTests
     {
         var pg = await CreateTestKit.NewPostgresDbAsync();
         var db = pg.Db;
-        var group = db.Set<DCMS.Domain.Features.Settings.AccessGroup>();
+        var group = db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>();
         foreach (var role in AccountRoles.Staff)
             if (!await group.IgnoreQueryFilters().AnyAsync(x => x.RecordKind == "IdentityRole" && x.Name == role))
                 group.Add(new() { RecordKind = "IdentityRole", IdentityRoleId = 100 + Array.IndexOf(AccountRoles.Staff, role), Code = role, Name = role, BaseRole = role });

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // Docs: docs/specs/MATERIAL-PURCHASES.md. Same command envelope as SystemCatalogService (advisory lock, request key receipts).
-public sealed class MaterialPurchaseService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IMaterialPurchaseService
+public sealed class MaterialPurchaseService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IMaterialPurchaseService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const long MaxVnd = 1_000_000_000_000;
@@ -36,7 +36,7 @@ public sealed class MaterialPurchaseService(DcmsDbContext db, TimeProvider clock
         if (expiresOn.HasValue && expiresOn < enteredOn) throw new BusinessException(400, MaterialPurchaseMessages.InvalidDate("expiresOn"));
         if (quantity <= 0 || quantity > 1_000_000 || decimal.Round(quantity, 3) != quantity) throw Error("MSG04", field: "quantity");
         var cleanUnit = unit?.Trim().Normalize(NormalizationForm.FormC) ?? "";
-        if (cleanUnit.Length is < 1 or > 40) throw Error("MSG04", field: "unit");
+        if (cleanUnit.Length is < 1 or > CatalogRules.UnitMaxLength) throw Error("MSG04", field: "unit");
         if (factor <= 0 || factor > 1_000_000 || decimal.Round(factor, 3) != factor) throw Error("MSG04", field: "conversionFactor");
         var usageQuantity = decimal.Round(quantity * factor, 3, MidpointRounding.AwayFromZero);
         if (usageQuantity > 1_000_000_000) throw Error("MSG04", field: "conversionFactor");
@@ -49,7 +49,7 @@ public sealed class MaterialPurchaseService(DcmsDbContext db, TimeProvider clock
         var material = await db.MaterialCatalogItems.Include(x => x.Category).SingleOrDefaultAsync(x => x.Id == materialId, ct);
         if (material is null || material.IsDeleted || material.Category.IsDeleted) throw new BusinessException(400, MaterialPurchaseMessages.MaterialInactive);
         var lot = lotNumber?.Trim().Normalize(NormalizationForm.FormC); if (string.IsNullOrEmpty(lot)) lot = null;
-        if (lot?.Length > 60) throw Error("MSG04", field: "lotNumber");
+        if (lot?.Length > CatalogRules.LotNumberMaxLength) throw Error("MSG04", field: "lotNumber");
         CatalogProvider? supplier = null;
         if (supplierId.HasValue)
         {
@@ -90,7 +90,7 @@ public sealed class MaterialPurchaseService(DcmsDbContext db, TimeProvider clock
     public async Task<MaterialPurchasePage> ListAsync(int actorId, string? q, DateOnly? from, DateOnly? to, string? payment, int page, int pageSize, CancellationToken ct)
     {
         await Require(actorId, "materials.purchases.read");
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160) throw Error("MSG04");
+        if (!CatalogRules.ListQueryValid(page, pageSize, q)) throw Error("MSG04");
         if (from.HasValue && to.HasValue && from > to) throw Error("MSG04");
         if (payment is not (null or "" or "unpaid" or "partial" or "paid")) throw Error("MSG04", field: "payment");
         var search = q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";

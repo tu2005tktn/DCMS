@@ -1,4 +1,4 @@
-import { api, ApiError, apiErrorFrom, networkError, readAccessToken, type SystemMessage } from '../../services/api';
+import { api, apiBlob, ApiError, freshAccessToken, networkError, reportUnauthorized, type SystemMessage } from '../../services/api';
 import type {
   AiAnalysis, DocumentHistoryEntry, DocumentItem, DocumentPage, DocumentQuery, PatientDocumentContexts, UploadMetadata,
 } from './types';
@@ -19,8 +19,6 @@ export type DocumentsApi = {
 const base = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080').replace(/\/$/, '');
 const connectionError = networkError;
 
-const errorFrom = (response: Response) => apiErrorFrom(response);
-
 const httpDocumentsApi: DocumentsApi = {
   contexts: patientId => api(`/api/patients/${patientId}/document-contexts`),
   list: q => {
@@ -33,40 +31,38 @@ const httpDocumentsApi: DocumentsApi = {
   remove: (id, expectedVersion, reason, requestKey) => api(`/api/clinical-documents/${encodeURIComponent(id)}/delete`,
     { method: 'POST', body: JSON.stringify({ expectedVersion, reason, requestKey }) }),
   analyze: (id, requestKey) => api(`/api/clinical-documents/${encodeURIComponent(id)}/ai-analyses`, { method: 'POST', body: JSON.stringify({ requestKey }) }),
-  // XHR rather than fetch so each file reports its own upload progress.
-  upload: (metadata, file, onProgress, signal) => new Promise<DocumentItem>((resolve, reject) => {
-    const form = new FormData();
-    form.append('file', file, file.name);
-    form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${base}/api/clinical-documents`);
-    const token = readAccessToken();
-    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
-    xhr.onload = () => {
-      let body: unknown = null;
-      try { body = JSON.parse(xhr.responseText); } catch { /* empty or non-JSON body */ }
-      if (xhr.status >= 200 && xhr.status < 300 && (body as { document?: DocumentItem })?.document) { resolve((body as { document: DocumentItem }).document); return; }
-      const error = body as Partial<SystemMessage> | null;
-      reject(new ApiError(xhr.status, typeof error?.code === 'string' ? error.code : 'MSG49',
-        typeof error?.message === 'string' ? error.message : xhr.status === 413 ? 'Tệp quá lớn để tải lên.' : 'Không thể tải tệp lên. Vui lòng thử lại.', error?.field));
-    };
-    xhr.onerror = () => reject(connectionError());
-    xhr.onabort = () => reject(new ApiError(0, 'ABORTED', 'Đã hủy tải lên.'));
-    signal.addEventListener('abort', () => xhr.abort(), { once: true });
-    xhr.send(form);
-  }),
-  // Content is fetched with the session and shown through a temporary blob: URL; no stored or public link.
-  content: async (id, disposition) => {
-    const token = readAccessToken();
-    let response: Response;
-    try {
-      response = await fetch(`${base}/api/clinical-documents/${encodeURIComponent(id)}/content?disposition=${disposition}`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
-    } catch { throw connectionError(); }
-    if (!response.ok) throw await errorFrom(response);
-    return await response.blob();
+  // XHR rather than fetch so each file reports its own upload progress. It renews the session and reports a 401
+  // the same way api() does, so an expiring token never fails an upload silently.
+  upload: async (metadata, file, onProgress, signal) => {
+    const token = await freshAccessToken();
+    return await new Promise<DocumentItem>((resolve, reject) => {
+      if (signal.aborted) { reject(new ApiError(0, 'ABORTED', 'Đã hủy tải lên.')); return; }
+      const form = new FormData();
+      form.append('file', file, file.name);
+      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${base}/api/clinical-documents`);
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
+      xhr.onload = () => {
+        let body: unknown = null;
+        try { body = JSON.parse(xhr.responseText); } catch { /* empty or non-JSON body */ }
+        if (xhr.status >= 200 && xhr.status < 300 && (body as { document?: DocumentItem })?.document) { resolve((body as { document: DocumentItem }).document); return; }
+        const error = body as Partial<SystemMessage> | null;
+        const failure = new ApiError(xhr.status, typeof error?.code === 'string' ? error.code : 'MSG49',
+          typeof error?.message === 'string' ? error.message : xhr.status === 413 ? 'Tệp quá lớn để tải lên.' : 'Không thể tải tệp lên. Vui lòng thử lại.', error?.field);
+        reportUnauthorized(failure, token);
+        reject(failure);
+      };
+      xhr.onerror = () => reject(connectionError());
+      xhr.onabort = () => reject(new ApiError(0, 'ABORTED', 'Đã hủy tải lên.'));
+      signal.addEventListener('abort', () => xhr.abort(), { once: true });
+      xhr.send(form);
+    });
   },
+  // Content is fetched with the session and shown through a temporary blob: URL; no stored or public link.
+  content: (id, disposition) =>
+    apiBlob(`/api/clinical-documents/${encodeURIComponent(id)}/content?disposition=${disposition}`),
 };
 
 export const documentsApi: DocumentsApi = httpDocumentsApi;

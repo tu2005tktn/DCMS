@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DCMS.Infrastructure.Features.Treatment;
 
 // Docs: docs/specs/WORK-SERVICE-STATISTICS.md. Aggregated in memory at single-clinic scale; one group per treatment dossier.
-public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IWorkStatisticsService
+public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IWorkStatisticsService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private sealed record Snapshot(Guid ActivityId, int SheetVersion, ActivityDto Activity);
@@ -23,7 +23,7 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
         if (branchId.HasValue && !scope.BranchIds.Contains(branchId.Value))
             throw new BusinessException(403, SystemMessages.Get("MSG05"));
         if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160 || from > to) throw Bad();
-        var dossierQuery = db.TreatmentDossiers.AsNoTracking().Where(d => d.State != "Deleted" && scope.BranchIds.Contains(d.BranchId));
+        var dossierQuery = db.TreatmentDossiers.AsNoTracking().Where(d => d.State != TreatmentDossierStates.Deleted && scope.BranchIds.Contains(d.BranchId));
         if (branchId.HasValue) dossierQuery = dossierQuery.Where(d => d.BranchId == branchId);
         // A plain dentist only sees the dossiers they treat; the clinic owner and admins see every dossier in their branches.
         var roles = AccountRoles.Effective(scope.Roles);
@@ -73,7 +73,7 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
         var actorNames = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
         var now = clock.GetUtcNow();
-        var upcoming = await db.Set<Appointment>().AsNoTracking().Where(x => x.PatientId != null && patientIds.Contains(x.PatientId.Value) && x.Status == "Confirmed" && x.StartAt >= now)
+        var upcoming = await db.Set<Appointment>().AsNoTracking().Where(x => x.PatientId != null && patientIds.Contains(x.PatientId.Value) && x.Status == AppointmentStatuses.Confirmed && x.StartAt >= now)
             .GroupBy(x => x.PatientId!.Value).Select(g => new { PatientId = g.Key, At = g.Min(x => x.StartAt) }).ToDictionaryAsync(x => x.PatientId, x => x.At, ct);
 
         var search = q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";
@@ -90,7 +90,7 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
                 var paidVnd = Math.Clamp(paid.GetValueOrDefault(a.Id), 0, cost);
                 var discount = gross - cost;
                 // A cancelled dossier keeps what was collected; the unpaid part is written off (same rule as the finance statistics).
-                if (d.State == "Cancelled") cost = paidVnd;
+                if (d.State == TreatmentDossierStates.Cancelled) cost = paidVnd;
                 return new WorkStatisticsLine(a.Id, a.ServiceNameSnapshot ?? services.GetValueOrDefault(a.ServiceId, ""), cost, paidVnd, cost - paidVnd,
                     a.PerformedAt, a.Quantity, checked((long)Math.Round(a.PriceSnapshotVnd, MidpointRounding.AwayFromZero)), discount);
             });
@@ -99,7 +99,7 @@ public sealed class WorkStatisticsService(DcmsDbContext db, TimeProvider clock, 
             {
                 var cost = l.TotalFeeVnd;
                 var paidVnd = Math.Clamp(labPaidByOrder.GetValueOrDefault(l.Id), 0, cost);
-                if (d.State == "Cancelled") cost = paidVnd;
+                if (d.State == TreatmentDossierStates.Cancelled) cost = paidVnd;
                 var qty = l.Quantity > 0 ? l.Quantity : 1;
                 var unitPrice = qty > 0 ? checked((long)Math.Round((decimal)l.TotalFeeVnd / qty, MidpointRounding.AwayFromZero)) : l.TotalFeeVnd;
                 return new WorkStatisticsLine(l.Id, l.WorkName, cost, paidVnd, cost - paidVnd,

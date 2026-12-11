@@ -22,6 +22,34 @@ public sealed class LabOrder
     public LabOrderSpec Spec { get; set; } = new();
     // Append-only status history, stored on the order row.
     public List<LabOrderStatusLog> StatusLogs { get; set; } = [];
+
+    // Moves the order to `to` (the caller has checked LabOrderStatus.CanMove), logs the change and keeps the dates in step:
+    // sending starts a new round (sent today, nothing received or delivered yet), receiving stamps today, rework clears what
+    // was received, and delivery keeps an earlier delivery date if one was typed.
+    public void MoveTo(string to, DateOnly today, DateTimeOffset now, int actorId, string? note)
+    {
+        StatusLogs.Add(new LabOrderStatusLog { LabOrderId = Id, FromStatus = Status, ToStatus = to, ChangedAt = now, ChangedBy = actorId, Note = note });
+        var spec = Spec;
+        var (sentOn, receivedOn) = to switch
+        {
+            LabOrderStatus.Sent => (today, (DateOnly?)null),
+            LabOrderStatus.Received => (spec.SentOn, today),
+            LabOrderStatus.Rework => (spec.SentOn, (DateOnly?)null),
+            _ => (spec.SentOn, spec.ReceivedOn)
+        };
+        if (to == LabOrderStatus.Sent || to == LabOrderStatus.Rework) DeliveredOn = null;
+        else if (to == LabOrderStatus.Delivered) DeliveredOn ??= today;
+        // The spec is stored as JSON on the row: replace it rather than mutate it so the change is saved.
+        if (sentOn != spec.SentOn || receivedOn != spec.ReceivedOn)
+            Spec = new LabOrderSpec
+            {
+                MarginOuter = spec.MarginOuter, MarginInner = spec.MarginInner, MarginSide = spec.MarginSide,
+                BridgeShapes = spec.BridgeShapes, IsChild = spec.IsChild, Teeth = spec.Teeth, Shade = spec.Shade,
+                Material = spec.Material, Warranty = spec.Warranty, SentOn = sentOn, ReceivedOn = receivedOn
+            };
+        Status = to;
+        Version++;
+    }
 }
 
 public sealed class LabOrderSpec
@@ -49,6 +77,9 @@ public static class LabOrderStatus
     };
     public static IReadOnlyList<string> NextOf(string status) => Next.TryGetValue(status, out var n) ? n : [];
     public static bool CanMove(string from, string to) => NextOf(from).Contains(to);
+    // Past its due date while still at the lab or waiting to be sent.
+    public static bool IsOverdue(string status, DateOnly? due, DateOnly today) =>
+        due is { } d && d < today && status is NotSent or Sent or Rework;
 }
 
 // Append-only status history of a lab order. Rules: docs/specs/LAB-ORDER-MANAGEMENT.md.

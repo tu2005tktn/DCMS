@@ -13,7 +13,7 @@ using Npgsql;
 
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
-public sealed class SystemCatalogService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : ISystemCatalogService
+public sealed class SystemCatalogService(DcmsDbContext db, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : ISystemCatalogService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400, string? field = null) => new(status, SystemMessages.Get(code) with { Field = field });
@@ -24,19 +24,19 @@ public sealed class SystemCatalogService(DcmsDbContext db, TimeProvider clock, D
     private static string Name(string? value)
     {
         var name = value?.Trim().Normalize(NormalizationForm.FormC) ?? "";
-        if (name.Length is < 1 or > 160) throw Error("MSG04", field: "name");
+        if (name.Length is < 1 or > CatalogRules.NameMaxLength) throw Error("MSG04", field: "name");
         return name;
     }
     private static string Search(string? q, int page, int pageSize)
     {
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160) throw Error("MSG04");
+        if (!CatalogRules.ListQueryValid(page, pageSize, q)) throw Error("MSG04");
         return q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";
     }
     private static string? UsageUnit(string? value)
     {
         var unit = value?.Trim().Normalize(NormalizationForm.FormC);
         if (string.IsNullOrEmpty(unit)) return null;
-        if (unit.Length > 40) throw Error("MSG04", field: "usageUnit");
+        if (unit.Length > CatalogRules.UnitMaxLength) throw Error("MSG04", field: "usageUnit");
         return unit;
     }
     private static void Version(int actual, int expected) { if (actual != expected) throw Error("MSG41", 409); }

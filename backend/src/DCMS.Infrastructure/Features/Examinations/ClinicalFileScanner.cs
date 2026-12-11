@@ -1,4 +1,5 @@
 using DCMS.Application.Features.Examinations;
+using DCMS.Domain.Features.Examinations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ namespace DCMS.Infrastructure.Features.Examinations;
 public sealed class DisabledClinicalFileScanner : IClinicalFileScanner
 {
     public bool Enabled => false;
-    public Task<string> ScanAsync(byte[] content, CancellationToken ct) => Task.FromResult("Ready");
+    public Task<string> ScanAsync(byte[] content, CancellationToken ct) => Task.FromResult(ClinicalFileStates.Ready);
 }
 
 public sealed class ClinicalScanWorker(IServiceScopeFactory scopes, ILogger<ClinicalScanWorker> logger) : BackgroundService

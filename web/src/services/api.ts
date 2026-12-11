@@ -90,10 +90,11 @@ export function setSessionTokens(session: { accessToken: string; refreshToken?: 
   } catch { /* Memory state still works. */ }
 }
 
-function expiresSoon(token: string) {
+/** True when the JWT expires within `marginMs` (unreadable tokens count as not expiring; the server decides). */
+export function expiresSoon(token: string, marginMs = 60_000) {
   try {
     const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number };
-    return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now() + 60_000;
+    return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now() + marginMs;
   } catch { return false; }
 }
 
@@ -120,6 +121,19 @@ async function renewSession() {
 
 export const onSessionLost = (handler: typeof sessionLost) => { sessionLost = handler; };
 
+/** For requests not sent through api() (the XHR upload): renews the session first, like api() does. */
+export async function freshAccessToken(): Promise<string | null> {
+  await renewSession();
+  return accessToken;
+}
+
+/** A 401 on a request sent with `requestToken` ends the staff session, unless the user already signed in again. */
+export function reportUnauthorized(error: ApiError, requestToken: string | null) {
+  if (error.status !== 401 || requestToken !== accessToken) return;
+  setAccessToken(null);
+  sessionLost?.(error);
+}
+
 export async function api<T>(path: string, init: RequestInit = {}, authenticated = true): Promise<T> {
   const generation = sessionGeneration;
   if (authenticated) {
@@ -136,11 +150,8 @@ export async function api<T>(path: string, init: RequestInit = {}, authenticated
   catch { throw networkError(); }
   if (!response.ok) {
     const error = await apiErrorFrom(response);
-    if (response.status === 401 && authenticated && requestToken === accessToken) {
-      // S26+ — token invalid/expired → xoá khỏi storage, gọi sessionLost callback.
-      setAccessToken(null);
-      sessionLost?.(error);
-    }
+    // S26+ — token invalid/expired → xoá khỏi storage, gọi sessionLost callback.
+    if (authenticated) reportUnauthorized(error, requestToken);
     throw error;
   }
   return response.status === 204 ? undefined as T : await response.json() as T;
@@ -149,11 +160,16 @@ export async function api<T>(path: string, init: RequestInit = {}, authenticated
 /** Authenticated binary download shown through a temporary blob: URL (never a token in the URL). */
 export async function apiBlob(path: string): Promise<Blob> {
   await renewSession();
+  const requestToken = accessToken;
   const headers = new Headers();
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  if (requestToken) headers.set('Authorization', `Bearer ${requestToken}`);
   let response: Response;
   try { response = await fetch(base + path, { headers, cache: 'no-store' }); }
   catch { throw networkError(); }
-  if (!response.ok) throw await apiErrorFrom(response, response.status === 404 ? 'Không tìm thấy tệp hoặc tệp đã bị xóa.' : undefined);
+  if (!response.ok) {
+    const error = await apiErrorFrom(response, response.status === 404 ? 'Không tìm thấy tệp hoặc tệp đã bị xóa.' : undefined);
+    reportUnauthorized(error, requestToken);
+    throw error;
+  }
   return await response.blob();
 }

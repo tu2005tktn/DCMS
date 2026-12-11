@@ -16,7 +16,7 @@ using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Prescriptions;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Domain.Features.Visits;
 using DCMS.Infrastructure.Features.Accounts;

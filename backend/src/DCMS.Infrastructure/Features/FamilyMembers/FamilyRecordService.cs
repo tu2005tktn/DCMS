@@ -3,15 +3,15 @@ using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.FamilyMembers;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.FamilyMembers;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Infrastructure.Features.PatientLinks;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using DCMS.Domain.Features.Treatment;
 
 namespace DCMS.Infrastructure.Features.FamilyMembers;
 
@@ -29,7 +29,7 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
         return text;
     }
     private static void Page(int page, int size) { if (page < 1 || page > 1_000_000 || size is < 1 or > 50) throw Invalid("pagination"); }
-    private string Status(FamilyRecordAccess row) => row.Status == "Verified" && row.ExpiresAt <= clock.GetUtcNow() ? "Expired" : row.Status;
+    private string Status(FamilyRecordAccess row) => FamilyAccessRules.ShownStatus(row.Status, row.ExpiresAt, clock.GetUtcNow());
     private FamilyAccessDto Dto(FamilyRecordAccess row) => new(row.Id, row.FamilyMemberId, row.Code, Status(row),
         row.DeclaredFullName, row.DeclaredBirthDate, row.DeclaredPatientCode, row.MatchingInformation,
         row.RequestedAt, row.DecidedAt, row.ExpiresAt, row.Scopes, row.PublicNote, row.Version);
@@ -92,23 +92,23 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
         await EnsureDefaultAccessAsync(actor, memberId, ct);
         var rows = await db.Set<FamilyRecordAccess>().AsNoTracking().Where(x => x.FamilyMemberId == memberId && x.OwnerAccountId == actor)
             .OrderByDescending(x => x.RequestedAt).ThenByDescending(x => x.Id).Take(50).ToArrayAsync(ct);
-        var current = rows.FirstOrDefault(x => Status(x) is "Pending" or "Verified") ?? rows.FirstOrDefault();
-        return new(current == null ? null : Dto(current), rows.Select(Dto).ToArray(), current == null || Status(current) is not ("Pending" or "Verified"));
+        var current = rows.FirstOrDefault(x => FamilyAccessStatuses.IsOpen(Status(x))) ?? rows.FirstOrDefault();
+        return new(current == null ? null : Dto(current), rows.Select(Dto).ToArray(), current == null || !FamilyAccessStatuses.IsOpen(Status(current)));
     }
 
     public async Task<FamilyAccessDto> SubmitAsync(int actor, Guid memberId, FamilyAccessRequest command, CancellationToken ct)
     {
         var member = await MemberAsync(actor, memberId, ct);
-        var code = Text(command.PatientCode, 40, "patientCode");
-        var note = Text(command.MatchingInformation, 1000, "matchingInformation");
+        var code = Text(command.PatientCode, FamilyAccessRules.PatientCodeMaxLength, "patientCode");
+        var note = Text(command.MatchingInformation, FamilyAccessRules.MatchingInformationMaxLength, "matchingInformation");
         return await WriteAsync(actor, actor, command.RequestKey, new { action = "Submit", memberId, code, note },
             async () => { member = await MemberAsync(actor, memberId, ct); }, async () => {
-                var current = await db.Set<FamilyRecordAccess>().SingleOrDefaultAsync(x => x.FamilyMemberId == memberId && (x.Status == "Pending" || x.Status == "Verified"), ct);
-                if (current != null && Status(current) == "Verified") throw Stale();
-                if (current?.Status == "Pending") return current;
-                if (current != null) { current.Status = "Expired"; current.Version++; Audit(current, actor, "Expired"); await db.SaveChangesAsync(ct); }
+                var current = await db.Set<FamilyRecordAccess>().SingleOrDefaultAsync(x => x.FamilyMemberId == memberId && (x.Status == FamilyAccessStatuses.Pending || x.Status == FamilyAccessStatuses.Verified), ct);
+                if (current != null && Status(current) == FamilyAccessStatuses.Verified) throw Stale();
+                if (current?.Status == FamilyAccessStatuses.Pending) return current;
+                if (current != null) { current.Status = FamilyAccessStatuses.Expired; current.Version++; Audit(current, actor, FamilyAccessStatuses.Expired); await db.SaveChangesAsync(ct); }
                 var row = new FamilyRecordAccess { FamilyMemberId = memberId, OwnerAccountId = actor,
-                    Code = "FA-" + Guid.NewGuid().ToString("N").ToUpperInvariant(), DeclaredFullName = member.FullName,
+                    Code = FamilyAccessRules.NewCode(), DeclaredFullName = member.FullName,
                     DeclaredBirthDate = member.BirthDate, Relationship = member.Relationship, DeclaredPatientCode = code,
                     MatchingInformation = note, RequestedAt = clock.GetUtcNow() };
                 db.Add(row); Audit(row, actor, "Submitted"); return row;
@@ -121,8 +121,8 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
         return await WriteAsync(actor, actor, command.RequestKey, new { action = "Withdraw", memberId, requestId, command.ExpectedVersion },
             async () => { await MemberAsync(actor, memberId, ct); }, async () => {
                 var row = await db.Set<FamilyRecordAccess>().SingleOrDefaultAsync(x => x.Id == requestId && x.OwnerAccountId == actor && x.FamilyMemberId == memberId, ct) ?? throw Missing();
-                if (row.Version != command.ExpectedVersion || row.Status is not ("Pending" or "Verified")) throw Stale();
-                row.Status = row.Status == "Pending" ? "Withdrawn" : "Revoked"; row.Version++;
+                if (row.Version != command.ExpectedVersion || !FamilyAccessStatuses.IsOpen(row.Status)) throw Stale();
+                row.Status = FamilyAccessStatuses.Ended(row.Status); row.Version++;
                 row.DecidedAt = clock.GetUtcNow(); row.DecidedBy = actor;
                 row.PublicNote = "Người yêu cầu đã chấm dứt yêu cầu/quyền theo dõi.";
                 Audit(row, actor, row.Status); return row;
@@ -132,13 +132,13 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
     public async Task<FamilyPage<FamilyReviewRow>> QueueAsync(int actor, string? status, string? keyword, int page, int pageSize, CancellationToken ct)
     {
         Page(page, pageSize); var branches = await StaffAsync(actor, "patient-links.read", ct);
-        var filter = status ?? "Pending";
-        if (!new[] { "All", "Pending", "Verified", "Rejected", "Revoked", "Withdrawn", "Expired" }.Contains(filter)) throw Invalid("status");
+        var filter = status ?? FamilyAccessStatuses.Pending;
+        if (!FamilyAccessStatuses.Filters.Contains(filter)) throw Invalid("status");
         var term = Text(keyword, 100, "keyword"); var now = clock.GetUtcNow();
         var query = from r in db.Set<FamilyRecordAccess>().AsNoTracking() join u in db.Users.AsNoTracking() on r.OwnerAccountId equals u.Id
             where r.BranchId == null || branches.Contains(r.BranchId.Value) select new { r, u };
-        if (filter == "Expired") query = query.Where(x => x.r.Status == "Expired" || x.r.Status == "Verified" && x.r.ExpiresAt <= now);
-        else if (filter != "All") query = query.Where(x => x.r.Status == filter && (filter != "Verified" || x.r.ExpiresAt > now));
+        if (filter == FamilyAccessStatuses.Expired) query = query.Where(x => x.r.Status == FamilyAccessStatuses.Expired || x.r.Status == FamilyAccessStatuses.Verified && x.r.ExpiresAt <= now);
+        else if (filter != FamilyAccessStatuses.AllFilter) query = query.Where(x => x.r.Status == filter && (filter != FamilyAccessStatuses.Verified || x.r.ExpiresAt > now));
         if (term != null) query = query.Where(x => x.r.Details.DeclaredFullName.Contains(term) || x.r.Code.Contains(term) || x.u.UserName!.Contains(term));
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(x => x.r.RequestedAt).ThenBy(x => x.r.Id).Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(ct);
@@ -147,7 +147,7 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
     }
 
     private IQueryable<int> PatientBranches(int patientId) => db.Visits.Where(x => x.PatientId == patientId).Select(x => x.BranchId)
-        .Union(db.TreatmentDossiers.Where(x => x.PatientId == patientId && x.State != "Deleted").Select(x => x.BranchId));
+        .Union(db.TreatmentDossiers.Where(x => x.PatientId == patientId && x.State != TreatmentDossierStates.Deleted).Select(x => x.BranchId));
 
     public async Task<FamilyReviewDetail> DetailAsync(int actor, Guid requestId, CancellationToken ct)
     {
@@ -167,7 +167,7 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
         var branches = await StaffAsync(actor, "patient-links.verify", ct);
         var term = Text(keyword, 100, "keyword", true)!;
         var patientIds = db.Visits.Where(x => branches.Contains(x.BranchId)).Select(x => x.PatientId)
-            .Union(db.TreatmentDossiers.Where(x => branches.Contains(x.BranchId) && x.State != "Deleted").Select(x => x.PatientId));
+            .Union(db.TreatmentDossiers.Where(x => branches.Contains(x.BranchId) && x.State != TreatmentDossierStates.Deleted).Select(x => x.PatientId));
         var patients = await db.Patients.AsNoTracking().Where(x => !x.IsArchived && patientIds.Contains(x.Id)
             && (x.FullName.Contains(term) || x.PatientCode.Contains(term) || x.Phone != null && x.Phone.Contains(term)))
             .OrderBy(x => x.PatientCode).Take(20).ToArrayAsync(ct);
@@ -190,38 +190,35 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
         return await WriteAsync(actor, initial.OwnerAccountId, command.RequestKey, new { action = "Verify", requestId, command },
             async () => { await ReviewRowAsync(actor, requestId, "patient-links.verify", ct); }, async () => {
                 var row = await db.Set<FamilyRecordAccess>().SingleAsync(x => x.Id == requestId, ct);
-                if (row.Version != command.ExpectedVersion || row.Status != "Pending") throw Stale();
+                if (row.Version != command.ExpectedVersion || row.Status != FamilyAccessStatuses.Pending) throw Stale();
                 var member = await MemberAsync(row.OwnerAccountId, row.FamilyMemberId, ct);
                 var branches = await StaffAsync(actor, "patient-links.verify", ct);
                 if (!branches.Contains(command.BranchId)) throw Denied();
                 var patient = await db.Patients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == command.PatientId && !x.IsArchived, ct) ?? throw Missing();
                 if (!await PatientBranches(patient.Id).AnyAsync(x => x == command.BranchId, ct)) throw Denied();
-                if (PatientLinkSupport.NormalizeName(patient.FullName) != PatientLinkSupport.NormalizeName(row.DeclaredFullName)
-                    || row.DeclaredBirthDate.HasValue && row.DeclaredBirthDate != patient.BirthDate
-                    || row.DeclaredPatientCode != null && !row.DeclaredPatientCode.Equals(patient.PatientCode, StringComparison.OrdinalIgnoreCase)
-                    || member.FullName != row.DeclaredFullName || member.BirthDate != row.DeclaredBirthDate) throw Invalid("patientId");
-                var note = Text(command.VerificationNote, 1000, "verificationNote", true);
+                if (!FamilyAccessRules.PatientMatches(row, member, patient.FullName, patient.BirthDate, patient.PatientCode)) throw Invalid("patientId");
+                var note = Text(command.VerificationNote, FamilyAccessRules.VerificationNoteMaxLength, "verificationNote", true);
                 var scopes = command.Scopes?.Distinct().OrderBy(x => x).ToArray() ?? [];
-                if (!command.ConsentConfirmed || command.SharingBasis is not ("PatientConsent" or "LegalRepresentative")) throw Invalid("consentConfirmed");
-                if (scopes.Length == 0 || scopes.Any(x => !FamilyRecordScopes.All.Contains(x))) throw Invalid("scopes");
-                if (command.ExpiresAt <= clock.GetUtcNow() || command.ExpiresAt > clock.GetUtcNow().AddDays(365)) throw Invalid("expiresAt");
+                if (!command.ConsentConfirmed || !FamilySharingBases.StaffMayRecord(command.SharingBasis)) throw Invalid("consentConfirmed");
+                if (!FamilyAccessRules.ScopesValid(scopes)) throw Invalid("scopes");
+                if (!FamilyAccessRules.ExpiryValid(command.ExpiresAt, clock.GetUtcNow())) throw Invalid("expiresAt");
                 row.PatientId = patient.Id; row.BranchId = command.BranchId; row.Scopes = scopes;
                 row.SharingBasis = command.SharingBasis; row.VerificationNote = note; row.ExpiresAt = command.ExpiresAt.ToUniversalTime();
-                row.Status = "Verified"; row.Version++; row.DecidedBy = actor; row.DecidedAt = clock.GetUtcNow();
-                Audit(row, actor, "Verified", $"Patient:{row.PatientId}; Branch:{row.BranchId}; {row.SharingBasis}; {string.Join(',', scopes)}; {row.ExpiresAt:O}"); return row;
+                row.Status = FamilyAccessStatuses.Verified; row.Version++; row.DecidedBy = actor; row.DecidedAt = clock.GetUtcNow();
+                Audit(row, actor, FamilyAccessStatuses.Verified, $"Patient:{row.PatientId}; Branch:{row.BranchId}; {row.SharingBasis}; {string.Join(',', scopes)}; {row.ExpiresAt:O}"); return row;
             }, ct);
     }
 
     public async Task<FamilyAccessDto> DecideAsync(int actor, Guid requestId, bool revoke, DecideFamilyAccess command, CancellationToken ct)
     {
         var initial = await ReviewRowAsync(actor, requestId, "patient-links.verify", ct);
-        var reason = Text(command.DecisionReason, 500, "decisionReason", true);
-        var publicNote = Text(command.PublicNote, 500, "publicNote");
+        var reason = Text(command.DecisionReason, FamilyAccessRules.DecisionReasonMaxLength, "decisionReason", true);
+        var publicNote = Text(command.PublicNote, FamilyAccessRules.PublicNoteMaxLength, "publicNote");
         return await WriteAsync(actor, initial.OwnerAccountId, command.RequestKey, new { action = revoke ? "Revoke" : "Reject", requestId, command },
             async () => { await ReviewRowAsync(actor, requestId, "patient-links.verify", ct); }, async () => {
                 var row = await db.Set<FamilyRecordAccess>().SingleAsync(x => x.Id == requestId, ct);
-                if (row.Version != command.ExpectedVersion || row.Status != (revoke ? "Verified" : "Pending")) throw Stale();
-                row.Status = revoke ? "Revoked" : "Rejected"; row.Version++; row.DecidedBy = actor; row.DecidedAt = clock.GetUtcNow();
+                if (row.Version != command.ExpectedVersion || row.Status != (revoke ? FamilyAccessStatuses.Verified : FamilyAccessStatuses.Pending)) throw Stale();
+                row.Status = revoke ? FamilyAccessStatuses.Revoked : FamilyAccessStatuses.Rejected; row.Version++; row.DecidedBy = actor; row.DecidedAt = clock.GetUtcNow();
                 row.DecisionReason = reason; row.PublicNote = publicNote; Audit(row, actor, row.Status, reason); return row;
             }, ct);
     }
@@ -229,8 +226,8 @@ public sealed partial class FamilyRecordService(DcmsDbContext db, TimeProvider c
     // Called inside FamilyMemberService's owner lock and transaction.
     internal static async Task EndAccessAsync(DcmsDbContext db, int actor, Guid memberId, string reason, DateTimeOffset now, CancellationToken ct)
     {
-        foreach (var row in await db.Set<FamilyRecordAccess>().Where(x => x.FamilyMemberId == memberId && (x.Status == "Pending" || x.Status == "Verified")).ToArrayAsync(ct)) {
-            row.Status = row.Status == "Pending" ? "Withdrawn" : "Revoked"; row.Version++;
+        foreach (var row in await db.Set<FamilyRecordAccess>().Where(x => x.FamilyMemberId == memberId && (x.Status == FamilyAccessStatuses.Pending || x.Status == FamilyAccessStatuses.Verified)).ToArrayAsync(ct)) {
+            row.Status = FamilyAccessStatuses.Ended(row.Status); row.Version++;
             row.DecidedAt = now; row.DecidedBy = actor; row.PublicNote = reason;
             db.Add(new FamilyRecordAudit { AccessId = row.Id, ActorAccountId = actor, Action = row.Status, Reason = reason, OccurredAt = now });
         }

@@ -1,22 +1,21 @@
-using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.PatientLinks;
 
 internal static class PatientLinkSupport
 {
     // Clinic dates are interpreted in Asia/Ho_Chi_Minh (UTC+7, no daylight saving).
-    public static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
+    public static readonly TimeSpan ClinicOffset = ClinicTime.Offset;
 
-    public static DateOnly ClinicToday() => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(ClinicOffset).DateTime);
-    public static DateTimeOffset ClinicStartOfDay(DateOnly date) => new(date.ToDateTime(TimeOnly.MinValue), ClinicOffset);
+    public static DateOnly ClinicToday() => ClinicTime.DateOf(DateTimeOffset.UtcNow);
+    public static DateTimeOffset ClinicStartOfDay(DateOnly date) => ClinicTime.StartOfDay(date);
 
     public static string? Required(string? value, string field, int max)
     {
@@ -39,15 +38,7 @@ internal static class PatientLinkSupport
     public static string NewRequestCode(DateTimeOffset now) =>
         $"LK-{now.ToOffset(ClinicOffset):yyMMdd}-{RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6)}";
 
-    // Name comparison ignores case, Vietnamese diacritics and repeated whitespace [PROPOSED].
-    public static string NormalizeName(string value)
-    {
-        var decomposed = value.Trim().Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(decomposed.Length);
-        foreach (var c in decomposed)
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) builder.Append(char.ToUpperInvariant(c));
-        return string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-    }
+    public static string NormalizeName(string value) => PatientLinkRules.NormalizeName(value);
 
     public static SystemMessage? PublicResult(string status) => status switch
     {

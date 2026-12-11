@@ -25,7 +25,7 @@ public sealed class MaterialUsageBranchTests(ApiFixture fixture) : IClassFixture
     [Fact]
     public async Task MaterialUsageListOnlyShowsOwnBranchRowsAndOwnerSeesAll()
     {
-        int a, b; var name = "SYNTHETIC-VT-" + Guid.NewGuid().ToString("N")[..8];
+        int a, b; DateOnly usedOn; var name = "SYNTHETIC-VT-" + Guid.NewGuid().ToString("N")[..8];
         using (var s = fixture.Services.CreateScope())
         {
             await s.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Scheduling.DevelopmentSchedulingSeeder>().SeedAsync();
@@ -36,6 +36,7 @@ public sealed class MaterialUsageBranchTests(ApiFixture fixture) : IClassFixture
             db.Add(cat);
             var patientId = await db.Patients.Select(x => x.Id).FirstAsync();
             var now = DateTimeOffset.UtcNow;
+            usedOn = DCMS.Domain.Common.ClinicTime.DateOf(now);
             foreach (var branch in new[] { a, b })
             {
                 var item = new MaterialCatalogItem { Name = $"{name}-{branch}", Category = cat };
@@ -60,5 +61,10 @@ public sealed class MaterialUsageBranchTests(ApiFixture fixture) : IClassFixture
         Assert.Equal([$"{name}-{a}"], await Names(dentistA));
         Assert.Equal([$"{name}-{b}"], await Names(dentistB));
         Assert.Equal(2, (await Names(owner)).Length);
+
+        // Date filters are clinic days (UTC+7): the day of use finds both rows, from the next day finds none.
+        async Task<int> Count(string range) => (await owner.GetFromJsonAsync<DCMS.Application.Features.SystemSettings.MaterialUsagePage>(Url() + range))!.Items.Count;
+        Assert.Equal(2, await Count($"&from={usedOn:yyyy-MM-dd}&to={usedOn:yyyy-MM-dd}"));
+        Assert.Equal(0, await Count($"&from={usedOn.AddDays(1):yyyy-MM-dd}"));
     }
 }

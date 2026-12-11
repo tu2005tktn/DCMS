@@ -160,11 +160,11 @@ internal static class CreateTestKit
     }
 
     /// <summary>Settings access that grants every permission (the permission check itself is not under test here).</summary>
-    public sealed class AllowAll : DCMS.Application.Features.Settings.ISettingsAccess
+    public sealed class AllowAll : DCMS.Application.Features.SystemSettings.ISettingsAccess
     {
-        private static readonly DCMS.Application.Features.Settings.PermissionState State = new(false, false, [], [], []);
-        public Task<DCMS.Application.Features.Settings.PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(State);
-        public Task<DCMS.Application.Features.Settings.PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) => Task.FromResult(State);
+        private static readonly DCMS.Application.Features.SystemSettings.PermissionState State = new(false, false, [], [], []);
+        public Task<DCMS.Application.Features.SystemSettings.PermissionState> ResolveAsync(int actorId, CancellationToken ct) => Task.FromResult(State);
+        public Task<DCMS.Application.Features.SystemSettings.PermissionState> RequireAsync(int actorId, string permission, CancellationToken ct) => Task.FromResult(State);
         public Task OperationalAsync(int actorId, string permission, int branchId, CancellationToken ct) => Task.CompletedTask;
     }
 

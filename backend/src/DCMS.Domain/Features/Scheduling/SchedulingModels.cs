@@ -57,7 +57,7 @@ public sealed class WorkingWeek : WorkingScheduleRecord
 public sealed class WorkingScheduleRevision : WorkingScheduleRecord
 {
     public DateOnly Date { get; set; }
-    public string Kind { get; set; } = "Template";
+    public string Kind { get; set; } = ScheduleRevisionKinds.Template;
     public string Reason { get; set; } = "";
 
 }
@@ -70,38 +70,12 @@ public sealed class WorkingPeriod
     public int Day { get; set; }
     public int StartMinute { get; set; }
     public int EndMinute { get; set; }
-    public string Kind { get; set; } = "Work";
+    public string Kind { get; set; } = SchedulePeriodKinds.Work;
     public string Reason { get; set; } = "";
 }
 public sealed class ScheduleReceipt : DCMS.Domain.Common.CommandReceiptRecord
 {
     public int ActorId { get; set; }
-}
-
-public readonly record struct SchedulePeriod(int Day, int StartMinute, int EndMinute, string Kind, string Reason = "");
-public static class ScheduleRules
-{
-    public static bool Overlaps(int start, int end, int otherStart, int otherEnd) => start < otherEnd && otherStart < end;
-    public static bool ValidDuration(int minutes, bool isPublic) => minutes is >= 1 and <= 480;
-    public static bool ValidWeek(DateOnly weekStart, IReadOnlyList<SchedulePeriod> periods)
-    {
-        if (weekStart.DayOfWeek != DayOfWeek.Monday || periods.Count > 140) return false;
-        foreach (var p in periods)
-        {
-            if (p.Day is < 0 or > 6 || p.StartMinute < 0 || p.EndMinute > 1440 || p.StartMinute >= p.EndMinute
-                || p.StartMinute % 15 != 0 || p.EndMinute % 15 != 0 || p.Kind is not ("Work" or "Break")
-                || p.Reason == null || p.Reason.Length > 500 || (p.Kind != "Work" && string.IsNullOrWhiteSpace(p.Reason))) return false;
-            if (p.Kind != "Work" && !periods.Any(w => w.Day == p.Day && w.Kind == "Work" && w.StartMinute <= p.StartMinute && w.EndMinute >= p.EndMinute)) return false;
-        }
-        for (var i = 0; i < periods.Count; i++)
-            for (var j = i + 1; j < periods.Count; j++)
-                if (periods[i].Day == periods[j].Day && (periods[i].Kind == "Work") == (periods[j].Kind == "Work")
-                    && Overlaps(periods[i].StartMinute, periods[i].EndMinute, periods[j].StartMinute, periods[j].EndMinute)) return false;
-        return true;
-    }
-    public static bool Covers(IEnumerable<SchedulePeriod> periods, int day, int start, int end) =>
-        periods.Any(p => p.Day == day && p.Kind == "Work" && p.StartMinute <= start && p.EndMinute >= end)
-        && !periods.Any(p => p.Day == day && p.Kind != "Work" && Overlaps(start, end, p.StartMinute, p.EndMinute));
 }
 
 public abstract class WorkingScheduleRecord

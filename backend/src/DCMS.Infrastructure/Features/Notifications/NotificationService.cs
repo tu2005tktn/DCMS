@@ -7,6 +7,7 @@ using DCMS.Domain.Features.Examinations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using DCMS.Domain.Features.Treatment;
 
 namespace DCMS.Infrastructure.Features.Notifications;
 
@@ -94,7 +95,7 @@ public sealed class NotificationService(
                 "prescriptions" => await db.PatientPrescriptions.AsNoTracking().AnyAsync(x =>
                     x.Id == id && patients.Contains(x.PatientId), ct),
                 "medical-records" => await db.TreatmentDossiers.AsNoTracking().AnyAsync(x =>
-                    x.Id == id && x.State != "Deleted" && x.Items.Any()
+                    x.Id == id && x.State != TreatmentDossierStates.Deleted && x.Items.Any()
                     && patients.Contains(x.PatientId), ct),
                 _ => false
             };
@@ -168,15 +169,4 @@ public sealed class NotificationService(
 
         return dto;
     }
-}
-
-/// <summary>
-/// Abstraction cho realtime push. <see cref="SignalRRealtimeNotifier"/> (phase 2 infra/api) sẽ
-/// wrap SignalR IHubContext. Tách interface để unit test được mà không cần SignalR runtime.
-/// </summary>
-public interface IRealtimeNotifier
-{
-    Task SendToAccountAsync(int accountId, string method, object payload, CancellationToken ct = default);
-    Task SendToStaffBranchAsync(int branchId, string method, object payload, CancellationToken ct = default);
-    Task SendToAllAsync(string method, object payload, CancellationToken ct = default);
 }

@@ -6,11 +6,13 @@ using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Scheduling;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Scheduling;
+using DCMS.Domain.Features.Treatment;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
@@ -24,7 +26,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
     TimeProvider clock, ISettingsAccess access) : IAppointmentChangeService
 {
     private static BusinessException Error(string code, int status = 409) => new(status, SystemMessages.Get(code));
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? Clean(string? value) => ContactRules.Clean(value);
 
     public async Task<AvailabilityResult> AvailabilityAsync(int actorId, string code, DateOnly date, int? dentistId, CancellationToken ct)
     {
@@ -43,12 +45,12 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
 
     private static void RequireAvailabilityEligible(Appointment appointment, DateTimeOffset now)
     {
-        if (appointment.Status != "Confirmed" || appointment.StartAt <= now) throw Error("MSG26");
+        if (!AppointmentRules.CanChange(appointment.Status, appointment.StartAt, now)) throw Error("MSG26");
     }
 
     private static void RequireEligible(Appointment appointment, bool staff, DateTimeOffset now)
     {
-        if (staff ? appointment.Status != "Confirmed" || appointment.StartAt <= now
+        if (staff ? !AppointmentRules.CanChange(appointment.Status, appointment.StartAt, now)
             : !AppointmentRules.CanSelfService(appointment.Status, appointment.StartAt, now)) throw Error("MSG26");
     }
 
@@ -87,7 +89,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
             string.IsNullOrWhiteSpace(code) || code.Length > 40) throw Error("MSG04", 400);
         var reason = RequiredText(request.Reason, "Lý do");
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(new { action = "NO_SHOW", code, request.ExpectedVersion, reason }))));
+            JsonSerializer.Serialize(new { action = AppointmentChangeActions.NoShow, code, request.ExpectedVersion, reason }))));
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({WorkingScheduleService.TransactionLock})", ct);
         var (appointment, staff) = await AuthorizeAsync(actorId, code, ct, "appointments.no-show", clinicInitiated: true);
@@ -101,13 +103,14 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
         }
         var now = clock.GetUtcNow();
         if (appointment.Version != request.ExpectedVersion) throw Error("MSG41");
-        if (appointment.Status != "Confirmed" || appointment.StartAt > now || await db.Visits.AnyAsync(x => x.AppointmentId == appointment.Id, ct)) throw Error("MSG26");
-        appointment.Status = "NoShow";
+        if (!AppointmentRules.CanMarkNoShow(appointment.Status, appointment.StartAt, now)
+            || await db.Visits.AnyAsync(x => x.AppointmentId == appointment.Id, ct)) throw Error("MSG26");
+        appointment.Status = AppointmentStatuses.NoShow;
         appointment.Version++;
         db.AppointmentChanges.Add(new AppointmentChange
         {
             AppointmentId = appointment.Id, ActorAccountId = actorId, ActorKind = "STAFF",
-            Action = "NO_SHOW", OldStart = appointment.StartAt, OldEnd = appointment.EndAt,
+            Action = AppointmentChangeActions.NoShow, OldStart = appointment.StartAt, OldEnd = appointment.EndAt,
             OldChairId = appointment.ChairId, OldDentistId = appointment.DentistId,
             Reason = reason, RequestKey = request.RequestKey, OccurredAt = now
         });
@@ -137,7 +140,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
             string.IsNullOrWhiteSpace(code) || code.Length > 40) throw Error("MSG04", 400);
         var reason = RequiredText(request.Reason, "Lý do");
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(new { action = "UNDO_NO_SHOW", code, request.ExpectedVersion, reason }))));
+            JsonSerializer.Serialize(new { action = AppointmentChangeActions.UndoNoShow, code, request.ExpectedVersion, reason }))));
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({WorkingScheduleService.TransactionLock})", ct);
         var (appointment, staff) = await AuthorizeAsync(actorId, code, ct, "appointments.no-show", clinicInitiated: true);
@@ -151,26 +154,26 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
         }
         var now = clock.GetUtcNow();
         if (appointment.Version != request.ExpectedVersion) throw Error("MSG41");
-        if (appointment.Status != "NoShow") throw Error("MSG26");
+        if (appointment.Status != AppointmentStatuses.NoShow) throw Error("MSG26");
         if (!(await MissedAppointments.UndoableAsync(db, [appointment], now, ct)).Contains(appointment.Id)) throw Error("MSG119");
         // The freed time may already belong to someone else (replacement walk-in, or a new booking).
         if (await db.Appointments.AsNoTracking().AnyAsync(x => x.Id != appointment.Id
-            && (x.Status == "Confirmed" || x.Status == "CheckedIn" || x.Status == "InProgress" || x.Status == "Completed")
+            && AppointmentStatuses.HoldingTime.Contains(x.Status)
             && x.StartAt < appointment.EndAt && x.EndAt > appointment.StartAt
             && (x.ChairId == appointment.ChairId || x.DentistId == appointment.DentistId
                 || appointment.PatientId != null && x.PatientId == appointment.PatientId), ct)) throw Error("MSG120");
         if (appointment.DossierId != null && await db.TreatmentDossiers.AsNoTracking()
-            .AnyAsync(x => x.Id == appointment.DossierId && x.State == "Deleted", ct)) throw Error("MSG121");
-        appointment.Status = "Confirmed";
+            .AnyAsync(x => x.Id == appointment.DossierId && x.State == TreatmentDossierStates.Deleted, ct)) throw Error("MSG121");
+        appointment.Status = AppointmentStatuses.Confirmed;
         appointment.Version++;
         db.AppointmentChanges.Add(new AppointmentChange
         {
             AppointmentId = appointment.Id, ActorAccountId = actorId, ActorKind = "STAFF",
-            Action = "UNDO_NO_SHOW", OldStart = appointment.StartAt, OldEnd = appointment.EndAt,
+            Action = AppointmentChangeActions.UndoNoShow, OldStart = appointment.StartAt, OldEnd = appointment.EndAt,
             OldChairId = appointment.ChairId, OldDentistId = appointment.DentistId,
             Reason = reason, RequestKey = request.RequestKey, OccurredAt = now
         });
-        await CloseMissedTasksAsync(appointment.Id, "MissedAppointmentUndone", ct);
+        await CloseMissedTasksAsync(appointment.Id, CareTaskTypes.MissedAppointmentUndone, ct);
         db.AppointmentOutboxEvents.Add(new AppointmentOutboxEvent
         {
             AggregateId = appointment.Id, EventType = "appointment.no_show_undone", OccurredAt = now,
@@ -193,10 +196,10 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
     // The callback task of a no-show is kept for history but retyped, so a later real no-show gets a new one.
     private async Task CloseMissedTasksAsync(Guid appointmentId, string type, CancellationToken ct)
     {
-        foreach (var task in await db.CareTasks.Where(x => x.AppointmentId == appointmentId && x.Type == "MissedAppointment").ToListAsync(ct))
+        foreach (var task in await db.CareTasks.Where(x => x.AppointmentId == appointmentId && x.Type == CareTaskTypes.MissedAppointment).ToListAsync(ct))
         {
             task.Type = type;
-            if (task.Status is "Open" or "InProgress") task.Status = "Cancelled";
+            if (!CareTaskStatuses.IsFinished(task.Status)) task.Status = CareTaskStatuses.Cancelled;
             task.Version++;
         }
     }
@@ -204,7 +207,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
     private async Task RequireRebookAsync(Appointment appointment, DateTimeOffset now, CancellationToken ct)
     {
         if (appointment.DossierId != null && await db.TreatmentDossiers.AsNoTracking()
-            .AnyAsync(x => x.Id == appointment.DossierId && x.State == "Deleted", ct)) throw Error("MSG121");
+            .AnyAsync(x => x.Id == appointment.DossierId && x.State == TreatmentDossierStates.Deleted, ct)) throw Error("MSG121");
         // The person may have booked again after missing this one; do not leave them with two open bookings.
         if (await OpenBookings.Of(db, now, appointment.PatientId, appointment.FamilyMemberId, appointment.AttendeeName,
                 appointment.BookerAccountId, appointment.BookingInfo.BookerContact)
@@ -228,7 +231,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
         var reason = RequiredText(rawReason, "Lý do");
         var verification = Clean(rawVerification);
         if (verification != null) verification = RequiredText(verification, "Xác minh người yêu cầu");
-        var action = move == null ? "CANCEL" : "RESCHEDULE";
+        var action = move == null ? AppointmentChangeActions.Cancel : AppointmentChangeActions.Reschedule;
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
         {
             action, code, expectedVersion, reason, verification,
@@ -289,13 +292,13 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
             change.NewDentistId = appointment.DentistId; change.NewChairId = appointment.ChairId;
             if (missed)
             {
-                appointment.Status = "Confirmed";
-                await CloseMissedTasksAsync(appointment.Id, "MissedAppointmentRebooked", ct);
+                appointment.Status = AppointmentStatuses.Confirmed;
+                await CloseMissedTasksAsync(appointment.Id, CareTaskTypes.MissedAppointmentRebooked, ct);
             }
         }
         else
         {
-            appointment.Status = "Cancelled";
+            appointment.Status = AppointmentStatuses.Cancelled;
         }
         appointment.Version++;
         db.AppointmentChanges.Add(change);
@@ -309,7 +312,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
         await db.SaveChangesAsync(ct);
         var result = new AppointmentChangeResult(await queries.ChangeDetailAsync(actorId, code, ct),
             SystemMessages.Get(move == null ? "MSG31" : "MSG30", value: move == null ? code :
-                appointment.StartAt.ToOffset(TimeSpan.FromHours(7)).ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture)));
+                appointment.StartAt.ToOffset(ClinicTime.Offset).ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture)));
         db.AppointmentChangeReceipts.Add(new AppointmentChangeReceipt { ActorAccountId = actorId, RequestKey = requestKey,
             AppointmentId = appointment.Id, Fingerprint = fingerprint, ResultJson = JsonSerializer.Serialize(result) });
         await db.SaveChangesAsync(ct);

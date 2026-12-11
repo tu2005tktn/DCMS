@@ -143,7 +143,9 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
         Assert.DoesNotContain(remaining, x => x.Start < booked.EndAt && x.End > booked.StartAt);
         var changed = (await (await dentist.PutAsJsonAsync(path, new SaveBookingSettings(saved.Version, Guid.NewGuid(), 20,
             [new(s.Service, "Exam 55", 55, true)]))).Content.ReadFromJsonAsync<BookingSettings>())!;
-        await Message(await anonymous.PostAsJsonAsync("/api/appointments", Booking(remaining.Last())), HttpStatusCode.Conflict, "MSG41");
+        // Another person, so the one-open-booking rule (MSG118) does not answer before the stale settings check.
+        await Message(await anonymous.PostAsJsonAsync("/api/appointments", Booking(remaining.Last()) with
+            { Booker = new("Second booker", "0987650000", null), Attendee = new(null, "Second attendee", null) }), HttpStatusCode.Conflict, "MSG41");
         var detail = (await dentist.GetFromJsonAsync<StaffAppointmentDetail>($"/api/appointments/{booked.AppointmentId}"))!;
         Assert.Equal(35, detail.Appointment.DurationMinutes);
         using var assistant = await Login("assistant.demo");
@@ -169,14 +171,23 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
     public async Task AnyDentistBookingFillsFreeChairsAcrossDentistsSharingAShift()
     {
         var s = await Create(); using var owner = await Login("owner.demo");
-        await Publish(owner, Command(s)); await Publish(owner, Command(s, employee: s.Other));
-        await Publish(owner, Command(s, employee: (await OwnerEmployee())));
+        // Three dentists may only publish a shared shift while three chairs are active (MSG117);
+        // the third chair is then taken out of service, leaving three dentists on shift for two chairs.
         int secondChair;
+        SchedulingChair thirdChair;
         using (var scope = fixture.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
             var chair = new SchedulingChair { BranchId = s.Branch, Name = "Chair 2" };
-            await db.AddSchedulingDataAsync(chair); await db.SaveChangesAsync(); secondChair = chair.Id;
+            thirdChair = new SchedulingChair { BranchId = s.Branch, Name = "Chair 3" };
+            await db.AddSchedulingDataAsync(chair, thirdChair); await db.SaveChangesAsync(); secondChair = chair.Id;
+        }
+        await Publish(owner, Command(s)); await Publish(owner, Command(s, employee: s.Other));
+        await Publish(owner, Command(s, employee: (await OwnerEmployee())));
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            (await db.LoadChairAsync(s.Branch, thirdChair.Id))!.Active = false; await db.SaveChangesAsync();
         }
         using var anonymous = fixture.CreateClient();
         var any = $"/api/availability?branchId={s.Branch}&serviceId={s.Service}&date={s.Date:yyyy-MM-dd}&durationMinutes=60";
@@ -289,9 +300,27 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
         Assert.Equal(1, head.Version); Assert.Equal(480, head.Periods.Min(p => p.StartMinute));
     }
     [Fact]
+    public async Task ChairCapacityCountsDentistsButNotAssistants()
+    {
+        // One chair: the dentist's shift fits, an assistant on the same shift takes no chair,
+        // but a second dentist on that shift is refused (MSG117).
+        var s = await Create(); using var owner = await Login("owner.demo");
+        await Publish(owner, Command(s));
+        await Publish(owner, Command(s, employee: s.Assistant));
+        await Message(await owner.PostAsJsonAsync("/api/working-schedules/recurring/publish", Command(s, employee: s.Other)),
+            HttpStatusCode.Conflict, "MSG117");
+    }
+    [Fact]
     public async Task ChairMainAssistantAndAttendeeConflictsAreCheckedForEntireInterval()
     {
         var s = await Create(); using var owner = await Login("owner.demo");
+        // A second dentist on the same shift needs a second active chair (MSG117).
+        var extraChair = new SchedulingChair { BranchId = s.Branch, Name = "Other" };
+        using (var cScope = fixture.Services.CreateScope())
+        {
+            var cDb = cScope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            await cDb.AddSchedulingDataAsync(extraChair); await cDb.SaveChangesAsync();
+        }
         await Publish(owner, Command(s)); await Publish(owner, Command(s, employee: s.Assistant)); await Publish(owner, Command(s, employee: s.Other));
         int patientId;
         using (var pScope = fixture.Services.CreateScope())
@@ -311,7 +340,6 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
         Assert.Equal("MSG23", (await Assert.ThrowsAsync<BusinessException>(() => service.CheckInTransactionAsync(request, default))).Response.Code);
         // Move occupancy to another chair and reassign to assistant: main's assistant remains unavailable, independent of chair capacity.
         var occupancy = await db.Appointments.SingleAsync(x => x.BranchId == s.Branch);
-        var extraChair = new SchedulingChair { BranchId = s.Branch, Name = "Other" }; await db.AddSchedulingDataAsync(extraChair); await db.SaveChangesAsync();
         occupancy.ChairId = extraChair.Id; occupancy.DentistId = s.Assistant; await db.SaveChangesAsync();
         await Assert.ThrowsAsync<BusinessException>(() => service.CheckInTransactionAsync(request, default));
         occupancy.DentistId = s.Other; await db.SaveChangesAsync();
@@ -369,7 +397,7 @@ public sealed class SchedulingApiTests(ApiFixture fixture) : IClassFixture<ApiFi
     {
         var s = await Create(); using var owner = await Login("owner.demo"); await Publish(owner, Command(s)); await Publish(owner, Command(s, employee: s.Assistant));
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-        var service = new DCMS.Infrastructure.Features.Scheduling.WorkingScheduleService(db, new FixedClock(Start(s, 480)), scope.ServiceProvider.GetRequiredService<DCMS.Application.Features.Settings.ISettingsAccess>());
+        var service = new DCMS.Infrastructure.Features.Scheduling.WorkingScheduleService(db, new FixedClock(Start(s, 480)), scope.ServiceProvider.GetRequiredService<DCMS.Application.Features.SystemSettings.ISettingsAccess>());
         var query = new AvailabilityQuery(s.Branch, s.Dentist, s.Service, s.Date, 60, s.Assistant);
         var result = await service.QueryAsync(query, null, default);
         Assert.DoesNotContain(result.Slots, x => x.Start == Start(s, 525)); Assert.Contains(result.Slots, x => x.Start == Start(s, 540));

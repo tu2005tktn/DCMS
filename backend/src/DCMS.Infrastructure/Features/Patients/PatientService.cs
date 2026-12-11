@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Patients;
 using DCMS.Application.Features.SystemSettings;
@@ -15,16 +14,15 @@ using static DCMS.Infrastructure.Features.PatientLinks.PatientLinkSupport;
 namespace DCMS.Infrastructure.Features.Patients;
 
 // S05/S06 (UC-08, UC-09, UC-38). Search never creates, merges or changes a record; shared phones never merge identities.
-public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Features.Settings.ISettingsAccess access) : IPatientService
+public sealed class PatientService(DcmsDbContext db, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IPatientService
 {
-    private static readonly int[] PageSizes = [20, 50, 100];
     private const string Entity = "bệnh nhân";
 
     public async Task<PatientPage> SearchAsync(int actorId, string? keyword, DateOnly? birthDate, bool includeArchived, int page, int pageSize, int? branchId,
         CancellationToken ct)
     {
-        if (page < 1 || !PageSizes.Contains(pageSize) || page > int.MaxValue / pageSize) Invalid("Phân trang");
-        var term = Optional(keyword, "Từ khóa", 100);
+        if (page < 1 || !PatientRules.PageSizes.Contains(pageSize) || page > int.MaxValue / pageSize) Invalid("Phân trang");
+        var term = Optional(keyword, "Từ khóa", PatientRules.SearchMaxLength);
         var query = await ScopedAsync(actorId, ct, branchId);
         if (!includeArchived) query = query.Where(x => !x.IsArchived);
         if (birthDate is { } birth) query = query.Where(x => x.BirthDate == birth);
@@ -32,8 +30,8 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
         {
             var code = term.ToUpperInvariant();
             var name = NormalizeName(term);
-            var digits = Digits(term);
-            query = digits.Length >= 3
+            var digits = PatientRules.Digits(term);
+            query = digits.Length >= PatientRules.PhoneSearchMinDigits
                 ? query.Where(x => x.PatientCode.Contains(code) || x.NormalizedName.Contains(name) || (x.Phone != null && x.Phone.Contains(digits)))
                 : query.Where(x => x.PatientCode.Contains(code) || x.NormalizedName.Contains(name));
         }
@@ -69,8 +67,8 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
 
     public async Task<IReadOnlyList<DuplicateCandidate>> DuplicatesAsync(DuplicateCheckRequest request, CancellationToken ct)
     {
-        var name = Required(request.FullName, "Họ tên", 100)!;
-        var phone = NormalizePhone(request.Phone);
+        var name = Required(request.FullName, "Họ tên", PatientRules.FullNameMaxLength)!;
+        var phone = PatientRules.NormalizePhone(request.Phone);
         return await FindDuplicatesAsync(NormalizeName(name), request.BirthDate, phone, request.ExcludeId, ct);
     }
 
@@ -129,9 +127,9 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
         RequireExtraPolicy(policy, extra);
         // S58 code mode (GBR-177): AutoOnly ignores client input, ManualOnly requires it.
         var manualCode = policy.PatientCode.Mode == PatientCodeModes.AutoOnly ? null
-            : Optional(request.PatientCode, "Mã bệnh nhân", 40)?.ToUpperInvariant();
+            : Optional(request.PatientCode, "Mã bệnh nhân", PatientRules.PatientCodeMaxLength)?.ToUpperInvariant();
         if (manualCode == null && policy.PatientCode.Mode == PatientCodeModes.ManualOnly) RequiredField("Mã bệnh nhân", "patientCode");
-        if (manualCode != null && !CodePattern().IsMatch(manualCode)) Invalid("Mã bệnh nhân");
+        if (manualCode != null && !PatientRules.CodeValid(manualCode)) Invalid("Mã bệnh nhân");
         await RequireReviewAsync(input, null, request.DuplicatesReviewed, ct);
         if (manualCode != null && await db.Patients.AnyAsync(x => x.PatientCode == manualCode, ct)) throw DuplicateCode();
 
@@ -178,7 +176,7 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
 
     public async Task<PatientChange> ArchiveAsync(int actorId, int id, ArchivePatientRequest request, bool archive, CancellationToken ct)
     {
-        var reason = Required(request.Reason, archive ? "Lý do ngừng sử dụng" : "Lý do khôi phục", 500);
+        var reason = Required(request.Reason, archive ? "Lý do ngừng sử dụng" : "Lý do khôi phục", PatientRules.ArchiveReasonMaxLength);
         var patient = await db.Patients.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing();
         if (patient.Version != request.Version || patient.IsArchived == archive) throw Stale();
         var now = DateTimeOffset.UtcNow;
@@ -265,41 +263,30 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
     private static Input Validate(string? fullName, DateOnly? birthDate, string? gender, string? phone, string? address,
         string? guardianName, string? guardianRelationship, string? guardianPhone, string? note)
     {
-        var name = Required(fullName, "Họ tên", 100)!;
-        if (birthDate > ClinicToday() || birthDate?.Year < 1900) Invalid("Ngày sinh");
-        var sex = Optional(gender, "Giới tính", 16)?.ToUpperInvariant();
+        var name = Required(fullName, "Họ tên", PatientRules.FullNameMaxLength)!;
+        if (!PatientRules.DateValid(birthDate, ClinicToday())) Invalid("Ngày sinh");
+        var sex = Optional(gender, "Giới tính", PatientRules.GenderMaxLength)?.ToUpperInvariant();
         if (sex != null && !PatientGenders.All.Contains(sex)) Invalid("Giới tính");
         var contact = ValidPhone(phone, "Số điện thoại");
-        var guardian = Optional(guardianName, "Tên người giám hộ", 160);
-        var relationship = Optional(guardianRelationship, "Quan hệ với bệnh nhân", 40);
+        var guardian = Optional(guardianName, "Tên người giám hộ", PatientRules.GuardianNameMaxLength);
+        var relationship = Optional(guardianRelationship, "Quan hệ với bệnh nhân", PatientRules.GuardianRelationshipMaxLength);
         var guardianContact = ValidPhone(guardianPhone, "Số điện thoại người giám hộ");
-        // A guardian entry must at least identify the person and the relationship [PROPOSED].
-        if (guardian == null && (relationship != null || guardianContact != null)) Required(null, "tên người giám hộ", 160);
-        if (guardian != null && relationship == null) Required(null, "quan hệ với bệnh nhân", 40);
-        return new(name, birthDate, sex, contact, Optional(address, "Địa chỉ", 255), guardian, relationship, guardianContact,
-            Optional(note, "Ghi chú", 1000));
+        switch (PatientRules.GuardianGapOf(guardian, relationship, guardianContact))
+        {
+            case GuardianGap.Name: Required(null, "tên người giám hộ", PatientRules.GuardianNameMaxLength); break;
+            case GuardianGap.Relationship: Required(null, "quan hệ với bệnh nhân", PatientRules.GuardianRelationshipMaxLength); break;
+        }
+        return new(name, birthDate, sex, contact, Optional(address, "Địa chỉ", PatientRules.AddressMaxLength), guardian, relationship, guardianContact,
+            Optional(note, "Ghi chú", PatientRules.NoteMaxLength));
     }
 
     private static string? ValidPhone(string? value, string field)
     {
-        var trimmed = Optional(value, field, 20);
+        var trimmed = Optional(value, field, PatientRules.PhoneMaxLength);
         if (trimmed == null) return null;
-        if (!PhonePattern().IsMatch(trimmed)) Invalid(field);
-        var normalized = NormalizePhone(trimmed)!;
-        if (Digits(normalized).Length < 8) Invalid(field);
-        return normalized;
+        if (!PatientRules.PhoneValid(trimmed)) Invalid(field);
+        return PatientRules.NormalizePhone(trimmed)!;
     }
-
-    // Stored as digits with an optional leading '+', so search by digits finds every written form.
-    private static string? NormalizePhone(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        var digits = Digits(value);
-        if (digits.Length == 0) return null;
-        return value.TrimStart().StartsWith('+') ? "+" + digits : digits;
-    }
-
-    private static string Digits(string value) => new(value.Where(char.IsAsciiDigit).ToArray());
 
     private static List<PatientFieldChange> Apply(PatientProfile patient, Input input)
     {
@@ -339,21 +326,20 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
     private async Task<IReadOnlyList<DuplicateCandidate>> FindDuplicatesAsync(string name, DateOnly? birthDate, string? phone,
         int? excludeId, CancellationToken ct)
     {
-        var given = name.Split(' ').Last();
+        var given = PatientRules.GivenName(name);
         var spacedGiven = " " + given;
         var rows = await db.Patients.AsNoTracking()
             .Where(x => x.Id != excludeId)
             .Where(x => x.NormalizedName == name || (phone != null && x.Phone == phone)
                 || (birthDate != null && x.BirthDate == birthDate && (x.NormalizedName == given || x.NormalizedName.EndsWith(spacedGiven))))
-            .OrderBy(x => x.PatientCode).Take(10).ToListAsync(ct);
-        return rows.Select(x =>
-        {
-            var reasons = new List<string>();
-            if (x.NormalizedName == name) reasons.Add("Trùng họ tên");
-            if (phone != null && x.Phone == phone) reasons.Add("Trùng số điện thoại");
-            if (birthDate != null && x.BirthDate == birthDate) reasons.Add("Trùng ngày sinh");
-            return new DuplicateCandidate(ToItem(x), reasons);
-        }).ToArray();
+            .OrderBy(x => x.PatientCode).Take(PatientRules.MaxDuplicates).ToListAsync(ct);
+        return rows.Select(x => new DuplicateCandidate(ToItem(x), PatientRules.DuplicateMatches(x.NormalizedName, x.Phone, x.BirthDate, name, phone, birthDate)
+            .Select(match => match switch
+            {
+                DuplicateMatch.Name => "Trùng họ tên",
+                DuplicateMatch.Phone => "Trùng số điện thoại",
+                _ => "Trùng ngày sinh"
+            }).ToList())).ToArray();
     }
 
     public Task<PatientFormPolicy> FormPolicyAsync(CancellationToken ct) => ClinicSettingsStore.PolicyAsync(db, ct);
@@ -384,7 +370,7 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
     private async Task<(Extra Extra, IReadOnlyDictionary<Guid, string> Names)> ValidateExtraAsync(DateOnly? profileDate, Guid? sourceId,
         Guid? customerGroupId, Guid? occupationId, IReadOnlyList<Guid>? intake, string? other, PatientProfile? current, CancellationToken ct)
     {
-        if (profileDate > ClinicToday() || profileDate?.Year < 1900) InvalidField("Ngày lập hồ sơ", "profileDate");
+        if (!PatientRules.DateValid(profileDate, ClinicToday())) InvalidField("Ngày lập hồ sơ", "profileDate");
         var intakeIds = (intake ?? []).Distinct().ToArray();
         if (intakeIds.Length != (intake?.Count ?? 0)) InvalidField("Tiền sử", "intakeHistoryIds");
         var wanted = new List<(Guid Id, string Kind, string Label, string Field, bool Kept)>();
@@ -403,7 +389,7 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
         var names = entries.ToDictionary(x => x.Key, x => x.Value.Name);
         foreach (var row in await db.ReferenceEntries.AsNoTracking().Where(x => old.Contains(x.Id)).Select(x => new { x.Id, x.Name }).ToListAsync(ct))
             names[row.Id] = row.Name;
-        return (new(profileDate, sourceId, customerGroupId, occupationId, intakeIds, Optional(other, "Tiền sử khác", 1000)), names);
+        return (new(profileDate, sourceId, customerGroupId, occupationId, intakeIds, Optional(other, "Tiền sử khác", PatientRules.IntakeOtherMaxLength)), names);
     }
 
     private static void RequireExtraPolicy(PatientFormPolicy policy, Extra extra)
@@ -487,7 +473,7 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
         var now = DateTimeOffset.UtcNow;
         var delegated = await (from access in db.Set<DCMS.Domain.Features.FamilyMembers.FamilyRecordAccess>().AsNoTracking()
                                join user in db.Users.AsNoTracking() on access.OwnerAccountId equals user.Id
-                               where access.PatientId == x.Id && access.Status == "Verified"
+                               where access.PatientId == x.Id && access.Status == DCMS.Domain.Features.FamilyMembers.FamilyAccessStatuses.Verified
                                    && (access.ExpiresAt == null || access.ExpiresAt > now)
                                orderby access.Details.DecidedAt descending
                                select new PatientDelegatedLinkInfo(user.UserName!, user.FullName, access.Details.Relationship,
@@ -512,10 +498,4 @@ public sealed partial class PatientService(DcmsDbContext db, DCMS.Application.Fe
 
     private static BusinessException Missing() => new(404, SystemMessages.Get("MSG42"));
     private static BusinessException DuplicateCode() => new(409, SystemMessages.Get("MSG50", Entity));
-
-    [GeneratedRegex("^[A-Z0-9][A-Z0-9._-]*$")]
-    private static partial Regex CodePattern();
-
-    [GeneratedRegex(@"^\+?[0-9 ().-]+$")]
-    private static partial Regex PhonePattern();
 }

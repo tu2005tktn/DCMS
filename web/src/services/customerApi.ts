@@ -18,3 +18,14 @@ export async function customerApi<T>(path: string, init: RequestInit = {}, token
   if (!response.ok) throw await apiErrorFrom(response);
   return response.status === 204 ? undefined as T : await response.json() as T;
 }
+
+/** Customer file download (shown or saved through a temporary blob: URL; never a token in the URL). */
+export async function customerBlob(path: string, token?: string, signal?: AbortSignal): Promise<Blob> {
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  let response: Response;
+  try { response = await fetch(base + path, { headers, cache: 'no-store', signal }); }
+  catch (failure) { if (signal?.aborted) throw failure; throw networkError(); }
+  if (!response.ok) throw await apiErrorFrom(response);
+  return await response.blob();
+}

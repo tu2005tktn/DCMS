@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using DCMS.Application.Features.Authentication;
+using DCMS.Application.Features.Notifications;
 using DCMS.Domain.Features.Authentication;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Features.Accounts;

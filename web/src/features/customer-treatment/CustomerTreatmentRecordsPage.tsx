@@ -3,7 +3,7 @@ import { Alert, Button, Modal, Spin, Tabs, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../services/api';
-import { customerApi } from '../../services/customerApi';
+import { customerApi, customerBlob } from '../../services/customerApi';
 import { errorMessage } from '../../services/errors';
 import { useCustomerAuth } from '../customer-auth/CustomerAuthContext';
 import { BasicTab, date, ImagesTab, PrescriptionsTab, RecordHero, TreatmentTab, VisitsTab, type RecordDossier as Dossier,
@@ -55,12 +55,11 @@ export default function CustomerTreatmentRecordsPage() {
   async function openDocument(item: Document) {
     if (!token) return;
     try {
-      const base = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080').replace(/\/$/, '');
-      const response = await fetch(`${base}/api/patients/me/documents/${encodeURIComponent(item.documentId)}/content`,
-        { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-      if (!response.ok) throw new Error('Không mở được hình ảnh.');
-      setPreview({ url: URL.createObjectURL(await response.blob()), name: item.fileName });
-    } catch (failure) { setError(errorMessage(failure)); }
+      const blob = await customerBlob(`/api/patients/me/documents/${encodeURIComponent(item.documentId)}/content`, token);
+      setPreview({ url: URL.createObjectURL(blob), name: item.fileName });
+    } catch (failure) {
+      setError(failure instanceof ApiError && failure.status > 0 ? 'Không mở được hình ảnh.' : errorMessage(failure));
+    }
   }
   function closePreview() { if (preview) URL.revokeObjectURL(preview.url); setPreview(null); }
 

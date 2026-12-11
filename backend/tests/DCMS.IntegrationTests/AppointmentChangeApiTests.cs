@@ -11,7 +11,7 @@ using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -43,14 +43,15 @@ public sealed class AppointmentChangeFixture : ApiFixture
 
 public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) : IClassFixture<AppointmentChangeFixture>, IAsyncLifetime
 {
-    private readonly List<int> dueBranches = [];
+    private readonly List<int> testBranches = [];
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync()
     {
-        if (dueBranches.Count == 0) return;
+        if (testBranches.Count == 0) return;
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-        // Staff share a dentist across synthetic branches; release each test's appointments after assertions.
-        await db.Appointments.Where(x => dueBranches.Contains(x.BranchId)).ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled"));
+        // Staff share a dentist across synthetic branches; release every appointment a test left in its branches, so a later
+        // test that needs today's last slots (late in the evening) still finds them.
+        await db.Appointments.Where(x => testBranches.Contains(x.BranchId)).ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, "Cancelled"));
     }
     private sealed record Setup(int BranchId, int DentistId, int SecondDentistId, int ServiceId, int ChairId, DateOnly Date);
     private async Task<Setup> Prepare(bool assistantMember = true, bool today = false)
@@ -65,6 +66,7 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
             where u.UserName == "assistant.demo" select e).SingleAsync();
         var branch = new SchedulingBranch { Name = "UC06 synthetic " + Guid.NewGuid() };
         db.Add(branch); await db.SaveChangesAsync();
+        testBranches.Add(branch.Id);
         await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = branch.Id, EmployeeId = dentist.Id, CanDentist = true });
         await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = branch.Id, EmployeeId = secondDentist.Id, CanDentist = true });
         if (assistantMember) await db.AddSchedulingDataAsync(new SchedulingMember { BranchId = branch.Id, EmployeeId = assistant.Id });
@@ -138,7 +140,6 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
     private async Task<(Setup Setup, AppointmentResult Source)> DueAppointment()
     {
         var s = await Prepare(today: true);
-        dueBranches.Add(s.BranchId);
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
         var id = Guid.NewGuid(); var start = fixture.Clock.Now.AddMinutes(-5); var end = fixture.Clock.Now.AddMinutes(75);
         var patient = new PatientProfile { PatientCode = "NOSHOW-" + id.ToString("N"), FullName = "SYNTHETIC original patient", CreatedAt = start, UpdatedAt = start };
@@ -282,9 +283,11 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         (await staff.PostAsJsonAsync(Path(source, "no-show"), new NoShowAppointmentRequest(3, Guid.NewGuid(), "SYNTHETIC really absent"))).EnsureSuccessStatusCode();
         await Ingest();
         using var scope = fixture.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
-        var tasks = await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync();
-        Assert.Equal("Cancelled", Assert.Single(tasks, x => x.Type == "MissedAppointmentUndone").Status);
-        Assert.Equal("Open", Assert.Single(tasks, x => x.Type == "MissedAppointment").Status);
+        // Still undoable today, so customer care gets no task yet; after the day ends, exactly one open callback task.
+        Assert.Empty(await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
+        await IngestNextDay(); await IngestNextDay();
+        var task = Assert.Single(await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
+        Assert.Equal(("MissedAppointment", "Open"), (task.Type, task.Status));
         Assert.Equal(3, await db.AppointmentChanges.CountAsync(x => x.AppointmentId == source.AppointmentId));
         Assert.Single(await db.AppointmentOutboxEvents.Where(x => x.AggregateId == source.AppointmentId && x.EventType == "appointment.no_show_undone").ToArrayAsync());
     }
@@ -320,12 +323,9 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         var row = await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == source.AppointmentId);
         Assert.Equal(slot.Start.ToUniversalTime(), row.StartAt);
         Assert.Equal(state == "no-show" ? 2 : 1, await db.AppointmentChanges.CountAsync(x => x.AppointmentId == source.AppointmentId));
-        if (state == "no-show") {
-            var task = Assert.Single(await db.CareTasks.Where(x => x.AppointmentId == source.AppointmentId).ToArrayAsync());
-            Assert.Equal(("MissedAppointmentRebooked", "Cancelled"), (task.Type, task.Status));
-            await Ingest();
-            Assert.Equal(1, await db.CareTasks.CountAsync(x => x.AppointmentId == source.AppointmentId));
-        }
+        // A missed booking moved the same day is no longer missed: customer care never gets a callback task for it.
+        await IngestNextDay();
+        Assert.Equal(0, await db.CareTasks.CountAsync(x => x.AppointmentId == source.AppointmentId));
     }
 
     [Theory]
@@ -373,6 +373,17 @@ public sealed class AppointmentChangeApiTests(AppointmentChangeFixture fixture) 
         using var scope = fixture.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Treatment.CareTaskIngestionService>().IngestAsync(default);
     }
+
+    // Callback tasks are created only once the clinic day of the no-show is over (it can be undone until then).
+    private async Task IngestNextDay()
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+        await new DCMS.Infrastructure.Features.Treatment.CareTaskIngestionService(db, new FixedTime(fixture.Clock.Now.AddDays(1)))
+            .IngestAsync(default);
+    }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
 
     [Theory]
     [InlineData("slot-taken", "MSG120")]

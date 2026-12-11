@@ -2,9 +2,6 @@ using System.Security.Claims;
 using DCMS.Api.Features.Authentication;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Notifications;
-using DCMS.Domain.Features.Appointments;
-using DCMS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DCMS.Api.Features.Notifications;
@@ -25,31 +22,15 @@ public static class NotificationEndpoints
     {
         var group = endpoints.MapGroup("/api/notifications").WithTags("S26 Notifications").RequireAuthorization();
 
-        group.MapPut("/devices", async (HttpContext ctx, PushDeviceRequest body, DcmsDbContext db, CancellationToken ct) =>
+        group.MapPut("/devices", async (HttpContext ctx, PushDeviceRequest body, IPushDeviceService devices, CancellationToken ct) =>
         {
-            if (body is null || body.Platform != "android" || string.IsNullOrWhiteSpace(body.Token)
-                || body.Token.Length > 512 || body.Token.Any(char.IsWhiteSpace))
-                throw new BusinessException(400, SystemMessages.Get("MSG07"));
-            var accountId = AuthenticationEndpoints.AccountId(ctx.User);
-            var device = await db.PushDevices.SingleOrDefaultAsync(x => x.Token == body.Token, ct);
-            if (device is null)
-                db.PushDevices.Add(new PushDevice { AccountId = accountId, Token = body.Token,
-                    Platform = "android", UpdatedAt = DateTimeOffset.UtcNow });
-            else
-            {
-                device.AccountId = accountId;
-                device.UpdatedAt = DateTimeOffset.UtcNow;
-            }
-            await db.SaveChangesAsync(ct);
+            await devices.RegisterAsync(AuthenticationEndpoints.AccountId(ctx.User), body?.Token, body?.Platform, ct);
             return Results.Ok(new { ok = true });
         });
 
-        group.MapDelete("/devices", async (HttpContext ctx, [FromBody] PushDeviceDeleteRequest body, DcmsDbContext db, CancellationToken ct) =>
+        group.MapDelete("/devices", async (HttpContext ctx, [FromBody] PushDeviceDeleteRequest body, IPushDeviceService devices, CancellationToken ct) =>
         {
-            if (body is null || string.IsNullOrWhiteSpace(body.Token))
-                throw new BusinessException(400, SystemMessages.Get("MSG07"));
-            var accountId = AuthenticationEndpoints.AccountId(ctx.User);
-            await db.PushDevices.Where(x => x.AccountId == accountId && x.Token == body.Token).ExecuteDeleteAsync(ct);
+            await devices.RemoveAsync(AuthenticationEndpoints.AccountId(ctx.User), body?.Token, ct);
             return Results.Ok(new { ok = true });
         });
 

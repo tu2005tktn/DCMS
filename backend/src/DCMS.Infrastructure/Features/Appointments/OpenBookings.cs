@@ -11,7 +11,7 @@ internal static class OpenBookings
     public static IQueryable<Appointment> Of(DcmsDbContext db, DateTimeOffset now, int? patientId, Guid? familyMemberId,
         string attendeeName, int? bookerAccountId, string? contact)
     {
-        var open = db.Appointments.AsNoTracking().Where(a => a.Status == "Confirmed" && a.EndAt > now && a.Kind == "Standard");
+        var open = db.Appointments.AsNoTracking().Where(a => a.Status == AppointmentStatuses.Confirmed && a.EndAt > now && a.Kind == AppointmentKinds.Standard);
         if (patientId.HasValue) return open.Where(a => a.PatientId == patientId);
         if (familyMemberId.HasValue) return open.Where(a => a.FamilyMemberId == familyMemberId);
         var name = attendeeName.ToLower();

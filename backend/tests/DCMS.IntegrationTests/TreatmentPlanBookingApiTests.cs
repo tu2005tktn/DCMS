@@ -5,7 +5,7 @@ using DCMS.Application.Features.Appointments;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Scheduling;
 using DCMS.Application.Features.Treatment;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.Treatment;

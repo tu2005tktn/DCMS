@@ -26,7 +26,7 @@ public sealed class FamilyRecordAccess
     public Guid FamilyMemberId { get; set; }
     public int OwnerAccountId { get; set; }
     public string Code { get; set; } = "";
-    public string Status { get; set; } = "Pending";
+    public string Status { get; set; } = FamilyAccessStatuses.Pending;
     public int? PatientId { get; set; }
     public int? BranchId { get; set; }
     public string[] Scopes { get; set; } = [];

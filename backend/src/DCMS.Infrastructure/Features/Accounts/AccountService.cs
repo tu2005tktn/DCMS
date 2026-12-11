@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Accounts;
 
-public sealed partial class AccountService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.Settings.ISettingsAccess access) : IAccountService
+public sealed partial class AccountService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IAccountService
 {
     public async Task<AccountPage> ListAsync(string? search, int page, int pageSize, string? role, string? status,
         string? sortBy, string? sortDirection, CancellationToken ct)

@@ -1,7 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Authentication;
 using DCMS.Infrastructure.Features.Accounts;

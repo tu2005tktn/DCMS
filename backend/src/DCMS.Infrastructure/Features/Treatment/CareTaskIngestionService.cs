@@ -2,6 +2,7 @@ using System.Data;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Appointments;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
@@ -16,12 +17,11 @@ public sealed class CareTaskIngestionService(DcmsDbContext db, TimeProvider cloc
         await db.Database.ExecuteSqlRawAsync(
             $"SELECT pg_advisory_xact_lock({DCMS.Infrastructure.Features.Scheduling.WorkingScheduleService.TransactionLock})", ct);
         var now = clock.GetUtcNow();
-        var offset = TimeSpan.FromHours(7);
-        var today = new DateTimeOffset(now.ToOffset(offset).Date, offset).ToUniversalTime();
+        var today = DCMS.Domain.Common.ClinicTime.StartOfDay(DCMS.Domain.Common.ClinicTime.DateOf(now));
         var missed = await db.Appointments.AsNoTracking()
-            .Where(a => a.Status == "NoShow" && a.StartAt < today
+            .Where(a => a.Status == AppointmentStatuses.NoShow && a.StartAt < today
                 && !db.AppointmentChanges.Any(c => c.AppointmentId == a.Id && c.Action == "NO_SHOW" && c.OccurredAt >= today)
-                && !db.CareTasks.Any(t => t.AppointmentId == a.Id && t.Type == "MissedAppointment"))
+                && !db.CareTasks.Any(t => t.AppointmentId == a.Id && t.Type == CareTaskTypes.MissedAppointment))
             .OrderBy(a => a.StartAt).ThenBy(a => a.Id)
             .Select(a => new { a.Id, a.PatientId, a.BranchId })
             .ToListAsync(ct);
@@ -29,7 +29,7 @@ public sealed class CareTaskIngestionService(DcmsDbContext db, TimeProvider cloc
         {
             PatientId = a.PatientId, BranchId = a.BranchId,
             AppointmentId = a.Id,
-            Type = "MissedAppointment",
+            Type = CareTaskTypes.MissedAppointment,
             Content = "Liên hệ hỗ trợ sau khi bệnh nhân vắng mặt theo lịch hẹn.",
             DueAt = now
         }));

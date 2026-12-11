@@ -46,7 +46,7 @@ public sealed class ReceptionCheckInTests
     {
         var pg = await CreateTestKit.NewPostgresDbAsync();
         var db = pg.Db;
-        var group = db.Set<DCMS.Domain.Features.Settings.AccessGroup>();
+        var group = db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>();
         // All roles, not only staff: check-in links the booker account and gives it the Patient role.
         foreach (var role in AccountRoles.All)
             if (!await group.IgnoreQueryFilters().AnyAsync(x => x.RecordKind == "IdentityRole" && x.Name == role))

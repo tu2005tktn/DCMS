@@ -1,29 +1,29 @@
+using DCMS.Infrastructure.Common;
 using System.Data;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Treatment;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Scheduling;
+using DCMS.Domain.Common;
 using DCMS.Domain.Features.Treatment;
 using DCMS.Domain.Features.Visits;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Features.Appointments;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
 public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUser> users,
-    TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : ICareTaskService
+    TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : ICareTaskService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static BusinessException Error(string code, int status = 400) =>
         new(status, SystemMessages.Get(code));
-    private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json))));
-    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    private static string Hash(object value) => RequestFingerprint.OfJson(value, Json);
+    private static string? Clean(string? s) => ContactRules.Clean(s);
 
     private async Task<bool> AuthorizedAsync(int actorId, int branchId, CancellationToken ct)
     {
@@ -57,7 +57,7 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
 
     private static CareTaskDto Map(CareTask x) => new(x.Id, x.PatientId, x.BranchId,
         x.AppointmentId, x.Type, x.Content, x.OwnerAccountId,
-        x.DueAt, x.Status, x.Version, x.Status is "Done" or "Cancelled" ? [] :
+        x.DueAt, x.Status, x.Version, CareTaskStatuses.IsFinished(x.Status) ? [] :
             ["update", "recordContact"]);
     private static ContactAttemptDto Map(CareContactAttempt x) => new(x.Id, x.TaskId,
         x.Channel, x.Result, x.NextAction, x.RebookedAppointmentId, x.ActorId, x.OccurredAt);
@@ -86,10 +86,8 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         await AuthorizedAsync(actorId, branchId, ct);
         if (from.HasValue && to.HasValue && from > to) throw Error("MSG04");
         var query = db.CareTasks.AsNoTracking().Where(x => x.BranchId == branchId);
-        if (from.HasValue) query = query.Where(x => x.DueAt >= new DateTimeOffset(
-            from.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime());
-        if (to.HasValue) query = query.Where(x => x.DueAt < new DateTimeOffset(
-            to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime());
+        if (from.HasValue) { var start = ClinicTime.StartOfDay(from.Value); query = query.Where(x => x.DueAt >= start); }
+        if (to.HasValue) { var end = ClinicTime.StartOfDay(to.Value.AddDays(1)); query = query.Where(x => x.DueAt < end); }
         return (await query.OrderBy(x => x.DueAt).ThenBy(x => x.Id).Take(500).ToListAsync(ct))
             .Select(Map).ToArray();
     }
@@ -143,10 +141,10 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         if (replay.HasValue) return Map(await db.CareTasks.AsNoTracking().SingleAsync(x => x.Id == replay, ct));
         var row = await TaskAsync(actorId, id, ct);
         await RequireOwnerAsync(request.OwnerAccountId, row.BranchId, ct);
-        if (row.Version != request.ExpectedVersion || row.Status is "Done" or "Cancelled")
+        if (row.Version != request.ExpectedVersion || CareTaskStatuses.IsFinished(row.Status))
             throw Error("MSG41", 409);
-        if (request.Status is not ("Open" or "InProgress" or "Done" or "Cancelled") ||
-            Clean(request.Content) is not { Length: <= 4000 } || request.DueAt == default)
+        if (!CareTaskStatuses.All.Contains(request.Status) ||
+            Clean(request.Content) is not { Length: <= CareContactRules.ContentMaxLength } || request.DueAt == default)
             throw Error("MSG04");
         row.Status = request.Status; row.Content = request.Content.Trim();
         row.OwnerAccountId = request.OwnerAccountId; row.DueAt = request.DueAt.ToUniversalTime();
@@ -165,15 +163,15 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         if (replay.HasValue) return Map(await db.CareContactAttempts.AsNoTracking()
             .SingleAsync(x => x.Id == replay, ct));
         var task = await TaskAsync(actorId, id, ct);
-        if (task.Version != request.ExpectedTaskVersion || task.Status is "Done" or "Cancelled")
+        if (task.Version != request.ExpectedTaskVersion || CareTaskStatuses.IsFinished(task.Status))
             throw Error("MSG41", 409);
-        if (request.Channel is not ("Phone" or "InPerson" or "Other") ||
-            request.Result is not ("Reached" or "NoAnswer" or "Rebooked" or "Declined" or "Other") ||
-            Clean(request.NextAction)?.Length > 1000) throw Error("MSG04");
-        if (request.Result == "Rebooked" && (!request.RebookedAppointmentId.HasValue ||
+        if (!CareContactRules.Channels.Contains(request.Channel) ||
+            !CareContactRules.Results.Contains(request.Result) ||
+            Clean(request.NextAction)?.Length > CareContactRules.NextActionMaxLength) throw Error("MSG04");
+        if (request.Result == CareContactRules.Rebooked && (!request.RebookedAppointmentId.HasValue ||
             !await db.Appointments.AsNoTracking().AnyAsync(x => x.Id == request.RebookedAppointmentId &&
                 x.BranchId == task.BranchId && task.PatientId != null && x.PatientId == task.PatientId &&
-                x.Status == "Confirmed", ct))) throw Error("MSG54", 409);
+                x.Status == AppointmentStatuses.Confirmed, ct))) throw Error("MSG54", 409);
         var row = new CareContactAttempt
         {
             TaskId = id, Channel = request.Channel, Result = request.Result,
@@ -190,13 +188,13 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
     // S60 staff Web (docs/specs/S60-CUSTOMER-CARE-WEB.vi.md). Types created by ingestion are listed for filtering only.
     private static readonly Dictionary<string, string> SystemTypes = new()
     {
-        ["FollowUp"] = "Theo dõi tái khám", ["FollowUpDue"] = "Chỉ định đến hạn đặt lịch",
-        ["PrerequisiteBlocked"] = "Bị chặn bởi bước trước", ["LabBlocked"] = "Chờ labo",
-        ["MissedAppointment"] = "Vắng hẹn", ["MissedAppointmentUndone"] = "Vắng hẹn (đã hoàn tác)", ["MissedAppointmentRebooked"] = "Vắng hẹn (đã đổi lịch)"
+        [CareTaskTypes.FollowUp] = "Theo dõi tái khám", [CareTaskTypes.FollowUpDue] = "Chỉ định đến hạn đặt lịch",
+        [CareTaskTypes.PrerequisiteBlocked] = "Bị chặn bởi bước trước", [CareTaskTypes.LabBlocked] = "Chờ labo",
+        [CareTaskTypes.MissedAppointment] = "Vắng hẹn", [CareTaskTypes.MissedAppointmentUndone] = "Vắng hẹn (đã hoàn tác)", [CareTaskTypes.MissedAppointmentRebooked] = "Vắng hẹn (đã đổi lịch)"
     };
     private static readonly Dictionary<string, string> StatusLabels = new()
     {
-        ["Open"] = "Mở", ["InProgress"] = "Đang xử lý", ["Done"] = "Đã xong", ["Cancelled"] = "Đã hủy"
+        [CareTaskStatuses.Open] = "Mở", [CareTaskStatuses.InProgress] = "Đang xử lý", [CareTaskStatuses.Done] = "Đã xong", [CareTaskStatuses.Cancelled] = "Đã hủy"
     };
     private static readonly Dictionary<string, string> ContactLabels = new()
     {
@@ -204,7 +202,6 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         ["Declined"] = "Khách từ chối", ["Other"] = "Khác"
     };
     private const int ExportLimit = 5000;
-    private static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
     private static string Like(string value) =>
         "%" + value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
@@ -268,7 +265,7 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
                 .OrderBy(x => x.Name.ToUpper()).Select(x => new { x.Code, x.Name }).ToListAsync(ct))
             .Select(x => new CareTypeOption(x.Code!, x.Name, false))
             .Concat(SystemTypes.Select(x => new CareTypeOption(x.Key, x.Value, true))).ToArray();
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(ClinicOffset).DateTime);
+        var today = ClinicTime.DateOf(clock.GetUtcNow());
         return new(today, actorId, scope.Owner, branches, types);
     }
 
@@ -299,22 +296,22 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         if (q.BranchId.HasValue && !scope.Branches.ContainsKey(q.BranchId.Value)) throw Error("MSG05", 403);
         var branchIds = q.BranchId.HasValue ? new[] { q.BranchId.Value } : scope.Branches.Keys.ToArray();
         if (q.From.HasValue && q.To.HasValue && (q.From > q.To || q.To.Value.DayNumber - q.From.Value.DayNumber > 366) ||
-            q.Status is not (null or "Open" or "InProgress" or "Done" or "Cancelled" or "Pending") ||
+            q.Status != null && q.Status != CareTaskStatuses.PendingFilter && !CareTaskStatuses.All.Contains(q.Status) ||
             Clean(q.Type)?.Length > 40 || Clean(q.Search)?.Length > 100) throw Error("MSG04");
         var query = db.CareTasks.AsNoTracking().Where(x => branchIds.Contains(x.BranchId));
         if (q.From.HasValue)
         {
-            var from = new DateTimeOffset(q.From.Value.ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
+            var from = ClinicTime.StartOfDay(q.From.Value);
             query = query.Where(x => x.DueAt >= from);
         }
         if (q.To.HasValue)
         {
-            var to = new DateTimeOffset(q.To.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
+            var to = ClinicTime.StartOfDay(q.To.Value.AddDays(1));
             query = query.Where(x => x.DueAt < to);
         }
         if (q.OwnerAccountId.HasValue) query = query.Where(x => x.OwnerAccountId == q.OwnerAccountId);
         if (Clean(q.Type) is { } type) query = query.Where(x => x.Type == type);
-        if (q.Status == "Pending") query = query.Where(x => x.Status == "Open" || x.Status == "InProgress");
+        if (q.Status == CareTaskStatuses.PendingFilter) query = query.Where(x => x.Status == CareTaskStatuses.Open || x.Status == CareTaskStatuses.InProgress);
         else if (q.Status != null) query = query.Where(x => x.Status == q.Status);
         if (Clean(q.Search) is { } search)
         {
@@ -374,7 +371,7 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         var rows = await filtered.Take(ExportLimit + 1).ToListAsync(ct);
         if (rows.Count > ExportLimit) throw new BusinessException(400, SystemMessages.Get("MSG04",
             field: $"Bộ lọc (tối đa {ExportLimit} dòng mỗi lần xuất)"));
-        string Time(DateTimeOffset value) => value.ToOffset(ClinicOffset).ToString("dd/MM/yyyy HH:mm");
+        string Time(DateTimeOffset value) => value.ToOffset(ClinicTime.Offset).ToString("dd/MM/yyyy HH:mm");
         var header = new string?[] { "Thời gian", "Chi nhánh", "Mã KH", "Khách hàng", "SĐT", "Loại chăm sóc", "Nội dung",
             "Người phụ trách", "Trạng thái", "Liên hệ gần nhất" };
         var items = await ItemsAsync(rows, branches, ct);

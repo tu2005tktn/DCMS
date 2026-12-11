@@ -1,6 +1,6 @@
 using DCMS.Application.Features.Authentication;
 using DCMS.Domain.Features.Accounts;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Accounts;
 using DCMS.Infrastructure.Features.Authentication;
 using DCMS.Infrastructure.Persistence;

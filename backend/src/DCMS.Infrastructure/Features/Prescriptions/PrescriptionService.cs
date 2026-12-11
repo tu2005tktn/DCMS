@@ -1,19 +1,19 @@
-using System.Security.Cryptography;
+using DCMS.Infrastructure.Common;
 using System.Text.Json;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Prescriptions;
-using DCMS.Application.Features.Settings;
+using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Prescriptions;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
-using DCMS.Infrastructure.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.Prescriptions;
 
@@ -26,7 +26,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
     private static BusinessException Fail(string code, int status = 400, string? field = null, string label = "Thông tin", int? currentVersion = null) =>
         new(status, SystemMessages.Get(code, label) with { Field = field, CurrentVersion = currentVersion });
 
-    private static string Hash(object payload) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload, Json)));
+    private static string Hash(object payload) => RequestFingerprint.OfJson(payload, Json);
 
     private async Task<IDbContextTransaction> BeginAsync(CancellationToken ct)
     {
@@ -70,7 +70,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
 
     private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private DateOnly ClinicToday() => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+    private DateOnly ClinicToday() => ClinicTime.DateOf(clock.GetUtcNow());
 
     // Active members allowed to examine (CanDentist) in the given branches, with an active account.
     private async Task<PrescriptionDoctorOption[]> DoctorOptionsAsync(int[] branchIds, CancellationToken ct) =>
@@ -115,7 +115,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
         await ReadablePatientAsync(patientId, ct);
         var state = await access.RequireAsync(actor, "prescriptions.read", ct);
         var rows = await db.PatientPrescriptions.AsNoTracking().Where(x => x.PatientId == patientId && state.BranchIds.Contains(x.BranchId))
-            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(200).ToArrayAsync(ct);
+            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(PrescriptionRules.MaxListed).ToArrayAsync(ct);
         var result = new PatientProfilePrescriptionDto[rows.Length];
         for (var i = 0; i < rows.Length; i++) result[i] = await PatientProfileDtoAsync(rows[i], ct);
         return result;
@@ -127,11 +127,11 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
         var state = await access.RequireAsync(actor, "prescriptions.manage", ct);
         var employee = await db.Employees.AsNoTracking().SingleAsync(x => x.AccountId == actor, ct);
         if (!state.GrantDriven && !state.Roles.Contains(AccountRoles.Dentist) || !state.BranchIds.Contains(c.BranchId)) throw Fail("MSG05", 403);
-        if (c.RequestKey == Guid.Empty || c.Items is not { Length: > 0 and <= 30 }) throw Fail("MSG04", field: "items", label: "Danh sách thuốc");
-        if (c.Diagnosis?.Length > 1000 || c.OtherDiagnosis?.Length > 1000 || c.Advice?.Length > 4000)
+        if (c.RequestKey == Guid.Empty || c.Items is null || !PrescriptionRules.ItemCountValid(c.Items.Length)) throw Fail("MSG04", field: "items", label: "Danh sách thuốc");
+        if (!PrescriptionRules.TextsValid(c.Diagnosis, c.OtherDiagnosis, c.Advice))
             throw Fail("MSG04", field: "diagnosis");
-        if (c.Items.Any(x => x.MedicineId == Guid.Empty || x.Quantity is < 1 or > 10000 || x.Instructions?.Length > 1000 || string.IsNullOrWhiteSpace(x.Unit) || x.Unit.Trim().Length > 40)) throw Fail("MSG04", field: "items");
-        if (c.PrescribedOn > ClinicToday() || c.PrescribedOn.Year < 2000) throw Fail("MSG04", field: "prescribedOn", label: "Ngày kê đơn");
+        if (c.Items.Any(x => !PrescriptionRules.ItemValid(x.MedicineId, x.Quantity, x.Instructions, x.Unit))) throw Fail("MSG04", field: "items");
+        if (!PrescriptionRules.PrescribedOnValid(c.PrescribedOn, ClinicToday())) throw Fail("MSG04", field: "prescribedOn", label: "Ngày kê đơn");
         var prescriberId = c.PrescriberEmployeeId ?? employee.Id;
         if (prescriberId != employee.Id && !(await DoctorOptionsAsync([c.BranchId], ct)).Any(x => x.EmployeeId == prescriberId))
             throw Fail("MSG04", field: "prescriberEmployeeId", label: "Bác sĩ kê đơn");
@@ -191,7 +191,7 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
     {
         var patients = VerifiedLinkedPatients(actor);
         var rows = await db.PatientPrescriptions.AsNoTracking().Where(x => patients.Contains(x.PatientId))
-            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(200).ToArrayAsync(ct);
+            .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(PrescriptionRules.MaxListed).ToArrayAsync(ct);
         var result = new PatientProfilePrescriptionDto[rows.Length];
         for (var i = 0; i < rows.Length; i++) result[i] = await PatientProfileDtoAsync(rows[i], ct);
         return result;

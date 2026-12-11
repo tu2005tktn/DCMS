@@ -67,6 +67,10 @@ public sealed class PatientLinkApiTests(ApiHost host)
         Assert.True(submitted.Status is 200 or 201, submitted.Body);
         var request = submitted.Json<SelfLinkChange>().Request;
         var queue = await assistant.GetAsync($"/api/patient-link-reviews?status=PENDING&keyword={request.RequestCode}&page=1&pageSize=20");
+        // Date filters are clinic days (UTC+7): today finds the request, from tomorrow does not.
+        var today = DCMS.Domain.Common.ClinicTime.DateOf(DateTimeOffset.UtcNow);
+        var sentToday = await assistant.GetAsync($"/api/patient-link-reviews?status=PENDING&keyword={request.RequestCode}&from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}");
+        var fromTomorrow = await assistant.GetAsync($"/api/patient-link-reviews?status=PENDING&keyword={request.RequestCode}&from={today.AddDays(1):yyyy-MM-dd}");
         var detail = await assistant.GetAsync($"/api/patient-link-reviews/{request.Id}");
         var candidates = await assistant.GetAsync($"/api/patient-link-reviews/{request.Id}/patients?keyword={patient.PatientCode}");
         var verified = await assistant.PostAsync($"/api/patient-link-reviews/{request.Id}/verify",
@@ -78,6 +82,10 @@ public sealed class PatientLinkApiTests(ApiHost host)
         Assert.True(overview.Json<SelfLinkOverview>().CanSubmit);
         Assert.Equal(200, queue.Status);
         Assert.Contains(request.RequestCode, queue.Body);
+        Assert.Equal(200, sentToday.Status);
+        Assert.Contains(request.RequestCode, sentToday.Body);
+        Assert.Equal(200, fromTomorrow.Status);
+        Assert.DoesNotContain(request.RequestCode, fromTomorrow.Body);
         Assert.Equal(200, candidates.Status);
         Assert.Contains(patient.PatientCode, candidates.Body);
         Assert.Equal(200, verified.Status);

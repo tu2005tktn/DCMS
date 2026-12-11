@@ -8,7 +8,6 @@ using DCMS.Domain.Features.Authentication;
 using DCMS.Domain.Features.Prescriptions;
 using DCMS.Domain.Features.PatientLinks;
 using DCMS.Domain.Features.Scheduling;
-using DCMS.Domain.Features.Settings;
 using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;

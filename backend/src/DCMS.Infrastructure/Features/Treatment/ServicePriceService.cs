@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Treatment;
 
-public sealed class ServicePriceService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.Settings.ISettingsAccess access) : IServicePriceService
+public sealed class ServicePriceService(DcmsDbContext db, UserManager<ApplicationUser> users, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IServicePriceService
 {
     private static BusinessException Error(string code, int status) => new(status, SystemMessages.Get(code));
 
@@ -92,7 +92,7 @@ public sealed class ServicePriceService(DcmsDbContext db, UserManager<Applicatio
             return JsonSerializer.Deserialize<ServicePriceDto>(receipt.ResultJson)!;
         }
         if (service.PriceVersion != request.ExpectedVersion) throw Error("MSG41", 409);
-        if (request.Unit != null && request.Unit is not ("lần" or "răng" or "hàm" or "gói" or "g" or "ml")) throw Error("MSG04", 400);
+        if (request.Unit != null && !ServiceUnits.All.Contains(request.Unit)) throw Error("MSG04", 400);
         service.ReferenceUnitPriceVnd = request.ReferenceUnitPriceVnd;
         if (request.Unit != null) service.Unit = request.Unit;
         service.PriceVersion++;

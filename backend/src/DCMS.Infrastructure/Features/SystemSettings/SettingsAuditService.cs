@@ -1,12 +1,12 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DCMS.Application.Common;
-using DCMS.Application.Features.Settings;
 using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Accounts;
-using DCMS.Domain.Features.Settings;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
@@ -14,7 +14,6 @@ namespace DCMS.Infrastructure.Features.SystemSettings;
 public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAccess access) : ISettingsAuditService
 {
     private static readonly int[] PageSizes = [20, 50, 100];
-    private static readonly TimeSpan ClinicOffset = TimeSpan.FromHours(7);
     private sealed record Row(Guid Id, string Section, string Target, string Action, int ActorId, DateTimeOffset At, string? Reason, string? Before, string? After);
 
     private static BusinessException Error(string code, int status = 400, string label = "Thông tin", string? field = null) =>
@@ -42,8 +41,8 @@ public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAcce
         bool Wants(string s) => allowed.Contains(s) && (section == null || section == s);
 
         // Clinic-day bounds converted to UTC: Npgsql only writes offset-0 values to timestamptz.
-        DateTimeOffset? start = from == null ? null : new DateTimeOffset(from.Value.ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
-        DateTimeOffset? end = to == null ? null : new DateTimeOffset(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), ClinicOffset).ToUniversalTime();
+        DateTimeOffset? start = from == null ? null : ClinicTime.StartOfDay(from.Value);
+        DateTimeOffset? end = to == null ? null : ClinicTime.StartOfDay(to.Value.AddDays(1));
 
         // SYSTEM_CATALOG_CHANGE: the command name decides the section.
         bool general = Wants(AuditSections.General), catalogs = Wants(AuditSections.Catalogs),
@@ -93,9 +92,6 @@ public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAcce
     private static string? Text(JsonNode? node, string key) =>
         node is JsonObject o && o[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
-    [GeneratedRegex("password|token|secret|bank", RegexOptions.IgnoreCase)]
-    private static partial Regex Secret();
-
     // Drops secrets everywhere and cost fields unless the reader may see costs (SET-05).
     internal static JsonNode? Clean(string? json, bool costs)
     {
@@ -107,7 +103,7 @@ public sealed partial class SettingsAuditService(DcmsDbContext db, ISettingsAcce
             if (n is JsonObject o)
             {
                 foreach (var key in o.Select(p => p.Key).ToArray())
-                    if (Secret().IsMatch(key) || !costs && key.Contains("cost", StringComparison.OrdinalIgnoreCase)) o.Remove(key);
+                    if (SettingsAuditRules.IsSecret(key) || !costs && key.Contains("cost", StringComparison.OrdinalIgnoreCase)) o.Remove(key);
                     else Walk(o[key]);
             }
             else if (n is JsonArray a) foreach (var item in a) Walk(item);

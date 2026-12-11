@@ -13,16 +13,17 @@ using DCMS.Api.Features.Authentication;
 using DCMS.Api.Features.PatientLinks;
 using DCMS.Api.Features.Patients;
 using DCMS.Api.Features.Treatment;
+using DCMS.Api.Features.Examinations;
+using DCMS.Api.Features.FamilyMembers;
+using DCMS.Api.Features.Finance;
+using DCMS.Api.Features.Prescriptions;
+using DCMS.Api.Features.SystemSettings;
 using DCMS.Infrastructure.Features.Notifications;
-using DCMS.Infrastructure.Features.PatientLinks;
 using DCMS.Application.Common;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Notifications;
 using DCMS.Domain.Features.Accounts;
-using DCMS.Infrastructure.Features.Accounts;
-using DCMS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -119,7 +120,7 @@ builder.Services.AddSignalR(options =>
 });
 builder.Services.AddScoped<INotificationStore, EfNotificationStore>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
-builder.Services.AddScoped<DCMS.Api.Features.Settings.ScreenPermissionScope>();
+builder.Services.AddScoped<DCMS.Api.Features.SystemSettings.ScreenPermissionScope>();
 builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services.AddHostedService<AppointmentNotificationWorker>();
 
@@ -130,52 +131,8 @@ var app = builder.Build();
 StaffBranchAccessor.Configure((accountId, context) =>
     StaffBranchResolver.ResolveAsync(accountId, context, app.Services));
 
-if (args.Contains("--migrate") || args.Contains("--seed-demo"))
-{
-    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
-    using var scope = app.Services.CreateScope();
-    if (args.Contains("--migrate")) await scope.ServiceProvider.GetRequiredService<DcmsDbContext>().Database.MigrateAsync();
-    if (args.Contains("--seed-demo"))
-    {
-        await scope.ServiceProvider.GetRequiredService<DevelopmentAccountSeeder>().SeedAsync();
-        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
-        await scope.ServiceProvider.GetRequiredService<DevelopmentPatientLinkSeeder>().SeedAsync();
-        await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Scheduling.DevelopmentSchedulingSeeder>().SeedAsync();
-        // Access groups need the branch memberships seeded just above (docs/specs/PERMISSION-MATRIX-SEED.md).
-        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
-        await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Appointments.DevelopmentAppointmentSeeder>().SeedAsync();
-        Console.WriteLine(await scope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Prescriptions.DevelopmentPrescriptionSeeder>().SeedAsync());
-    }
-    return;
-}
-
-if (args.Contains("--seed-clinic-medicines"))
-{
-    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
-    using var medicineScope = app.Services.CreateScope();
-    Console.WriteLine(await medicineScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
-    return;
-}
-
-// Dynamic permissions from docs/specs/PERMISSION-MATRIX-SEED.md: one access group per staff role, demo staff assigned.
-if (args.Contains("--seed-access-groups"))
-{
-    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
-    using var accessScope = app.Services.CreateScope();
-    Console.WriteLine(await accessScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Settings.DevelopmentAccessGroupSeeder>().SeedAsync());
-    return;
-}
-
-if (args.Contains("--seed-clinic-catalog"))
-{
-    if (!app.Environment.IsDevelopment()) throw new InvalidOperationException("Development database commands require Development environment.");
-    using var catalogScope = app.Services.CreateScope();
-    Console.WriteLine(await catalogScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.Treatment.DevelopmentTreatmentCatalogSeeder>().SeedAsync(args.Contains("--refresh")));
-    Console.WriteLine(await catalogScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMaterialSeeder>().SeedAsync());
-    Console.WriteLine(await catalogScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentLabSeeder>().SeedAsync());
-    Console.WriteLine(await catalogScope.ServiceProvider.GetRequiredService<DCMS.Infrastructure.Features.SystemSettings.DevelopmentMedicineSeeder>().SeedAsync());
-    return;
-}
+// Development database commands (--migrate, --seed-demo, --seed-clinic-catalog...) run, then the host exits.
+if (await DevelopmentSeeding.RunCommandAsync(app.Services, args, app.Environment.IsDevelopment())) return;
 
 if (app.Environment.IsDevelopment())
 {
@@ -191,28 +148,28 @@ app.Use(async (context, next) =>
 });
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseMiddleware<DCMS.Api.Features.Settings.ScreenPermissionMiddleware>();
+app.UseMiddleware<DCMS.Api.Features.SystemSettings.ScreenPermissionMiddleware>();
 app.MapHealthEndpoints();
 app.MapAuthenticationEndpoints();
 app.MapRecoveryEndpoints();
 app.MapAccountEndpoints();
-DCMS.Api.Features.Settings.SettingsEndpoints.MapSettingsEndpoints(app);
-DCMS.Api.Features.Prescriptions.PrescriptionEndpoints.MapPrescriptionEndpoints(app);
+app.MapSettingsEndpoints();
+app.MapPrescriptionEndpoints();
 app.MapPatientLinkEndpoints();
-DCMS.Api.Features.FamilyMembers.FamilyMemberEndpoints.MapFamilyMemberEndpoints(app);
-DCMS.Api.Features.FamilyMembers.FamilyRecordEndpoints.MapFamilyRecordEndpoints(app);
+app.MapFamilyMemberEndpoints();
+app.MapFamilyRecordEndpoints();
 app.MapPatientEndpoints();
 app.MapTreatmentEndpoints();
-DCMS.Api.Features.Finance.FinanceStatisticsEndpoints.MapFinanceStatisticsEndpoints(app);
-DCMS.Api.Features.Finance.TreatmentPaymentEndpoints.MapTreatmentPaymentEndpoints(app);
-DCMS.Api.Features.Finance.TreatmentPayOsEndpoints.MapWebhook(app);
-DCMS.Api.Features.Treatment.ItemPlanEndpoints.MapItemPlanEndpoints(app);
-DCMS.Api.Features.SystemSettings.SystemSettingsEndpoints.MapSystemSettingsEndpoints(app);
+app.MapFinanceStatisticsEndpoints();
+app.MapTreatmentPaymentEndpoints();
+app.MapTreatmentPayOsWebhook();
+app.MapItemPlanEndpoints();
+app.MapSystemSettingsEndpoints();
 app.MapClinicalWorkEndpoints();
 app.MapSchedulingEndpoints();
 app.MapAppointmentEndpoints();
 app.MapReceptionEndpoints();
-DCMS.Api.Features.Examinations.ExaminationEndpoints.MapExaminationEndpoints(app);
+app.MapExaminationEndpoints();
 app.MapAppointmentQueryEndpoints();
 app.MapSupportRequestEndpoints();
 app.MapNotificationEndpoints();

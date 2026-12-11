@@ -1,14 +1,16 @@
 using System.Text;
+using DCMS.Domain.Features.SystemSettings;
 using DCMS.Application.Common;
 using DCMS.Application.Features.SystemSettings;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using DCMS.Domain.Common;
 
 namespace DCMS.Infrastructure.Features.SystemSettings;
 
 // Docs: docs/specs/MATERIAL-STOCK.md. Read-only views; writes happen inside treatment activity commands.
-public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Features.Settings.ISettingsAccess access) : IMaterialStockService
+public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IMaterialStockService
 {
     private static string Search(string? q) => q?.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant() ?? "";
     private static BusinessException Bad() => new(400, SystemMessages.Get("MSG04"));
@@ -16,7 +18,7 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
     public async Task<MaterialStockPage> StockAsync(int actorId, string? q, int page, int pageSize, CancellationToken ct)
     {
         await access.RequireAsync(actorId, "materials.stock.read", ct);
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160) throw Bad();
+        if (!CatalogRules.ListQueryValid(page, pageSize, q)) throw Bad();
         var search = Search(q);
         var query = db.MaterialPurchases.AsNoTracking().Where(x => !x.IsDeleted && x.ReceivedOn != null);
         if (search.Length > 0) query = query.Where(x => x.Material.Name.ToUpper().Contains(search));
@@ -43,7 +45,7 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
     public async Task<MaterialAvailablePage> AvailableAsync(int actorId, string? q, int page, int pageSize, CancellationToken ct)
     {
         await access.RequireAsync(actorId, "catalog.materials.read", ct);
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160) throw Bad();
+        if (!CatalogRules.ListQueryValid(page, pageSize, q)) throw Bad();
         var search = Search(q);
         var items = db.MaterialCatalogItems.AsNoTracking().Where(x => !x.IsDeleted && !x.Category.IsDeleted);
         if (search.Length > 0) items = items.Where(x => x.Name.ToUpper().Contains(search));
@@ -57,7 +59,7 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
     public async Task<MaterialUsagePage> UsageAsync(int actorId, Guid? materialId, Guid? activityId, string? q, DateOnly? from, DateOnly? to, int page, int pageSize, CancellationToken ct)
     {
         var scope = await access.RequireAsync(actorId, "materials.usage.read", ct);
-        if (pageSize is not (20 or 50 or 100) || page < 1 || page > int.MaxValue / pageSize || q?.Length > 160 || from > to) throw Bad();
+        if (!CatalogRules.ListQueryValid(page, pageSize, q) || from > to) throw Bad();
         var search = Search(q);
         var query = from u in db.MaterialUsages.AsNoTracking()
                     join a in db.ClinicalActivities.AsNoTracking() on u.ActivityId equals a.Id
@@ -70,8 +72,8 @@ public sealed class MaterialStockService(DcmsDbContext db, DCMS.Application.Feat
         if (activityId.HasValue) query = query.Where(x => x.ActivityId == activityId);
         if (search.Length > 0) query = query.Where(x => x.MaterialName.ToUpper().Contains(search));
         // Calendar days in clinic time (UTC+7), same convention as purchases.
-        if (from.HasValue) query = query.Where(x => x.UsedAt >= new DateTimeOffset(from.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)));
-        if (to.HasValue) query = query.Where(x => x.UsedAt < new DateTimeOffset(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)));
+        if (from.HasValue) { var since = ClinicTime.StartOfDay(from.Value); query = query.Where(x => x.UsedAt >= since); }
+        if (to.HasValue) { var until = ClinicTime.StartOfDay(to.Value.AddDays(1)); query = query.Where(x => x.UsedAt < until); }
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(x => x.UsedAt).ThenBy(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(ct);

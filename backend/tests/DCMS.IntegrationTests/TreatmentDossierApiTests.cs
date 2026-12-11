@@ -246,6 +246,10 @@ public sealed class TreatmentDossierApiTests(ApiFixture fixture) : IClassFixture
                 WorkName = "SYNTHETIC lab", OrderedOn = DateOnly.FromDateTime(DateTime.UtcNow),
                 TotalFeeVnd = 80000, PaidVnd = 10000 };
             db.LabOrders.Add(labOrder);
+            // Treatment plan estimate. A deposit may not exceed the estimate still unpaid, so the 75 000 deposit
+            // taken below needs the plan to cover the later 19 000 service: 219 000 - 144 000 paid = 75 000.
+            db.Add(new TreatmentItem { DossierId = dossierId, ServiceId = setup.ServiceId, ServiceName = "SYNTHETIC planned work",
+                Unit = "lần", Quantity = 1, PlannedOrder = 1, AgreedUnitPriceVnd = 219000 });
             await db.SaveChangesAsync(); labOrderId = labOrder.Id;
             var suffix = Guid.NewGuid().ToString("N")[..8];
             var category = new DCMS.Domain.Features.SystemSettings.MaterialCategory

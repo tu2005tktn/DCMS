@@ -35,11 +35,9 @@ internal static class ClinicSettingsStore
     public static GeneralSettings Read(string json) => JsonSerializer.Deserialize<GeneralSettings>(json, Json) ?? GeneralSettings.Default;
 }
 
-public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.Settings.ISettingsAccess access) : IGeneralSettingsService
+public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IGeneralSettingsService
 {
     private static readonly Guid Resource = new("00000000-0000-4000-8000-000000000058");
-    private static readonly int[] IdleChoices = [5, 10, 20, 30, 60, 90, 120];
-    private static readonly int[] PageSizes = [20, 50, 100];
     private static readonly (string Field, string Label, Func<RequiredFieldsSettings, bool> Get)[] RequiredLabels =
     [
         ("profileDate", "Ngày lập hồ sơ", x => x.ProfileDate), ("gender", "Giới tính", x => x.Gender), ("birthDate", "Ngày sinh", x => x.BirthDate),
@@ -127,7 +125,7 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
     public async Task<GeneralHistoryPage> HistoryAsync(int actorId, int page, int pageSize, CancellationToken ct)
     {
         await AuthorizeAsync(actorId, "settings.general.read");
-        if (page < 1 || !PageSizes.Contains(pageSize) || page > int.MaxValue / pageSize) throw Error("MSG04", label: "Phân trang");
+        if (!CatalogRules.PagingValid(page, pageSize)) throw Error("MSG04", label: "Phân trang");
         var total = await db.ClinicSettingsVersions.CountAsync(ct);
         var rows = await (from row in db.ClinicSettingsVersions.AsNoTracking()
                           join user in db.Users.AsNoTracking() on row.ActorId equals user.Id
@@ -152,7 +150,7 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
         if (key == Guid.Empty) throw Error("MSG04", label: "Mã yêu cầu", field: "requestKey");
         var why = reason?.Trim() ?? "";
         if (why.Length == 0) throw Error("MSG02", label: "Lý do", field: "reason");
-        if (why.Length > 500) throw Error("MSG03", label: "Lý do", field: "reason", max: 500);
+        if (why.Length > CatalogRules.ReasonMaxLength) throw Error("MSG03", label: "Lý do", field: "reason", max: CatalogRules.ReasonMaxLength);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlRawAsync(ClinicSettingsStore.ExclusiveLock, ct);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, ClinicSettingsStore.Json))));
@@ -186,7 +184,6 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
 
     // DCMS-122 patient code sequence (GBR-177, SET-AT-08). One PostgreSQL sequence serves every prefix clinic-wide.
     private static readonly Guid SequenceResource = new("00000000-0000-4000-8000-000000000122");
-    private const long MaxSequence = 999_999_999_999_999;
     private sealed class SequenceRow { public long LastValue { get; set; } public bool IsCalled { get; set; } }
 
     // Reads pg state directly so a GET never issues a number (nextval is only called when a patient is created).
@@ -209,22 +206,20 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
             WHERE "PatientCode" ~ {"^" + prefix + "[0-9]{1,15}$"} AND CAST(SUBSTRING("PatientCode" FROM {prefix.Length + 1}) AS bigint) >= {from}
             """).SingleAsync(ct);
 
-    private static string CodeFor(string prefix, long number) => $"{prefix}{number:000000}";
-
     private async Task<PatientCodeSequenceDto> SequenceDtoAsync(CancellationToken ct)
     {
         var (_, settings, _) = await ClinicSettingsStore.CurrentAsync(db, ct);
         var prefix = settings.PatientCode.Prefix;
         var (next, last) = await SequenceStateAsync(ct);
-        return new(prefix, next, CodeFor(prefix, next), last, await HighestExistingAsync(prefix, ct));
+        return new(prefix, next, PatientCodePolicyRules.CodeFor(prefix, next), last, await HighestExistingAsync(prefix, ct));
     }
 
     private static IReadOnlyList<string> SequenceIssues(string prefix, long current, long proposed)
     {
         var issues = new List<string>();
-        if (proposed < 1 || proposed > MaxSequence) issues.Add($"Số tiếp theo phải từ 1 đến {MaxSequence}.");
+        if (proposed < 1 || proposed > PatientCodePolicyRules.MaxSequence) issues.Add($"Số tiếp theo phải từ 1 đến {PatientCodePolicyRules.MaxSequence}.");
         else if (proposed < current) issues.Add($"Số tiếp theo chỉ được tăng (hiện tại {current}). Không lùi hoặc tái dùng số đã cấp.");
-        else if (CodeFor(prefix, proposed).Length > 40) issues.Add("Mã sinh ra vượt quá 40 ký tự.");
+        else if (PatientCodePolicyRules.CodeFor(prefix, proposed).Length > PatientCodePolicyRules.CodeMaxLength) issues.Add("Mã sinh ra vượt quá 40 ký tự.");
         return issues;
     }
 
@@ -241,7 +236,7 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
         var issues = SequenceIssues(current.Prefix, current.NextNumber, request.NextNumber);
         var valid = issues.Count == 0;
         return new(current.NextNumber != request.ExpectedNextNumber, valid && request.NextNumber != current.NextNumber,
-            valid ? CodeFor(current.Prefix, request.NextNumber) : current.NextCode, issues,
+            valid ? PatientCodePolicyRules.CodeFor(current.Prefix, request.NextNumber) : current.NextCode, issues,
             valid ? await SkippedAsync(current.Prefix, request.NextNumber, ct) : 0);
     }
 
@@ -251,7 +246,7 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
         if (request.RequestKey == Guid.Empty) throw Error("MSG04", label: "Mã yêu cầu", field: "requestKey");
         var why = request.Reason?.Trim() ?? "";
         if (why.Length == 0) throw Error("MSG02", label: "Lý do", field: "reason");
-        if (why.Length > 500) throw Error("MSG03", label: "Lý do", field: "reason", max: 500);
+        if (why.Length > CatalogRules.ReasonMaxLength) throw Error("MSG03", label: "Lý do", field: "reason", max: CatalogRules.ReasonMaxLength);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Exclusive: patient creation holds the shared lock, so no number is issued while the sequence moves.
         await db.Database.ExecuteSqlRawAsync(ClinicSettingsStore.ExclusiveLock, ct);
@@ -268,7 +263,7 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
         if (request.NextNumber == before.NextNumber) throw new BusinessException(400, GeneralSettingsMessages.NoChange);
         if (SequenceIssues(before.Prefix, before.NextNumber, request.NextNumber).Count > 0)
             throw Error("MSG04", label: "Số tiếp theo", field: "nextNumber");
-        var result = before with { NextNumber = request.NextNumber, NextCode = CodeFor(before.Prefix, request.NextNumber) };
+        var result = before with { NextNumber = request.NextNumber, NextCode = PatientCodePolicyRules.CodeFor(before.Prefix, request.NextNumber) };
         db.SystemCatalogChanges.Add(new SystemCatalogChange
         {
             RequestKey = request.RequestKey, ActorId = actorId, Command = command, ResourceId = SequenceResource, Fingerprint = hash,
@@ -285,7 +280,7 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
     private static GeneralSettings Normalize(GeneralSettings? settings)
     {
         if (settings == null) throw Error("MSG04", label: "Thiết lập", field: "settings");
-        if (!IdleChoices.Contains(settings.StaffIdleTimeoutMinutes))
+        if (!PatientCodePolicyRules.IdleTimeoutChoices.Contains(settings.StaffIdleTimeoutMinutes))
             throw Error("MSG04", label: "Thời gian tự đăng xuất", field: "staffIdleTimeoutMinutes");
         if (settings.RequiredFields is not { } required) throw Error("MSG04", label: "Hồ sơ bắt buộc", field: "requiredFields");
         foreach (var (field, _, get) in RequiredLabels)
@@ -293,7 +288,7 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
         if (settings.PatientCode is not { } code || !PatientCodeModes.All.Contains(code.Mode))
             throw Error("MSG04", label: "Chế độ mã bệnh nhân", field: "patientCode.mode");
         var prefix = code.Prefix?.Trim().ToUpperInvariant() ?? "";
-        if (!PrefixPattern().IsMatch(prefix)) throw Error("MSG04", label: "Tiền tố mã bệnh nhân", field: "patientCode.prefix");
+        if (!PatientCodePolicyRules.PrefixValid(prefix)) throw Error("MSG04", label: "Tiền tố mã bệnh nhân", field: "patientCode.prefix");
         if (settings.ReceiptPrint == null) throw Error("MSG04", label: "Mẫu in phiếu thu", field: "receiptPrint");
         return settings with { PatientCode = code with { Prefix = prefix } };
     }
@@ -344,7 +339,4 @@ public sealed partial class GeneralSettingsService(DcmsDbContext db, UserManager
 
     private async Task<string> ActorName(int actorId, CancellationToken ct) =>
         await db.Users.AsNoTracking().Where(x => x.Id == actorId).Select(x => x.FullName).SingleAsync(ct);
-
-    [GeneratedRegex("^[A-Z0-9-]{0,12}$")]
-    private static partial Regex PrefixPattern();
 }
