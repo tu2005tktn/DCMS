@@ -1,4 +1,4 @@
-"""Dental X-ray lesion detection: global + flipped + native-resolution tiles, fused by weighted box fusion.
+"""Dental X-ray lesion detection: global + flipped + tiled views, fused by weighted box fusion.
 
 Contract and thresholds: docs/specs/AI-CARIES-DETECTION.vi.md section 3.
 """
@@ -10,6 +10,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
+import numpy as np
 from PIL import Image
 
 SCHEMA_VERSION = "1.0"
@@ -27,6 +29,9 @@ class DetectorSettings:
     fusion_iou: float = 0.35
     vote_bonus: float = 0.03
     keep_labels: tuple[str, ...] | None = None  # None keeps every class
+    # Set for models trained on [gray, CLAHE, gray] images; the value is the longest side of their training images.
+    # None feeds the plain image.
+    clahe_max_side: int | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -35,6 +40,18 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _encode_clahe(image: Image.Image, max_side: int) -> Image.Image:
+    """Training-time input of the caries model: shrink first, then [gray, CLAHE, gray]."""
+    gray = cv2.cvtColor(np.asarray(image.convert("RGB")), cv2.COLOR_RGB2GRAY)
+    height, width = gray.shape
+    scale = min(1.0, max_side / max(height, width))
+    if scale < 1:
+        size = (max(1, round(width * scale)), max(1, round(height * scale)))
+        gray = cv2.resize(gray, size, interpolation=cv2.INTER_AREA)
+    clahe = cv2.createCLAHE(clipLimit=2, tileGridSize=(8, 8)).apply(gray)
+    return Image.fromarray(cv2.merge([gray, clahe, gray]))
 
 
 def _iou(a: list[float], b: list[float]) -> float:
@@ -114,6 +131,9 @@ class Detector:
         return fused
 
     def detect(self, image: Image.Image) -> list[dict]:
+        original_width, original_height = image.size
+        if self.settings.clahe_max_side is not None:
+            image = _encode_clahe(image, self.settings.clahe_max_side)
         width, height = image.size
         with self._lock:
             cands = self._candidates(self._predict([image])[0], "global")
@@ -122,10 +142,16 @@ class Detector:
             boxes = _tiles(width, height, self.settings.tile_size, self.settings.tile_overlap)
             if len(boxes) > 1:
                 crops = [image.crop(b) for b in boxes]
-                # Native resolution: upscaling 960 px tiles to the model's 1280 training size loses most lesions.
+                # No upscaling: enlarging 960 px tiles to the model's 1280 training size loses most lesions.
                 for b, res in zip(boxes, self._predict(crops, imgsz=max(self.settings.tile_size))):
                     cands += self._candidates(res, "tile", dx=b[0], dy=b[1])
-        return self._fuse(cands)
+        fused = self._fuse(cands)
+        if (width, height) != (original_width, original_height):
+            sx, sy = original_width / width, original_height / height
+            for f in fused:
+                x1, y1, x2, y2 = f["box"]
+                f["box"] = [x1 * sx, y1 * sy, x2 * sx, y2 * sy]
+        return fused
 
 
 def _region(box: list[float], width: int, height: int) -> tuple[str, str]:

@@ -3,4 +3,6 @@ fastapi>=0.120
 uvicorn>=0.29
 python-multipart>=0.0.9
 pillow>=9.5
+numpy>=1.23
+opencv-python>=4.7
 ultralytics>=8.3
