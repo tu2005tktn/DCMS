@@ -60,7 +60,8 @@ async def lifespan(_: FastAPI):
             kind="caries", weights=Path(caries),
             min_confidence=_float("AI_CARIES_MIN_CONFIDENCE", 0.25),
             single_source_min_confidence=_float("AI_CARIES_SINGLE_SOURCE_MIN_CONFIDENCE", 0.35),
-            keep_labels=("caries_lesion",)), state["device"])]
+            keep_labels=("caries_lesion",),
+            clahe_max_side=1280), state["device"])]  # the weights were trained on this encoding
         impacted = os.environ.get("AI_IMPACTED_WEIGHTS", "").strip()
         if impacted:
             detectors.append(Detector(DetectorSettings(

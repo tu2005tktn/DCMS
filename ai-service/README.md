@@ -9,6 +9,10 @@ FastAPI service that runs YOLO dental X-ray detection for DCMS. Specification an
 Model weights are **not** in Git. Point `AI_CARIES_WEIGHTS` to an absolute path, e.g.
 `C:\Xray-AI\artifacts\detector_weights\recommended_caries_best.pt`.
 
+The caries model was trained on `[gray, CLAHE, gray]` images with the longest side at most 1280 px, so the service applies
+that encoding before inference (`clahe_max_side` in `app/main.py`). If you switch to weights trained on plain images, set it
+to `None`; with the wrong input the model misses many more lesions.
+
 ## Run locally (Windows)
 
 ```powershell
