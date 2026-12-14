@@ -40,11 +40,12 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         if (user.AccountType != "Staff") throw Error("MSG05", 403);
         var roles = AccountRoles.Effective(await users.GetRolesAsync(user));
         // Staff in an access group act through reception.* grants and assignment branches, never their role.
-        var assistant = roles.Contains(AccountRoles.ClinicAssistant) || roles.Contains(AccountRoles.ClinicOwner)
-            || (await settingsAccess.ResolveAsync(actorId, ct)).GrantDriven;
+        var state = await settingsAccess.ResolveAsync(actorId, ct);
+        var assistant = roles.Contains(AccountRoles.ClinicAssistant) || roles.Contains(AccountRoles.ClinicOwner) || state.GrantDriven;
         if (!assistant && !roles.Contains(AccountRoles.Dentist)) throw Error("MSG05", 403);
         var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct) ?? throw Error("MSG05", 403);
-        var backdate = assistant && (await users.GetClaimsAsync(user)).Any(x => x.Type == "permission" && x.Value == "reception.backdate");
+        // GBR-039: a backdated arrival needs the reception.backdate grant (owner by default) and a reason.
+        var backdate = assistant && state.Has("reception.backdate");
         return new(employee.Id, assistant, backdate);
     }
 

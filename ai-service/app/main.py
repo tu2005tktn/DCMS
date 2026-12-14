@@ -12,8 +12,9 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import numpy as np
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .detector import Detector, DetectorSettings, analyze
 
@@ -43,6 +44,34 @@ def _device() -> str:
         return wanted
     import torch
     return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def _truncated_jpeg(image: Image.Image) -> bool:
+    """libjpeg decodes a JPEG whose scan data stops early (but still ends with FFD9) without an error and
+    paints the missing blocks flat mid-gray, so the bottom of the image is exactly 128 on every channel."""
+    if image.format != "JPEG":
+        return False
+    rows = max(16, image.height // 50)
+    if image.height <= rows:
+        return False
+    bottom = np.asarray(image.crop((0, image.height - rows, image.width, image.height)))
+    return bool(bottom.size) and bool((bottom == 128).all())
+
+
+def _prepare(image: Image.Image) -> Image.Image:
+    """Turn a decoded upload into the RGB picture the browser shows and the models expect."""
+    if _truncated_jpeg(image):
+        raise HTTPException(400, "Image data is incomplete")
+    # Phones and some scanners store the picture sideways and rotate it with EXIF; browsers apply it, so must we,
+    # or the boxes come back in another coordinate system than the image the dentist sees.
+    image = ImageOps.exif_transpose(image)
+    if image.mode in ("I;16", "I;16B", "I;16L", "I;16N", "I", "F"):
+        # 16-bit grayscale (common for X-ray exports): convert("RGB") clips everything above 255 to white.
+        a = np.asarray(image, dtype=np.float64)
+        lo, hi = float(a.min()), float(a.max())
+        a = (a - lo) * (255.0 / (hi - lo)) if hi > lo else np.zeros_like(a)
+        image = Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8), "L")
+    return image.convert("RGB")
 
 
 state: dict = {"detectors": [], "device": "cpu", "error": None}
@@ -108,4 +137,4 @@ async def analyze_xray(file: UploadFile = File(...), x_api_key: str | None = Hea
         raise HTTPException(400, f"Image side exceeds {MAX_SIDE} px")
     # Sync inference in FastAPI's threadpool via a plain def would also work; run_in_threadpool keeps the loop free.
     from starlette.concurrency import run_in_threadpool
-    return await run_in_threadpool(analyze, state["detectors"], image.convert("RGB"), state["device"])
+    return await run_in_threadpool(analyze, state["detectors"], _prepare(image), state["device"])

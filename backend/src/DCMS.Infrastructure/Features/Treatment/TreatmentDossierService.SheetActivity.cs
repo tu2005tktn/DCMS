@@ -9,13 +9,15 @@ namespace DCMS.Infrastructure.Features.Treatment;
 
 public sealed partial class TreatmentDossierService
 {
+    private static readonly System.Globalization.CultureInfo ViCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
     private Task<Dictionary<Guid, ActivityDto>> SheetActivityOverridesAsync(Guid dossierId, CancellationToken ct)
         => TreatmentActivitySnapshotReader.ReadOverridesAsync(db, dossierId, ct);
 
     private async Task<(ClinicalActivity Source, ActivityDto Current)> EditableSheetActivityAsync(int actorId,
         TreatmentDossier dossier, Guid id, int expectedVersion, int expectedActivityVersion, int expectedSheetVersion, CancellationToken ct)
     {
-        if (await DentistAsync(actorId, dossier.BranchId, ct) != dossier.DentistId) throw Error("MSG05", 403);
+        await ActingDentistAsync(actorId, dossier, ct);
         if (dossier.Version != expectedVersion) throw Error("MSG41", 409);
         var source = await db.ClinicalActivities.AsNoTracking().SingleOrDefaultAsync(a => a.Id == id && a.DossierId == dossier.Id, ct) ?? throw Error("MSG42", 404);
         var overrides = await SheetActivityOverridesAsync(dossier.Id, ct);
@@ -50,6 +52,15 @@ public sealed partial class TreatmentDossierService
             // Unlike a new row, an edit asks for the discount reason only when the money changes, so correcting the
             // teeth or the note of an old row with a discount but no recorded reason stays possible.
             if (moneyChanged && discount > 0 && Clean(row.DiscountNote) == null) throw Error("MSG59");
+            // The cost after discount may not drop below what the patient already paid for this work (TREATMENT-DOSSIER-PAYMENTS).
+            if (moneyChanged)
+            {
+                var paid = (await DCMS.Infrastructure.Features.Finance.PaymentLedger.PaidByActivityAsync(db, [dossier.Id], ct))
+                    .GetValueOrDefault(source.Id);
+                if (paid > 0 && row.CostVnd - discount < paid)
+                    throw new BusinessException(409, new("PAID_AMOUNT_LOCKED",
+                        $"Chi phí sau giảm giá không được thấp hơn số đã thu của việc này ({paid.ToString("N0", ViCulture)} ₫)."));
+            }
             var after = before with { ServiceId = service.Id, ServiceNameSnapshot = service.Id == before.ServiceId ? before.ServiceNameSnapshot ?? service.Name : service.Name, Unit = service.Unit,
                 Region = Clean(TreatmentSheetRules.JoinRegions(row.Regions)), Outcome = Clean(row.Note) ?? "", PerformerId = row.DentistId,
                 AssistantId = row.AssistantId, LabWorkSnapshot = Clean(row.LabWork), PriceSnapshotVnd = price,
@@ -80,6 +91,9 @@ public sealed partial class TreatmentDossierService
             Event(dossier, actorId, "SheetActivityDeleted", new { activityId, after.SheetVersion, activity = after, before });
             if (before.PriceSnapshotVnd > 0 && !before.SheetDeleted) RecordSheetFeeCorrection(actorId, dossier, before, after);
             await DCMS.Infrastructure.Features.SystemSettings.MaterialStock.ReleaseAsync(db, activityId, ct);
+            // Deleting a work line deletes its lab order (LAB-ORDER.md); one the patient paid toward was refused above.
+            // Deleted directly, like DeleteLabOrderAsync, because EF cannot delete a row whose JSONB status history has entries.
+            await db.LabOrders.Where(x => x.ActivityId == activityId).ExecuteDeleteAsync(ct);
             await db.SaveChangesAsync(ct);
             return new ConfirmSheetActualResult(await DetailAsync(dossier, ct), after);
         }, ct);

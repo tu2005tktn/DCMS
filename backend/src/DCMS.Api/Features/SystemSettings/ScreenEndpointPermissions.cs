@@ -31,7 +31,13 @@ public static class ScreenEndpointPermissions
         if (p == "/api/system-settings/settings/audit") return Need("settings.audit.read");
         if (p.StartsWith("/api/system-settings/settings/general") || p.StartsWith("/api/system-settings/settings/patient-code-sequence")) return Need(read ? "settings.general.read" : "settings.general.manage");
         if (p.StartsWith("/api/system-settings/settings/catalogs/")) {
-            var kind = p.Split('/')[5]; if (kind.StartsWith('{')) kind = values?.GetValueOrDefault("kind") ?? "{kind}";
+            var kind = p.Split('/')[5];
+            if (kind.StartsWith('{'))
+            {
+                kind = values?.GetValueOrDefault("kind") ?? "{kind}";
+                // An unknown kind is a malformed request: let the service answer 400 MSG04 instead of 403.
+                if (values?.TryGetValue("kind", out var given) == true && given != null && !DCMS.Application.Features.SystemSettings.ReferenceKinds.All.Contains(given)) return Need("settings.read");
+            }
             return Need($"catalog.{kind}.{(read ? p.EndsWith("/export") ? "export" : "read" : p.Contains("/state") ? "deactivate" : method == "POST" ? "create" : "update")}");
         }
         if (p == "/api/finance/statistics") return Need("finance.statistics.read");
@@ -71,8 +77,12 @@ public static class ScreenEndpointPermissions
             if (p.EndsWith("/payments/advance-allocations") || p.EndsWith("/payments/no-show-forfeit"))
                 return Need("finance.payments.create");
             if (p.EndsWith("/payments/cancel-dossier"))
-                return ScreenEndpointRule.Any("treatment.dossiers.update", "finance.payments.create");
+                return ScreenEndpointRule.Any("treatment.dossiers.update");
             if (p.EndsWith("/payments/context")) return Need("finance.read");
+            // Receipts and e-invoices are finance screens: reading and re-checking need finance.read, issuing needs the payment grant.
+            if (p.Contains("/payments/receipts")) return Need("finance.read");
+            if (p.Contains("/payments/einvoices"))
+                return Need(read || p.EndsWith("/refresh") ? "finance.read" : "finance.payments.create");
             if (p.EndsWith("/payments")) return Need(read ? "finance.read" : "finance.payments.create");
             if (p.EndsWith("/sheet-items/from-item-plan")) return Need("treatment.items.create");
             if (p.EndsWith("/plan/planned-dates")) return Need("treatment.items.update");

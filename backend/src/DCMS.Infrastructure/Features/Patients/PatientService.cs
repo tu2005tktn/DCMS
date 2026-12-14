@@ -151,6 +151,8 @@ public sealed class PatientService(DcmsDbContext db, DCMS.Application.Features.S
 
     public async Task<PatientChange> UpdateAsync(int actorId, int id, UpdatePatientRequest request, CancellationToken ct)
     {
+        // Same visibility as reading: a patient the actor cannot open cannot be edited or archived either.
+        if (!await (await ScopedAsync(actorId, ct)).AnyAsync(x => x.Id == id, ct)) throw Missing();
         var patient = await db.Patients.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing();
         if (patient.IsArchived) throw new BusinessException(409, SystemMessages.Get("MSG51"));
         if (patient.Version != request.Version) throw Stale();
@@ -177,6 +179,8 @@ public sealed class PatientService(DcmsDbContext db, DCMS.Application.Features.S
     public async Task<PatientChange> ArchiveAsync(int actorId, int id, ArchivePatientRequest request, bool archive, CancellationToken ct)
     {
         var reason = Required(request.Reason, archive ? "Lý do ngừng sử dụng" : "Lý do khôi phục", PatientRules.ArchiveReasonMaxLength);
+        // Same visibility as reading: a patient the actor cannot open cannot be edited or archived either.
+        if (!await (await ScopedAsync(actorId, ct)).AnyAsync(x => x.Id == id, ct)) throw Missing();
         var patient = await db.Patients.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing();
         if (patient.Version != request.Version || patient.IsArchived == archive) throw Stale();
         var now = DateTimeOffset.UtcNow;

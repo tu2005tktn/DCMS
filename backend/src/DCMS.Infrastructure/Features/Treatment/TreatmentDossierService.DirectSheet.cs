@@ -11,8 +11,7 @@ public sealed partial class TreatmentDossierService
 {
     private async Task<TreatmentItem> EditableSheetItemAsync(int actorId, TreatmentDossier dossier, Guid itemId, int version, CancellationToken ct)
     {
-        var employee = await DentistAsync(actorId, dossier.BranchId, ct);
-        if (employee != dossier.DentistId) throw Error("MSG05", 403);
+        await ActingDentistAsync(actorId, dossier, ct);
         if (dossier.Version != version) throw Error("MSG41", 409);
         return dossier.Items.SingleOrDefault(x => x.Id == itemId) ?? throw Error("MSG42", 404);
     }
@@ -128,8 +127,8 @@ public sealed partial class TreatmentDossierService
     private async Task<ActivityDto> RecordDossierActivityAsync(int actorId, TreatmentDossier dossier, TreatmentItem? item,
         Guid activityId, DateOnly? date, string? note, bool transfer, Guid key, CancellationToken ct, string? labWork = null, SheetRow? input = null)
     {
-        var employee = await DentistAsync(actorId, dossier.BranchId, ct);
-        if (employee != dossier.DentistId || item?.ResponsibleDentistId.HasValue == true && item.ResponsibleDentistId != employee) throw Error("MSG05", 403);
+        var employee = await ActingDentistAsync(actorId, dossier, ct);
+        if (item?.ResponsibleDentistId.HasValue == true && item.ResponsibleDentistId != employee) throw Error("MSG05", 403);
         if (note?.Length > 1000) throw Error("MSG04");
         if (item == null && input == null) throw Error("MSG04");
         var service = input == null ? null : await db.Set<SchedulingService>().AsNoTracking()

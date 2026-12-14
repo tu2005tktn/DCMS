@@ -15,6 +15,8 @@ const displayTime = (value: string) => new Intl.DateTimeFormat('vi-VN', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh',
 }).format(new Date(value));
 
+type CreateContext = { dentistId: number; branches: { id: number; name: string }[]; dentists?: { id: number; name: string; branchId: number }[] | null };
+
 export default function DossierList({ patientId, visitId, initialDossierId, sourceVisitVersion, branchId: contextBranchId,
   patientName, patientCode, patientAge }: { patientId: number; visitId?: string; initialDossierId?: string; diagnosis?: string | null;
   branchId?: number; dentistId?: number; sourceVisitVersion?: number; patientName?: string; patientCode?: string; patientAge?: number | null }) {
@@ -41,7 +43,9 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
   // Cancelling cannot be undone, so it is confirmed first instead of running straight from the status menu.
   const [cancelTarget, setCancelTarget] = useState<DossierListItem | null>(null);
   const [consentId, setConsentId] = useState<string | null>(null);
-  const [createContext,setCreateContext] = useState<{dentistId:number;branches:{id:number;name:string}[]} | null>(null);
+  // dentists comes only for a non-dentist in an access group, who creates the dossier for a dentist of the branch.
+  const [createContext,setCreateContext] = useState<CreateContext | null>(null);
+  const [dentistChoice,setDentistChoice] = useState<number>();
   const [branchId,setBranchId] = useState<number>();
   const [unsaved,setUnsaved] = useState(false);
   const [contextRetry,setContextRetry]=useState(0);
@@ -95,7 +99,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
 
   useEffect(() => {
     if (!canUse || !canCreate) { setCreateContext(null); return; } let active=true; setCreateContext(null);
-    void api<{dentistId:number;branches:{id:number;name:string}[]}>(`/api/patients/${patientId}/dossiers/create-context`).then(value=>{
+    void api<CreateContext>(`/api/patients/${patientId}/dossiers/create-context`).then(value=>{
       if (active) { setCreateContext(value); setBranchId(previous => value.branches.some(b=>b.id===previous) ? previous : contextBranchId && value.branches.some(b=>b.id===contextBranchId) ? contextBranchId : value.branches.length===1 ? value.branches[0].id : undefined); }
     }).catch(e=>{if(active)setSaveError(e.message);});
     return ()=>{active=false;};
@@ -104,7 +108,7 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
     if (sending.current || !branchId) return;
     if (unsaved && !window.confirm('Bỏ các thay đổi chưa lưu để tạo phiếu mới?')) return;
     sending.current=true; setBusy(true); setSaveError(null);
-    const body={branchId,...(visitId && sourceVisitVersion ? {sourceVisitId:visitId,expectedSourceVisitVersion:sourceVisitVersion}:{})};
+    const body={branchId,...(visitId && sourceVisitVersion ? {sourceVisitId:visitId,expectedSourceVisitVersion:sourceVisitVersion}:{}),...(createContext?.dentists && dentistChoice ? {dentistId:dentistChoice}:{})};
     const payload=JSON.stringify(body); if(createPayload.current!==payload){createPayload.current=payload;createKey.current=crypto.randomUUID();}
     try {
       const result=await api<TreatmentChange>(`/api/patients/${patientId}/dossiers/quick`,{method:'POST',body:JSON.stringify({...body,requestKey:createKey.current})});
@@ -220,8 +224,10 @@ export default function DossierList({ patientId, visitId, initialDossierId, sour
         {page.total > page.page * page.pageSize && <Button onClick={() => setPageNumber(value => value + 1)}>Xem thêm phiếu</Button>}
         {page.page > 1 && <Button onClick={() => setPageNumber(value => value - 1)}>Trang trước</Button>}</>}
     <div className="treatment-sheet-create-row">
-      <label>Chi nhánh <Select aria-label="Chi nhánh tạo phiếu" style={{minWidth:200}} value={branchId} disabled={busy || !!contextBranchId} placeholder="Chọn chi nhánh" options={createContext?.branches.map(x=>({value:x.id,label:x.name})) ?? []} onChange={setBranchId}/></label>
-      <Button className="treatment-sheet-create" aria-label="Tạo phiếu mới" loading={busy} disabled={!has('treatment.dossiers.create') || !branchId || !createContext?.branches.length} onClick={()=>void create()}>+ TẠO PHIẾU MỚI</Button>
+      <label>Chi nhánh <Select aria-label="Chi nhánh tạo phiếu" style={{minWidth:200}} value={branchId} disabled={busy || !!contextBranchId} placeholder="Chọn chi nhánh" options={createContext?.branches.map(x=>({value:x.id,label:x.name})) ?? []} onChange={value=>{setBranchId(value);setDentistChoice(undefined);}}/></label>
+      {createContext?.dentists && <label>Bác sĩ phụ trách <Select aria-label="Bác sĩ phụ trách phiếu" style={{minWidth:200}} allowClear value={dentistChoice} disabled={busy || !branchId}
+        placeholder={visitId ? 'Bác sĩ của lượt khám' : 'Chọn bác sĩ'} options={createContext.dentists.filter(x=>x.branchId===branchId).map(x=>({value:x.id,label:x.name}))} onChange={setDentistChoice}/></label>}
+      <Button className="treatment-sheet-create" aria-label="Tạo phiếu mới" loading={busy} disabled={!has('treatment.dossiers.create') || !branchId || !createContext?.branches.length || (!!createContext?.dentists && !visitId && !dentistChoice)} onClick={()=>void create()}>+ TẠO PHIẾU MỚI</Button>
       {saveError && <Alert type="error" message={saveError} action={<Button onClick={()=>createContext && branchId ? void create() : setContextRetry(v=>v+1)}>Thử lại</Button>}/>}
       {optionsError && <Alert type="error" message={optionsError}/>}
     </div>

@@ -3,9 +3,12 @@ using System.Text.Json;
 
 namespace DCMS.Application.Features.Treatment;
 
-public sealed record QuickDossierRequest(int BranchId, Guid RequestKey, Guid? SourceVisitId = null, int? ExpectedSourceVisitVersion = null);
+// DentistId: only for a non-dentist in an access group, who creates the dossier for a dentist of the branch (default: the source visit's dentist).
+public sealed record QuickDossierRequest(int BranchId, Guid RequestKey, Guid? SourceVisitId = null, int? ExpectedSourceVisitVersion = null, int? DentistId = null);
 public sealed record DossierCreateBranch(int Id, string Name);
-public sealed record DossierCreateContext(int DentistId, IReadOnlyList<DossierCreateBranch> Branches);
+public sealed record DossierCreateDentist(int Id, string Name, int BranchId);
+// Dentists is filled only for a non-dentist in an access group, who must pick the dossier's dentist.
+public sealed record DossierCreateContext(int DentistId, IReadOnlyList<DossierCreateBranch> Branches, IReadOnlyList<DossierCreateDentist>? Dentists = null);
 
 public sealed record CreateDossierRequest(int BranchId, int DentistId, string? Diagnosis, string? Note,
     DateOnly? StartedOn, Guid RequestKey, Guid? SourceVisitId = null, int? ExpectedSourceVisitVersion = null);

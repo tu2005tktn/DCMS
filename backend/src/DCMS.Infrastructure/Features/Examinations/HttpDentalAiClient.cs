@@ -33,12 +33,18 @@ public sealed class HttpDentalAiClient(IHttpClientFactory factory, IConfiguratio
         Response? body;
         try {
             using var response = await client.SendAsync(request, timeout.Token);
-            if (!response.IsSuccessStatusCode) throw new DentalAiUnavailableException($"Dịch vụ AI trả lỗi {(int)response.StatusCode}.", userReason: "Dịch vụ AI đang gặp lỗi.");
+            if (!response.IsSuccessStatusCode) throw new DentalAiUnavailableException($"Dịch vụ AI trả lỗi {(int)response.StatusCode}.",
+                userReason: (int)response.StatusCode is 400 or 413
+                    // ai-service answers 400/413 for an image it cannot read in full (damaged, cut short, too large).
+                    ? "Dịch vụ AI không đọc được ảnh này (ảnh hỏng, thiếu dữ liệu hoặc quá lớn); hãy tải lên lại ảnh gốc."
+                    : "Dịch vụ AI đang gặp lỗi.");
             body = await response.Content.ReadFromJsonAsync<Response>(new JsonSerializerOptions(JsonSerializerDefaults.Web), timeout.Token);
         } catch (OperationCanceledException e) when (!ct.IsCancellationRequested) {
             throw new DentalAiUnavailableException("Dịch vụ AI phản hồi quá thời gian.", e);
-        } catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException) {
+        } catch (HttpRequestException e) {
             throw new DentalAiUnavailableException("Không kết nối được dịch vụ AI.", e);
+        } catch (Exception e) when (e is JsonException or NotSupportedException) {
+            throw new DentalAiUnavailableException("Dịch vụ AI trả dữ liệu không hợp lệ.", e);
         }
         if (body?.Models is not { Length: > 0 } || body.Image is null || body.Findings is null || body.Image.Width <= 0 || body.Image.Height <= 0)
             throw new DentalAiUnavailableException("Dịch vụ AI trả dữ liệu không hợp lệ.");

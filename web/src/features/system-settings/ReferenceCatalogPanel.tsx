@@ -1,4 +1,4 @@
-import { Alert, Button, Drawer, Empty, Form, Input, Menu, Modal, Segmented, Space, Table, Tag, Timeline, Typography, message } from 'antd';
+import { Alert, Button, Drawer, Empty, Form, Input, Menu, Modal, Result, Segmented, Space, Table, Tag, Timeline, Typography, message } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../services/api';
 import { useAuth } from '../authentication/AuthContext';
@@ -121,6 +121,8 @@ export default function ReferenceCatalogPanel({ initialKind }: { initialKind?: K
     catch (e) { setHistory({ entry, items: [], error: errorMessage(e) }); }
   }
 
+  if (!allowedKinds.length) return <Result status="403" title="Bạn không có quyền xem danh mục này." />;
+
   return <div className="reference-catalogs">
     {toastContext}
     <Menu className="reference-catalogs-menu" mode="inline" selectedKeys={[kind]} onClick={e => selectKind(e.key as Kind)}
@@ -136,17 +138,17 @@ export default function ReferenceCatalogPanel({ initialKind }: { initialKind?: K
         {can(kind, 'create') && <Button type="primary" onClick={() => open()}>Thêm mới</Button>}
       </div>
       {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => setRevision(v => v + 1)}>Thử lại</Button>} />}
-      <Table<Entry> rowKey="id" loading={loading} dataSource={data?.items ?? []} scroll={{ x: 760 }}
+      <Table<Entry> rowKey="id" loading={loading} dataSource={data?.items ?? []} scroll={{ x: 'max-content' }} tableLayout="fixed"
         locale={{ emptyText: <Empty description={query ? 'Không có kết quả phù hợp.' : 'Danh mục chưa có mục nào.'} /> }}
         pagination={{ current: page, pageSize: size, total: data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [20, 50, 100],
           onChange: (p, s) => { setPage(s !== size ? 1 : p); setSize(s); } }}
         columns={[
-          { title: meta.codeLabel, dataIndex: 'code', width: 140, render: (v: string | null) => v ?? '—' },
-          { title: 'Tên', dataIndex: 'name', render: (v: string, row) => <>{v}{row.reserved && <Tag className="general-settings-tag">Hệ thống</Tag>}</> },
-          { title: 'Mô tả', dataIndex: 'description', ellipsis: true, render: (v: string | null) => v ?? '—' },
+          { title: meta.codeLabel, dataIndex: 'code', width: 120, render: (v: string | null) => v ?? '—' },
+          { title: 'Tên', dataIndex: 'name', width: 220, render: (v: string, row) => <>{v}{row.reserved && <Tag className="general-settings-tag">Hệ thống</Tag>}</> },
+          { title: 'Mô tả', dataIndex: 'description', width: 240, ellipsis: true, render: (v: string | null) => v ?? '—' },
           ...(patientKinds.includes(kind) ? [{ title: 'Số hồ sơ', dataIndex: 'patientCount', width: 100, align: 'right' as const }] : []),
           { title: 'Trạng thái', dataIndex: 'active', width: 120, render: (v: boolean) => v ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng dùng</Tag> },
-          { title: 'Thao tác', key: 'actions', width: 250, render: (_, row) => <Space wrap>
+          { title: 'Thao tác', key: 'actions', width: 250, fixed: 'right' as const, render: (_, row) => <Space wrap>
             {can(kind, 'update') && <Button size="small" aria-label={`Sửa ${row.name}`} onClick={() => open(row)}>Sửa</Button>}
             {can(kind, 'deactivate') && !(row.reserved && row.active) && <Button size="small" danger={row.active} disabled={busy} onClick={() => void previewState(row)}>{row.active ? 'Ngừng dùng' : 'Khôi phục'}</Button>}
             <Button size="small" type="link" onClick={() => void openHistory(row)}>Lịch sử</Button>

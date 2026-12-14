@@ -76,6 +76,7 @@ public sealed partial class AccountService(DcmsDbContext db, UserManager<Applica
         if (request.Password.Length > 256) Invalid("Mật khẩu");
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await RequireAdminAsync(actorId, ct);
+        await GuardPrivilegedAsync(actorId, request.Roles, ct);
         await CheckUserNameAsync(request.UserName, null, ct);
         var normalizedCode = request.EmployeeCode.Trim().ToUpperInvariant();
         if (await db.Employees.AnyAsync(x => x.EmployeeCode == normalizedCode, ct))
@@ -115,6 +116,12 @@ public sealed partial class AccountService(DcmsDbContext db, UserManager<Applica
         await CheckContactsAsync(request.Email, request.Phone, id, ct);
         var employee = await db.Employees.SingleAsync(x => x.AccountId == id, ct);
         var oldRoles = await users.GetRolesAsync(user);
+        // GBR-006: nobody raises (or drops) their own role, and privileged accounts are only touched by a peer.
+        if (id == actorId && !oldRoles.ToHashSet().SetEquals(request.Roles)) Forbidden();
+        await GuardPrivilegedAsync(actorId, oldRoles.Union(request.Roles), ct);
+        if (user.IsActive && oldRoles.Contains(AccountRoles.ClinicOwner) && !request.Roles.Contains(AccountRoles.ClinicOwner))
+            await KeepAnOwnerAsync(id, ct);
+        await KeepGroupRoleAsync(id, request.Roles, ct);
         var before = Map(user, oldRoles, employee.EmployeeCode);
         user.UserName = request.UserName.Trim();
         user.FullName = request.FullName.Trim();
@@ -144,6 +151,9 @@ public sealed partial class AccountService(DcmsDbContext db, UserManager<Applica
         var user = await GetAsync(id, ct);
         CheckVersion(user, request.Version);
         var roles = await users.GetRolesAsync(user);
+        if (id == actorId) Forbidden();   // locking or unlocking yourself is never allowed
+        await GuardPrivilegedAsync(actorId, roles, ct);
+        if (request.Locked && user.IsActive && roles.Contains(AccountRoles.ClinicOwner)) await KeepAnOwnerAsync(id, ct);
         var employeeCode = await db.Employees.Where(x => x.AccountId == id).Select(x => x.EmployeeCode).SingleOrDefaultAsync(ct);
         var before = Map(user, roles, employeeCode);
         user.IsActive = !request.Locked;
@@ -205,6 +215,48 @@ public sealed partial class AccountService(DcmsDbContext db, UserManager<Applica
         // Staff in an access group act through their accounts.* grants, never their role.
         var state = actor!.AccountType == "Staff" ? await access.ResolveAsync(actorId, ct) : null;
         if (state is { GrantDriven: true } ? !state.Permissions.Any(x => x.StartsWith("accounts.")) : !await users.IsInRoleAsync(actor!, AccountRoles.Admin)) Forbidden();
+    }
+
+    // Admin and Clinic Owner accounts are privileged: only an Admin, or someone who already holds that role,
+    // may give it, take it away, or edit or lock an account that has it. An accounts.* grant alone is not enough.
+    private static readonly string[] PrivilegedRoles = [AccountRoles.Admin, AccountRoles.ClinicOwner];
+
+    private async Task GuardPrivilegedAsync(int actorId, IEnumerable<string> roles, CancellationToken ct)
+    {
+        var touched = roles.Intersect(PrivilegedRoles).ToArray();
+        if (touched.Length == 0) return;
+        var actor = await db.Users.AsNoTracking().SingleAsync(x => x.Id == actorId, ct);
+        var own = await users.GetRolesAsync(actor);
+        if (!own.Contains(AccountRoles.Admin) && touched.Any(x => !own.Contains(x))) Forbidden();
+    }
+
+    // An access group only works while the staff member holds its base role; dropping that role would silently
+    // leave them with no permission at all, so the group must be changed first (system test 13/12/2026).
+    private async Task KeepGroupRoleAsync(int id, string[] roles, CancellationToken ct)
+    {
+        var effective = AccountRoles.Effective(roles);
+        if (effective.Contains(AccountRoles.ClinicOwner)) return;   // the owner does not use access groups
+        var group = await (from a in db.Set<DCMS.Domain.Features.SystemSettings.StaffAccessAssignment>().AsNoTracking()
+                           join g in db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>().AsNoTracking() on a.GroupId equals g.Id
+                           where a.AccountId == id && g.Active
+                           select new { g.Name, g.BaseRole }).SingleOrDefaultAsync(ct);
+        if (group == null || effective.Contains(group.BaseRole)) return;
+        throw new BusinessException(409, new SystemMessage("ACCOUNT_GROUP_ROLE",
+            $"Nhân viên đang thuộc nhóm quyền \"{group.Name}\" có vai trò nền {RoleLabel(group.BaseRole)}. Hãy chuyển nhân viên sang nhóm quyền phù hợp trước khi bỏ vai trò này."));
+    }
+
+    private static string RoleLabel(string role) => role switch
+    {
+        AccountRoles.Dentist => "Nha sĩ", AccountRoles.ClinicAssistant => "Trợ lý phòng khám",
+        AccountRoles.Admin => "Quản trị viên", AccountRoles.ClinicOwner => "Chủ phòng khám", _ => role
+    };
+
+    private async Task KeepAnOwnerAsync(int id, CancellationToken ct)
+    {
+        var owners = await users.GetUsersInRoleAsync(AccountRoles.ClinicOwner);
+        if (!owners.Any(x => x.Id != id && x.IsActive))
+            throw new BusinessException(409, new SystemMessage("ACCOUNT_LAST_OWNER",
+                "Phòng khám cần ít nhất một Chủ phòng khám đang hoạt động. Vui lòng gán vai trò này cho người khác trước."));
     }
 
     private async Task<ApplicationUser> GetAsync(int id, CancellationToken ct) =>

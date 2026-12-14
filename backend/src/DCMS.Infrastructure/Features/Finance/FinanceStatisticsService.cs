@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DCMS.Infrastructure.Features.Finance;
 
-public sealed class FinanceStatisticsService(DcmsDbContext db) : IFinanceStatisticsService
+public sealed class FinanceStatisticsService(DcmsDbContext db, DCMS.Application.Features.SystemSettings.ISettingsAccess access) : IFinanceStatisticsService
 {
     private static readonly JsonSerializerOptions SnapshotJson = new(JsonSerializerDefaults.Web);
     private sealed record ActivitySheetSnapshot(Guid ActivityId, int SheetVersion, ActivityDto Activity);
@@ -23,13 +23,24 @@ public sealed class FinanceStatisticsService(DcmsDbContext db) : IFinanceStatist
         if (from > to || branchId is < 1)
             throw new BusinessException(400, SystemMessages.Get("MSG101"));
 
+        // Staff granted the screen through an access group only see the branches of that group,
+        // so an empty filter means "my branches", never the whole clinic. null = every branch (owner).
+        var state = await access.ResolveAsync(user.Id, ct);
+        int[]? branches = branchId is { } one ? [one] : null;
+        if (state.GrantDriven)
+        {
+            if (branchId is { } chosen && !state.BranchIds.Contains(chosen))
+                throw new BusinessException(403, SystemMessages.Get("MSG05"));
+            branches ??= state.BranchIds;
+        }
+
         var dossiers = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.State != "Deleted" && (!branchId.HasValue || x.BranchId == branchId)
+            .Where(x => x.State != "Deleted" && (branches == null || branches.Contains(x.BranchId))
                 && (!from.HasValue || x.StartedOn >= from) && (!to.HasValue || x.StartedOn <= to))
             .Select(x => new { x.Id, x.Code, x.PatientId, x.StartedOn, x.State, x.Version }).ToArrayAsync(ct);
 
         var deletedDossiers = await db.TreatmentDossiers.AsNoTracking()
-            .Where(x => x.State == "Deleted" && (!branchId.HasValue || x.BranchId == branchId)
+            .Where(x => x.State == "Deleted" && (branches == null || branches.Contains(x.BranchId))
                 && (!from.HasValue || x.StartedOn >= from) && (!to.HasValue || x.StartedOn <= to))
             .Select(x => new { x.Id, x.Code, x.PatientId, x.StartedOn }).ToArrayAsync(ct);
 

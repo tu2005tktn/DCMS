@@ -27,7 +27,12 @@
 .reference-catalogs--single { grid-template-columns: minmax(0, 1fr); }
 .reference-catalogs-menu { border-inline-end: none !important; }
 .reference-catalogs-body { min-width: 0; }
-@media (max-width: 768px) { .reference-catalogs { grid-template-columns: minmax(0, 1fr); } }
+/* Under 1600px the settings nav and this menu leave the table too narrow (Tên squeezed to ~75px): put the catalog menu above the table as a wrapping row. */
+@media (max-width: 1600px) {
+  .reference-catalogs { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .reference-catalogs-menu.ant-menu-inline { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #f0f0f0; padding-bottom: 8px; }
+  .reference-catalogs-menu.ant-menu-inline > .ant-menu-item { width: auto; margin: 0; padding-inline: 12px !important; }
+}
 
 /* DCMS-132 settings history: before/after side by side, stacked on narrow screens. */
 .settings-audit-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }

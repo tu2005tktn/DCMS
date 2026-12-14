@@ -37,7 +37,7 @@ export default function LabWorkPage() {
   const [status, setStatus] = useState<string>(), [q, setQ] = useState(''), [search, setSearch] = useState(''), [lab, setLab] = useState<string>(), [dentist, setDentist] = useState<number>();
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [page, setPage] = useState(1), [pageSize, setPageSize] = useState(20), [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<Page>(), [error, setError] = useState<string>(), [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState<Item>(), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [actionError, setActionError] = useState<string>();
+  const [open, setOpen] = useState<Item>(), [busy, setBusy] = useState(false), [actionError, setActionError] = useState<string>();
   const [editing, setEditing] = useState(false);
   const canPickBranch = useCanPickBranch();
   const [branch, setBranch] = useState<number>();
@@ -68,12 +68,12 @@ export default function LabWorkPage() {
     if (data) setOpen(current => data.items.find(item => item.id === current?.id) ?? current);
   }, [data]);
 
-  function show(item: Item) { setOpen(item); setNote(''); setActionError(undefined); }
+  function show(item: Item) { setOpen(item); setActionError(undefined); }
   async function move(item: Item, target: Status) {
     setBusy(true); setActionError(undefined);
     try {
-      const updated = await api<Item>(`/api/lab-orders/${item.id}/status`, { method: 'PUT', body: JSON.stringify({ status: target, expectedVersion: item.version, note: note.trim() || null }) });
-      setOpen(updated); setNote(''); setAttempt(a => a + 1);
+      const updated = await api<Item>(`/api/lab-orders/${item.id}/status`, { method: 'PUT', body: JSON.stringify({ status: target, expectedVersion: item.version, note: null }) });
+      setOpen(updated); setAttempt(a => a + 1);
     } catch (e) {
       setActionError(message(e));
       if (e instanceof ApiError && e.status === 409) setAttempt(a => a + 1);
@@ -133,7 +133,6 @@ export default function LabWorkPage() {
           <Button onClick={() => setEditing(true)}>{canManage ? 'Sửa phiếu' : 'Xem phiếu đầy đủ'}</Button>
         </div>
         {canTrack ? <div className="lab-work-actions">
-          <Input.TextArea aria-label="Ghi chú đổi trạng thái" placeholder="Ghi chú (không bắt buộc)" maxLength={300} rows={2} value={note} onChange={e => setNote(e.target.value)} />
           <div>{next[open.status].map(s => <Button key={s} type={s === 'Rework' ? 'default' : 'primary'} danger={s === 'Rework'} loading={busy} disabled={busy} onClick={() => void move(open, s)}>{actionLabels[s]}</Button>)}</div>
         </div> : null}
         {actionError ? <Alert type="error" showIcon message={actionError} /> : null}

@@ -78,7 +78,11 @@ public sealed class ServicePriceService(DcmsDbContext db, UserManager<Applicatio
     {
         if (request.RequestKey == Guid.Empty || request.ReferenceUnitPriceVnd < 0 || request.ExpectedVersion < 1)
             throw Error("MSG04", 400);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (request.ReferenceUnitPriceVnd > DCMS.Domain.Features.SystemSettings.CatalogRules.MaxPriceVnd)
+            throw new BusinessException(400, SystemMessages.Get("MSG04", "Đơn giá tham chiếu") with { Field = "referenceUnitPriceVnd" });
+        // The advisory lock below already serializes saves of one service. Read Committed keeps a sign-in that
+        // updates the actor's USER_ACCOUNT row (FK of the receipt) from failing this save with 40001.
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({(long)serviceId + 905000L})", ct);
         var service = await db.Set<SchedulingService>().SingleOrDefaultAsync(x => x.Id == serviceId, ct)
             ?? throw Error("MSG42", 404);

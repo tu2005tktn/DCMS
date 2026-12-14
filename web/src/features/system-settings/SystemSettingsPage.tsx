@@ -21,6 +21,7 @@ type Row = { id: string; name: string; version: number; categoryId?: string; cat
 type Page = { items: Row[]; total: number; page: number; pageSize: number };
 type Values = { name: string; categoryId?: string; usageUnit?: string };
 const base = '/api/system-settings';
+const referenceKinds = ['diagnoses', 'patient-sources', 'occupations', 'intake-history', 'care-types', 'expense-categories', 'customer-groups'];
 
 async function allCategories() {
   const result: Row[] = [];
@@ -67,8 +68,9 @@ export default function SystemSettingsPage() {
       ? [{ key: 'general', label: 'Thiết lập chung', children: <GeneralSettingsPanel onDirtyChange={v => { dirty.current = v; }} /> }]
       : []),
 
-    // 2. diagnoses
-    ...(has('catalog.diagnoses.read') || has('settings.read')
+    // 2. diagnoses: the card opens every reference catalog the user can read (ReferenceCatalogPanel menu).
+    // settings.read alone opens the settings shell, not a catalog, so it must not show this card.
+    ...(referenceKinds.some(k => has(`catalog.${k}.read`))
       ? [{ key: 'diagnoses', label: 'Chẩn đoán / Tên bệnh', children: <ReferenceCatalogPanel initialKind="diagnoses" /> }]
       : []),
 

@@ -55,11 +55,14 @@ public interface IMailSender
 /// </summary>
 public sealed class SmtpMailSender(IOptions<SmtpSettings> options) : IMailSender
 {
+    // Per network operation. MailKit waits 120 s by default, and the user's request waits with it.
+    private const int TimeoutMilliseconds = 15_000;
+
     public async Task SendAsync(MailMessage message, CancellationToken ct)
     {
         var settings = options.Value;
         using var mime = ToMimeMessage(message, settings);
-        using var client = new MailKit.Net.Smtp.SmtpClient();
+        using var client = new MailKit.Net.Smtp.SmtpClient { Timeout = TimeoutMilliseconds };
         try
         {
             await client.ConnectAsync(settings.Host, settings.Port, settings.SocketOptions, ct);
@@ -69,8 +72,10 @@ public sealed class SmtpMailSender(IOptions<SmtpSettings> options) : IMailSender
         }
         finally
         {
-            // Never leave an authenticated session open; DisconnectAsync is safe on a never-connected client.
-            if (client.IsConnected) await client.DisconnectAsync(quit: true, ct);
+            // Never leave an authenticated session open. A failing goodbye must not turn an accepted message
+            // into a failed send; disposing the client closes the socket anyway.
+            try { if (client.IsConnected) await client.DisconnectAsync(quit: true, ct); }
+            catch (Exception) { }
         }
     }
 
@@ -137,16 +142,9 @@ public sealed class SmtpContactDeliveryAdapter(
         {
             await sender.SendAsync(message, ct);
         }
-        // SmtpException stays on the list because the seam is still System.Net.Mail: a transport behind that
-        // seam may raise it, and the unit tests stub the seam with it. The MailKit types below are the real
-        // hierarchy in MailKit 4.18: ProtocolException covers SmtpProtocolException, CommandException covers
-        // SmtpCommandException, and Security.AuthenticationException (which derives from System.Exception, not
-        // from System.Security.Authentication.AuthenticationException) is what a wrong App Password raises.
-        // ServiceNotConnected/ServiceNotAuthenticated derive from InvalidOperationException and are covered by it.
-        catch (Exception ex) when (ex is SmtpException or IOException or InvalidOperationException
-            or MailKit.ProtocolException or MailKit.CommandException
-            or MailKit.Security.AuthenticationException or MailKit.Security.SslHandshakeException
-            or System.Net.Sockets.SocketException)
+        // Any transport error is a failed delivery. MailKit's exceptions share no base type (TimeoutException and
+        // NotSupportedException are among them), so a list of types would let some escape as a server error.
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // Only the failure type is logged; the code and the message body stay out of the log.
             logger.LogWarning("Recovery email delivery failed for account {AccountId}: {ExceptionType}", accountId, ex.GetType().Name);

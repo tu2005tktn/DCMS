@@ -57,7 +57,8 @@ export default function CommercialTreatmentPage() {
       okButtonProps={{ loading: busy }} onOk={() => priceForm.submit()} onCancel={() => !busy && setPriceEditing(null)}>
       <Form form={priceForm} layout="vertical" onFinish={values => void savePrice(values)}>
         <Form.Item name="unit" label="Đơn vị dịch vụ"><Select options={['lần','răng','hàm','gói','g','ml'].map(v => ({ value: v, label: v }))} /></Form.Item>
-        <Form.Item name="referenceUnitPriceVnd" label="Giá tham chiếu mỗi đơn vị (VND)">
+        <Form.Item name="referenceUnitPriceVnd" label="Giá tham chiếu mỗi đơn vị (VND)"
+          rules={[{ type: 'number', max: 1_000_000_000_000, message: 'Giá tham chiếu tối đa 1.000 tỷ đồng.' }]}>
           <InputNumber<number> min={0} precision={0} decimalSeparator="," className="treatment-number-full"
             formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
             parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} /></Form.Item>
