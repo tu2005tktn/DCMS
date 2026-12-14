@@ -58,42 +58,26 @@ public sealed class AppointmentNotificationDispatcher(
                 item.DispatchedAt = clock.GetUtcNow(); await db.SaveChangesAsync(ct); processed++; continue;
             }
 
-            await SupersedeRemindersAsync(appointment.Id, ct);
-            var cancelled = item.EventType.Contains("cancel", StringComparison.OrdinalIgnoreCase)
-                || appointment.Status == AppointmentStatuses.Cancelled;
-            var noShow = item.EventType.Equals("appointment.no_show", StringComparison.OrdinalIgnoreCase) || appointment.Status == AppointmentStatuses.NoShow;
-            if (!cancelled && !noShow && appointment.Status == AppointmentStatuses.Confirmed)
-                await ScheduleRemindersAsync(appointment, ct);
+            // The patient sending or withdrawing a support request changes nothing on the booking: no booking notice,
+            // and its reminders stay as they are.
+            if (item.EventType.StartsWith("appointment.support_", StringComparison.OrdinalIgnoreCase))
+            {
+                item.DispatchedAt = clock.GetUtcNow(); await db.SaveChangesAsync(ct); processed++; continue;
+            }
+
+            // Several events of one booking can wait in the same batch, so reminders follow the booking as it is now
+            // while each notice describes its own event.
+            var recipients = await RecipientsAsync(appointment, ct);
+            SyncReminders(appointment, recipients);
 
             if (item.EventType.Equals("appointment.attendance", StringComparison.OrdinalIgnoreCase))
             {
                 item.DispatchedAt = clock.GetUtcNow(); await db.SaveChangesAsync(ct); processed++; continue;
             }
 
-            var recipients = await RecipientsAsync(appointment, ct);
             if (recipients.Count > 0)
             {
-                var restored = item.EventType.Equals("appointment.no_show_undone", StringComparison.OrdinalIgnoreCase);
-                var kind = noShow || restored ? NotificationKind.NoShow : cancelled ? NotificationKind.AppointmentCancelled
-                    : item.EventType.Contains("resched", StringComparison.OrdinalIgnoreCase)
-                        ? NotificationKind.AppointmentRescheduled : NotificationKind.AppointmentBooked;
-                var when = appointment.StartAt.ToOffset(ClinicTime.Offset)
-                    .ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
-                var title = kind switch
-                {
-                    NotificationKind.NoShow => "Khách không tới",
-                    NotificationKind.AppointmentCancelled => "Lịch hẹn đã huỷ",
-                    NotificationKind.AppointmentRescheduled => "Lịch hẹn đã đổi",
-                    _ => "Đặt lịch thành công"
-                };
-                if (restored) title = "Đã đính chính vắng mặt";
-                var body = restored ? $"Lịch hẹn vào {when} không còn bị ghi nhận khách không tới."
-                    : kind == NotificationKind.NoShow ? $"Lịch hẹn vào {when} đã ghi nhận khách không tới."
-                    : kind == NotificationKind.AppointmentCancelled
-                    ? $"Lịch hẹn vào {when} đã được huỷ."
-                    : kind == NotificationKind.AppointmentRescheduled
-                    ? $"Lịch hẹn của bạn đã được đổi sang {when}."
-                    : $"Lịch hẹn của bạn vào {when}.";
+                var (kind, title, body) = Notice(item, appointment);
                 foreach (var accountId in recipients)
                     await notifications.CreateAsync(accountId, appointment.BranchId, kind,
                         title, body, appointment.Id.ToString(), null, $"/appointments/{appointment.Code}",
@@ -169,15 +153,49 @@ public sealed class AppointmentNotificationDispatcher(
         return processed;
     }
 
-    private async Task SupersedeRemindersAsync(Guid appointmentId, CancellationToken ct)
+    // The notice of one outbox event, from the event type and the time it carries (falls back to the booking's time).
+    private static (NotificationKind Kind, string Title, string Body) Notice(AppointmentOutboxEvent item, Appointment appointment)
     {
-        var owner = await db.Appointments.SingleAsync(x => x.Id == appointmentId, ct);
-        foreach (var reminder in owner.Reminders.Where(x => x.Status is "Pending" or "Retrying")) reminder.Status = "Superseded";
+        var type = item.EventType;
+        string When(params string[] names) => (EventTime(item.PayloadJson, names) ?? appointment.StartAt)
+            .ToOffset(ClinicTime.Offset).ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
+        if (type.Equals("appointment.no_show_undone", StringComparison.OrdinalIgnoreCase))
+            return (NotificationKind.NoShow, "Đã đính chính vắng mặt", $"Lịch hẹn vào {When("startAt")} không còn bị ghi nhận khách không tới.");
+        if (type.Equals("appointment.no_show", StringComparison.OrdinalIgnoreCase))
+            return (NotificationKind.NoShow, "Khách không tới", $"Lịch hẹn vào {When("startAt")} đã ghi nhận khách không tới.");
+        if (type.Contains("cancel", StringComparison.OrdinalIgnoreCase))
+            return (NotificationKind.AppointmentCancelled, "Lịch hẹn đã huỷ", $"Lịch hẹn vào {When("oldStart", "startAt")} đã được huỷ.");
+        if (type.Contains("resched", StringComparison.OrdinalIgnoreCase))
+            return (NotificationKind.AppointmentRescheduled, "Lịch hẹn đã đổi", $"Lịch hẹn của bạn đã được đổi sang {When("newStart")}.");
+        return (NotificationKind.AppointmentBooked, "Đặt lịch thành công", $"Lịch hẹn của bạn vào {When("startAt")}.");
     }
 
-    private async Task ScheduleRemindersAsync(Appointment appointment, CancellationToken ct)
+    private static DateTimeOffset? EventTime(string payloadJson, string[] names)
     {
-        var recipients = await RecipientsAsync(appointment, ct);
+        if (string.IsNullOrWhiteSpace(payloadJson)) return null;
+        try
+        {
+            using var payload = JsonDocument.Parse(payloadJson);
+            if (payload.RootElement.ValueKind != JsonValueKind.Object) return null;
+            foreach (var name in names)
+                foreach (var property in payload.RootElement.EnumerateObject())
+                    if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                        && property.Value.ValueKind == JsonValueKind.String && property.Value.TryGetDateTimeOffset(out var value))
+                        return value;
+        }
+        catch (JsonException) { }
+        return null;
+    }
+
+    // Reminders of the booking as it is now: only a confirmed booking keeps them, one per current version, lead time and
+    // recipient. Older versions and recipients no longer linked are superseded; reminders already sent stay sent.
+    private void SyncReminders(Appointment appointment, IReadOnlyCollection<int> recipients)
+    {
+        var active = appointment.Status == AppointmentStatuses.Confirmed;
+        foreach (var reminder in appointment.Reminders.Where(x => x.Status is "Pending" or "Retrying"))
+            if (!active || reminder.AppointmentVersion != appointment.Version || !recipients.Contains(reminder.AccountId))
+                reminder.Status = "Superseded";
+        if (!active) return;
         foreach (var lead in ReminderMinutes)
         {
             var dueAt = appointment.StartAt.AddMinutes(-lead);
@@ -185,9 +203,8 @@ public sealed class AppointmentNotificationDispatcher(
             // One reminder per appointment version, lead time and recipient account (S26); reminders live in the appointment's JSONB.
             foreach (var accountId in recipients)
             {
-                if (await db.AppointmentReminders.AnyAsync(x => x.AppointmentId == appointment.Id
-                    && x.AppointmentVersion == appointment.Version && x.LeadMinutes == lead
-                    && x.AccountId == accountId, ct)) continue;
+                if (appointment.Reminders.Any(x => x.AppointmentVersion == appointment.Version && x.LeadMinutes == lead
+                    && x.AccountId == accountId && x.Status != "Superseded")) continue;
                 appointment.Reminders.Add(new AppointmentReminder
                 {
                     AppointmentId = appointment.Id, AppointmentVersion = appointment.Version,
