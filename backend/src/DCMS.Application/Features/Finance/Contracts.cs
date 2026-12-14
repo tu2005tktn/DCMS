@@ -11,14 +11,12 @@ public sealed class FinanceStatisticsResult
     public long AdvanceReceivedVnd { get; set; }
     public long RemainingReceivableVnd { get; set; }
     public long MaterialPurchaseVnd { get; set; }
-    public long ProfitVnd { get; set; }
     public int TreatmentSessionCount { get; set; }
     public List<FinanceOutstandingDossier> OutstandingDossiers { get; set; } = [];
     public List<FinanceServiceDossier> ServiceDossiers { get; set; } = [];
     public List<FinancePaymentEntry> ActualPayments { get; set; } = [];
     public List<FinancePaymentEntry> AdvanceEntries { get; set; } = [];
     public List<FinanceMaterialPurchaseEntry> MaterialPurchases { get; set; } = [];
-    public List<FinanceProfitEntry> ProfitEntries { get; set; } = [];
 }
 
 public sealed record FinanceOutstandingDossier(Guid DossierId, string DossierCode, int PatientId,
@@ -36,10 +34,6 @@ public sealed record FinancePaymentEntry(string Id, Guid? DossierId, string Doss
 public sealed record FinanceMaterialPurchaseEntry(Guid Id, DateOnly EnteredOn, string MaterialName,
     string CategoryName, string? SupplierName, decimal Quantity, string Unit, long UnitPriceVnd,
     long TotalVnd, long PaidVnd);
-
-public sealed record FinanceProfitEntry(string Id, Guid? DossierId, string DossierCode, int PatientId,
-    string PatientName, string PatientCode, DateOnly Date, long RevenueVnd, long CostVnd,
-    long ProfitVnd, bool CanOpenDossier);
 
 // Treatment Payment contracts
 public sealed record TreatmentPaymentLine(Guid ActivityId, DateTimeOffset PerformedAt, string ServiceName,

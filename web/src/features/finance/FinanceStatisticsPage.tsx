@@ -13,8 +13,7 @@ type Statistics = {
   advanceReceivedVnd: number;
   remainingReceivableVnd: number;
   materialPurchaseVnd: number;
-  profitVnd: number;
-  treatmentSessionCount: number;
+  profitVnd?: number;
   outstandingDossiers: OutstandingDossier[];
   serviceDossiers?: ServiceDossier[];
   actualPayments?: PaymentEntry[];
@@ -52,7 +51,7 @@ type ProfitEntry = {
   profitVnd: number; canOpenDossier: boolean;
 };
 
-type DetailModalKind = 'service' | 'actual' | 'advance' | 'outstanding' | 'materials' | 'profit';
+type DetailModalKind = 'service' | 'actual' | 'advance' | 'outstanding' | 'materials';
 type Branch = { id: number; name: string };
 const money = (value: number) => `${value.toLocaleString('vi-VN')} đ`;
 const stateLabels: Record<string, { label: string; color: string }> = {
@@ -145,8 +144,7 @@ export default function FinanceStatisticsPage() {
   const metrics = useMemo(() => {
     const s = data ?? {
       serviceAmountVnd: 0, actualReceivedVnd: 0, advanceReceivedVnd: 0,
-      remainingReceivableVnd: 0, materialPurchaseVnd: 0, profitVnd: 0,
-      treatmentSessionCount: 0, outstandingDossiers: [],
+      remainingReceivableVnd: 0, materialPurchaseVnd: 0, outstandingDossiers: [],
     };
     return [
       { key: 'service' as DetailModalKind, label: 'Số tiền cần thu dịch vụ', short: 'Cần thu DV', value: s.serviceAmountVnd, color: '#1677ff', bg: '#eff8ff', count: `${(s.serviceDossiers ?? []).length} phiếu` },
@@ -154,7 +152,6 @@ export default function FinanceStatisticsPage() {
       { key: 'advance' as DetailModalKind, label: 'Tiền nhận trước', short: 'Nhận trước', value: s.advanceReceivedVnd, color: '#06aed4', bg: '#ecfdff', count: `${(s.advanceEntries ?? []).length} biến động` },
       { key: 'outstanding' as DetailModalKind, label: 'Tiền còn cần thu', short: 'Còn cần thu', value: s.remainingReceivableVnd, color: '#f79009', bg: '#fffaeb', count: `${(s.outstandingDossiers ?? []).length} phiếu nợ` },
       { key: 'materials' as DetailModalKind, label: 'Tiền dụng cụ vật liệu', short: 'Vật liệu', value: s.materialPurchaseVnd, color: '#7a5af8', bg: '#f4f3ff', count: `${(s.materialPurchases ?? []).length} lần nhập` },
-      { key: 'profit' as DetailModalKind, label: s.profitVnd >= 0 ? 'Lãi' : 'Lỗ (âm dòng tiền)', short: s.profitVnd >= 0 ? 'Lãi' : 'Lỗ', value: s.profitVnd, color: s.profitVnd >= 0 ? '#16a34a' : '#ef4444', bg: s.profitVnd >= 0 ? '#f0fdf4' : '#fef2f2', count: `${s.treatmentSessionCount ?? 0} ngày điều trị` },
     ];
   }, [data]);
 
@@ -165,12 +162,6 @@ export default function FinanceStatisticsPage() {
     const paid = Math.max(0, service - (data?.remainingReceivableVnd ?? 0));
     return service > 0 ? Math.min(100, Math.round((paid / service) * 100)) : 0;
   }, [data]);
-  const profitMargin = useMemo(() => {
-    const actual = (data?.profitEntries ?? []).reduce((total, entry) => total + entry.revenueVnd, 0);
-    const profit = data?.profitVnd ?? 0;
-    return actual > 0 ? Math.round((profit / actual) * 100) : 0;
-  }, [data]);
-
   const donutSegments = useMemo(() => {
     const r = 74;
     const c = 2 * Math.PI * r;
@@ -196,7 +187,7 @@ export default function FinanceStatisticsPage() {
 
   return <div className="system-settings-page">
     <Typography.Title level={2}>Thống kê tài chính</Typography.Title>
-    <Typography.Paragraph type="secondary">Khoảng ngày lọc lãi theo ngày thực hiện điều trị, các chỉ số phiếu theo ngày mở phiếu và vật liệu theo ngày nhập. Lãi của từng buổi dùng số tiền khách đã thanh toán hoặc tiền cọc đã phân bổ cho việc làm trong buổi, trừ phí labo; tiền nhập vật liệu của toàn phòng khám được trừ một lần.</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">Khoảng ngày lọc các chỉ số phiếu theo ngày mở phiếu và chi phí dụng cụ/vật liệu theo ngày nhập.</Typography.Paragraph>
     <Space wrap style={{ marginBottom: 20 }}>
       <Segmented
         aria-label="Kỳ báo cáo"
@@ -240,7 +231,7 @@ export default function FinanceStatisticsPage() {
                 {item.count}
               </Tag>
             </div>
-            <Typography.Title level={3} style={{ margin: '8px 0 6px', color: item.key === 'profit' && item.value < 0 ? '#ef4444' : undefined }}>
+            <Typography.Title level={3} style={{ margin: '8px 0 6px' }}>
               {money(item.value)}
             </Typography.Title>
             {item.key === 'profit' && item.value < 0 && (
@@ -374,10 +365,10 @@ export default function FinanceStatisticsPage() {
             </div>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                <Typography.Text type="secondary">Tỷ suất lãi trên tiền đã thanh toán cho buổi điều trị</Typography.Text>
-                <Typography.Text strong style={{ color: profitMargin >= 0 ? '#16a34a' : '#ef4444' }}>{profitMargin}%</Typography.Text>
+                <Typography.Text type="secondary">Tổng chi phí nhập dụng cụ/vật liệu trong kỳ</Typography.Text>
+                <Typography.Text strong>{money(data?.materialPurchaseVnd ?? 0)}</Typography.Text>
               </div>
-              <Progress percent={Math.min(100, Math.max(0, Math.abs(profitMargin)))} showInfo={false} strokeColor={profitMargin >= 0 ? '#16a34a' : '#ef4444'} trailColor="#f2f4f7" size="small" />
+              <Progress percent={Math.min(100, Math.round(((data?.materialPurchaseVnd ?? 0) / Math.max(data?.serviceAmountVnd ?? 0, data?.materialPurchaseVnd ?? 0, 1)) * 100))} showInfo={false} strokeColor="#7a5af8" trailColor="#f2f4f7" size="small" />
             </div>
           </div>
         </Card>
@@ -453,15 +444,15 @@ export default function FinanceStatisticsPage() {
         ]} />
     </Modal>
 
-    <Modal title="Lãi / Lỗ theo từng ngày điều trị" open={activeModal === 'profit'} onCancel={() => setActiveModal(undefined)} footer={null} width={920}>
+    {/* Profit details removed: finance statistics now show material purchase costs. */}
+    <Modal title="Lãi / Lỗ theo từng ngày điều trị" open={false} onCancel={() => setActiveModal(undefined)} footer={null} width={920}>
       <Alert
-        type={(data?.profitVnd ?? 0) >= 0 ? 'info' : 'warning'}
         showIcon
         style={{ marginBottom: 14 }}
         message={`Lãi buổi điều trị: ${money((data?.profitEntries ?? []).reduce((acc, row) => acc + row.profitVnd, 0))}  −  Nhập vật liệu: ${money(data?.materialPurchaseVnd ?? 0)}  =  ${(data?.profitVnd ?? 0) >= 0 ? 'Lãi' : 'Lỗ'}: ${money(data?.profitVnd ?? 0)}`}
       />
       <Typography.Paragraph type="secondary">Mỗi dòng gom việc điều trị của một phiếu trong một ngày. Lãi = tiền khách đã thanh toán cho việc điều trị và labo trừ phí labo. Tiền cọc chỉ được tính khi đã phân bổ; chi phí mua vật liệu được trừ một lần cho toàn phòng khám.</Typography.Paragraph>
-      <Table rowKey="id" dataSource={data?.profitEntries ?? []} pagination={{ pageSize: 20 }} scroll={{ x: 760 }}
+      <Table rowKey="id" dataSource={[]} pagination={{ pageSize: 20 }} scroll={{ x: 760 }}
         columns={[
           { title: 'Ngày điều trị', dataIndex: 'date', render: (value: string) => dayjs(value).format('DD/MM/YYYY') },
           { title: 'Phiếu / Khoản mục', dataIndex: 'dossierCode' },
