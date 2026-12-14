@@ -118,7 +118,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
         {
             AggregateId = appointment.Id, EventType = "appointment.no_show", OccurredAt = now,
             PayloadJson = JsonSerializer.Serialize(new { appointmentId = appointment.Id,
-                appointment.Code, appointment.Version, appointment.DossierId })
+                appointment.Code, appointment.Version, appointment.DossierId, startAt = appointment.StartAt })
         });
         await db.SaveChangesAsync(ct);
         var result = new AppointmentChangeResult(await queries.ChangeDetailAsync(actorId, code, ct),
@@ -178,7 +178,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
         {
             AggregateId = appointment.Id, EventType = "appointment.no_show_undone", OccurredAt = now,
             PayloadJson = JsonSerializer.Serialize(new { appointmentId = appointment.Id,
-                appointment.Code, appointment.Version, appointment.DossierId })
+                appointment.Code, appointment.Version, appointment.DossierId, startAt = appointment.StartAt })
         });
         await db.SaveChangesAsync(ct);
         var result = new AppointmentChangeResult(await queries.ChangeDetailAsync(actorId, code, ct),

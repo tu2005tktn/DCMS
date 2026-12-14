@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using DCMS.Application.Features.Authentication;
 using DCMS.Application.Features.Notifications;
 using DCMS.Application.Features.Appointments;
@@ -248,5 +249,86 @@ public sealed class SupportNotificationApiTests(SupportNotificationFixture fixtu
         using var patient = await Login("guest.demo");
         var page = await patient.GetFromJsonAsync<ListNotificationsResult>("/api/notifications?limit=20");
         Assert.Contains(page!.Items, x => x.AppointmentId == seed.AppointmentId.ToString());
+    }
+
+    private static string Clinic(DateTimeOffset value) =>
+        value.ToOffset(TimeSpan.FromHours(7)).ToString("HH:mm dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static AppointmentOutboxEvent Event(Guid appointmentId, string type, object payload, DateTimeOffset at) =>
+        new() { AggregateId = appointmentId, EventType = type, PayloadJson = JsonSerializer.Serialize(payload), OccurredAt = at };
+
+    private async Task<(InAppNotification[] Notices, AppointmentReminder[] Reminders)> DispatchAsync(Guid appointmentId, params AppointmentOutboxEvent[] events)
+    {
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            db.AppointmentOutboxEvents.AddRange(events); await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<IAppointmentNotificationDispatcher>().ProcessPendingAsync(default);
+        }
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            return (await db.InAppNotifications.Where(x => x.AppointmentId == appointmentId).OrderBy(x => x.CreatedAt).ToArrayAsync(),
+                await db.AppointmentReminders.Where(x => x.AppointmentId == appointmentId).ToArrayAsync());
+        }
+    }
+
+    [Fact]
+    public async Task SupportRequestEventsSendNoBookingNoticeAndKeepReminders()
+    {
+        var seed = await SeedAsync("Change");
+        var (notices, reminders) = await DispatchAsync(seed.AppointmentId,
+            Event(seed.AppointmentId, "AppointmentConfirmed", new { appointmentId = seed.AppointmentId }, DateTimeOffset.UtcNow));
+        Assert.Single(notices); Assert.Equal(2, reminders.Count(x => x.Status == "Pending"));
+
+        (notices, reminders) = await DispatchAsync(seed.AppointmentId,
+            Event(seed.AppointmentId, "appointment.support_requested", new { requestId = Guid.NewGuid(), appointmentId = seed.AppointmentId }, DateTimeOffset.UtcNow),
+            Event(seed.AppointmentId, "appointment.support_withdrawn", new { requestId = Guid.NewGuid(), appointmentId = seed.AppointmentId }, DateTimeOffset.UtcNow.AddMilliseconds(1)));
+        Assert.Equal("AppointmentBooked", Assert.Single(notices).Kind);
+        Assert.Equal(2, reminders.Count(x => x.Status == "Pending"));
+    }
+
+    [Fact]
+    public async Task BookingCancelledInTheSameBatchSendsBothNoticesAndNoReminders()
+    {
+        var seed = await SeedAsync("General");
+        DateTimeOffset start;
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            var row = await db.Appointments.SingleAsync(x => x.Id == seed.AppointmentId);
+            start = row.StartAt; row.Status = AppointmentStatuses.Cancelled; row.Version = 2; await db.SaveChangesAsync();
+        }
+        var at = DateTimeOffset.UtcNow;
+        var (notices, reminders) = await DispatchAsync(seed.AppointmentId,
+            Event(seed.AppointmentId, "AppointmentConfirmed", new { appointmentId = seed.AppointmentId, startAt = start }, at),
+            Event(seed.AppointmentId, "appointment.cancelled", new { appointmentId = seed.AppointmentId, oldStart = start, newStart = (DateTimeOffset?)null }, at.AddMilliseconds(1)));
+        Assert.Equal(["AppointmentBooked", "AppointmentCancelled"], notices.Select(x => x.Kind).Order().ToArray());
+        Assert.All(notices, x => Assert.Contains(Clinic(start), x.Body));
+        Assert.DoesNotContain(reminders, x => x.Status == "Pending");
+    }
+
+    [Fact]
+    public async Task BookingMovedInTheSameBatchKeepsRemindersOfTheNewTime()
+    {
+        var seed = await SeedAsync("General");
+        DateTimeOffset start, moved;
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DcmsDbContext>();
+            var row = await db.Appointments.SingleAsync(x => x.Id == seed.AppointmentId);
+            start = row.StartAt; moved = start.AddDays(1);
+            row.StartAt = moved; row.EndAt = moved.AddMinutes(30); row.Version = 2; await db.SaveChangesAsync();
+        }
+        var at = DateTimeOffset.UtcNow;
+        var (notices, reminders) = await DispatchAsync(seed.AppointmentId,
+            Event(seed.AppointmentId, "AppointmentConfirmed", new { appointmentId = seed.AppointmentId, startAt = start }, at),
+            Event(seed.AppointmentId, "appointment.rescheduled", new { appointmentId = seed.AppointmentId, oldStart = start, newStart = moved }, at.AddMilliseconds(1)));
+        Assert.Equal(["AppointmentBooked", "AppointmentRescheduled"], notices.Select(x => x.Kind).Order().ToArray());
+        Assert.Contains(Clinic(start), notices.Single(x => x.Kind == "AppointmentBooked").Body);
+        Assert.Contains(Clinic(moved), notices.Single(x => x.Kind == "AppointmentRescheduled").Body);
+        var pending = reminders.Where(x => x.Status == "Pending").ToArray();
+        Assert.Equal(2, pending.Length);
+        Assert.All(pending, x => { Assert.Equal(2, x.AppointmentVersion); Assert.Equal(moved.AddMinutes(-x.LeadMinutes), x.DueAt); });
     }
 }
