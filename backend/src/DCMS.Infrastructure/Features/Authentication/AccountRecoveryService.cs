@@ -270,7 +270,7 @@ public sealed class AccountRecoveryService(
 
         if (previous != null)
         {
-            if (previous.ResendCount >= settings.MaxResends)
+            if (IsLive(previous, now) && previous.ResendCount >= settings.MaxResends)
                 throw new RecoveryBlockedException("Hết số lần gửi lại cho phép", "OverResendLimit");
             if (previous.LastResentAt.HasValue
                 && now - previous.LastResentAt.Value < TimeSpan.FromMinutes(settings.ResendCooldownMinutes))
@@ -290,18 +290,19 @@ public sealed class AccountRecoveryService(
             NormalizedDestination = await DestinationAsync(user, ct),
             CreatedAt = now,
             ExpiresAt = now.AddMinutes(settings.TokenLifetimeMinutes),
-            ResendCount = previous?.ResendCount + 1 ?? 0,
+            ResendCount = previous != null && IsLive(previous, now) ? previous.ResendCount + 1 : 0,
             LastResentAt = now
         };
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
         // Issuing a new proof invalidates every older unused proof for this account, so two live
-        // codes can never be valid at the same time (GBR-081: stale change detection). This runs
-        // before the send and is only committed with it, so a failed send cannot leave a half state.
+        // codes can never be valid at the same time (GBR-081: stale change detection). This is
+        // committed before the send so no transaction stays open while SMTP runs; a failed send is
+        // undone by WithdrawAsync.
         user = (await db.LockAccountAsync(user.Id, ct))!;
-        var stale = user.Recoveries.Where(x => x.UsedAt == null);
-        foreach (var old in stale) old.UsedAt = now;
+        var replaced = user.Recoveries.Where(x => x.UsedAt == null).ToList();
+        foreach (var old in replaced) old.UsedAt = now;
 
         token.Id = checked((int)await db.NextAccountEntryIdAsync(ct));
         user.Recoveries.Add(token);
@@ -309,9 +310,12 @@ public sealed class AccountRecoveryService(
         await transaction.CommitAsync(ct);
 
         var link = BuildVerificationLink(token);
-        var sent = await delivery.SendRecoveryAsync(user.Id, settings.Channel, token.NormalizedDestination, proof, link, ct);
+        // Not cancelled with the request: a client that leaves must not abort a mail that is already on its way.
+        var sent = await delivery.SendRecoveryAsync(user.Id, settings.Channel, token.NormalizedDestination, proof, link,
+            CancellationToken.None);
         if (!sent)
         {
+            await WithdrawAsync(user.Id, token.Id, [.. replaced.Select(x => x.Id)]);
             logger.LogWarning("Recovery delivery failed for account {AccountId} on channel {Channel}.",
                 user.Id, token.ChannelType);
             throw new RecoveryBlockedException("Gửi mã xác minh thất bại", "DeliveryFailure");
@@ -320,13 +324,33 @@ public sealed class AccountRecoveryService(
         return token;
     }
 
+    // The resend cap belongs to one recovery session, which ends when its last code expires. Without this an
+    // account that never finished a recovery would stay blocked for good.
+    private static bool IsLive(RecoveryToken token, DateTimeOffset now) => token.ExpiresAt > now;
+
+    // Undoes an issue whose message was never delivered: the undelivered code goes away, so it uses up neither the
+    // resend cap nor the cooldown, and the code the user already holds works again.
+    private async Task WithdrawAsync(int accountId, int tokenId, int[] replacedIds)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        var user = (await db.LockAccountAsync(accountId, CancellationToken.None))!;
+        // A newer request may already have replaced this code while the send was failing; then nothing is restored.
+        var undelivered = user.Recoveries.SingleOrDefault(x => x.Id == tokenId && x.UsedAt == null);
+        if (undelivered == null) return;
+        user.Recoveries.Remove(undelivered);
+        foreach (var old in user.Recoveries.Where(x => replacedIds.Contains(x.Id))) old.UsedAt = null;
+        await db.SaveChangesAsync(CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
+    }
+
     private async Task<bool> HasVerifiedChannelAsync(ApplicationUser user, CancellationToken ct,
         bool allowRegisteredPublicEmail)
     {
         if (settings.Channel == RecoveryChannel.Phone)
             return !string.IsNullOrEmpty(user.PhoneNumber) && user.PhoneNumberConfirmed;
+        // A staff email is entered by an Administrator and has no confirmation step, so it is trusted as stored.
         return !string.IsNullOrEmpty(user.Email)
-            && (user.EmailConfirmed || (allowRegisteredPublicEmail && user.AccountType == "Public"));
+            && (user.EmailConfirmed || user.AccountType == "Staff" || (allowRegisteredPublicEmail && user.AccountType == "Public"));
     }
 
     private async Task<string> DestinationAsync(ApplicationUser user, CancellationToken ct)
@@ -351,7 +375,7 @@ public sealed class AccountRecoveryService(
 
     private int? ThrottleSeconds(RecoveryToken token)
     {
-        if (token.ResendCount >= settings.MaxResends) return 0;
+        if (IsLive(token, DateTimeOffset.UtcNow) && token.ResendCount >= settings.MaxResends) return 0;
         if (!token.LastResentAt.HasValue) return null;
         var elapsed = DateTimeOffset.UtcNow - token.LastResentAt.Value;
         var remaining = TimeSpan.FromMinutes(settings.ResendCooldownMinutes) - elapsed;

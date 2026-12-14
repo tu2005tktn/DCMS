@@ -29,6 +29,8 @@ public sealed record PermissionState(bool Owner, bool Assigned, string[] Roles, 
 {
     // Staff in an access group (not the owner) are authorized only by the group's grants and branch scope, never by their role (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026).
     public bool GrantDriven => Assigned && !Owner;
+    // A non-dentist in an access group acts on the whole assigned branch; dentists keep the "own work" rule (19/11/2026).
+    public bool BranchWide => GrantDriven && !Roles.Contains(DCMS.Domain.Features.Accounts.AccountRoles.Dentist);
     public bool Has(string permission) => Permissions.Contains(permission);
 }
 

@@ -19,7 +19,7 @@ export default function AccessGroupsPanel() {
   const [dialogs, dialogContext] = Modal.useModal();
   const [data, setData] = useState<Data>(), [loadError, setLoadError] = useState<string>(), [loading, setLoading] = useState(false);
   const [editor, setEditor] = useState<Editor>(), [preview, setPreview] = useState<GroupPreview>(), [query, setQuery] = useState('');
-  const [failure, setFailure] = useState<ApiError>(), [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<ApiError>(), [busy, setBusy] = useState(false), [staffQuery, setStaffQuery] = useState('');
   const [assignment, setAssignment] = useState<{ staff: StaffAccess; groupId?: string; branches: number[]; reason: string }>();
   const [stateChange, setStateChange] = useState<{ group: AccessGroup; reason: string }>();
   const [audit, setAudit] = useState<{ rows?: Audit[]; error?: string }>();
@@ -154,15 +154,22 @@ export default function AccessGroupsPanel() {
             title={group.active && group.assignedCount > 0 ? 'Chuyển nhân viên sang nhóm khác trước khi ngừng nhóm.' : undefined}
             aria-label={`${group.active ? 'Ngừng nhóm' : 'Khôi phục nhóm'} ${group.name}`} onClick={() => { setFailure(undefined); pending.current = undefined; setStateChange({ group, reason: '' }); }}>{group.active ? 'Ngừng dùng' : 'Khôi phục'}</Button>}</Space> },
       ]} /> },
-      { key: 'staff', label: 'Gán cho nhân viên', children: <Table<StaffAccess> rowKey="employeeId" dataSource={data.staff} loading={loading} scroll={{ x: 850 }} columns={[
+      { key: 'staff', label: 'Gán cho nhân viên', children: <><Input.Search allowClear aria-label="Tìm nhân viên phân quyền" placeholder="Tìm tên nhân viên" value={staffQuery}
+        onChange={e => setStaffQuery(e.target.value)} style={{ maxWidth: 320, marginBottom: 12 }} />
+        <Table<StaffAccess> rowKey="employeeId" loading={loading} scroll={{ x: 850 }}
+        dataSource={data.staff.filter(staff => !staffQuery.trim() || staff.name.toLowerCase().includes(staffQuery.trim().toLowerCase()))} columns={[
         { title: 'Nhân viên', render: (_, staff) => <>{staff.name}{!staff.active && <Tag>Đã khóa</Tag>}</> },
         { title: 'Vai trò', render: (_, staff) => staff.roles.map(role => roleLabels[role] ?? role).join(', ') },
-        { title: 'Nhóm quyền', render: (_, staff) => data.groups.find(group => group.id === staff.groupId)?.name ?? 'Theo quyền vai trò hiện hành' },
+        { title: 'Nhóm quyền', render: (_, staff) => { const group = data.groups.find(item => item.id === staff.groupId);
+          // A group only works while the staff member still holds its base role.
+          return group ? <>{group.name}{!staff.roles?.includes(group.baseRole) && !staff.roles?.includes('ClinicOwner')
+            && <Tag color="red" style={{ marginLeft: 6 }}>Không còn hiệu lực: thiếu vai trò {roleLabels[group.baseRole] ?? group.baseRole}</Tag>}
+            {!group.active && <Tag style={{ marginLeft: 6 }}>Nhóm đã ngừng</Tag>}</> : 'Theo quyền vai trò hiện hành'; } },
         { title: 'Chi nhánh nghiệp vụ', render: (_, staff) => staff.branchIds.map(id => data.capabilities.branches.find(branch => branch.id === id)?.name ?? `#${id}`).join(', ') || 'Chưa có' },
         { title: 'Thao tác', render: (_, staff) => can('staff.access.assign') && <Button aria-label={`Gán quyền ${staff.name}`}
           disabled={busy || staff.accountId === auth.user?.id || staff.roles.includes('ClinicOwner')}
           onClick={() => { setFailure(undefined); pending.current = undefined; setAssignment({ staff, groupId: staff.groupId ?? undefined, branches: [...staff.branchIds], reason: '' }); }}>Gán nhóm quyền</Button> },
-      ]} /> },
+      ]} /></> },
     ]} />
     <Modal open={!!editor} title="Thiết lập phân quyền" width={980} className="access-group-modal" onCancel={() => void closeEditor()}
       okText={editorAction} okButtonProps={{ 'aria-label': editorAction, disabled: busy }} cancelText="Hủy" confirmLoading={busy}
@@ -188,7 +195,7 @@ export default function AccessGroupsPanel() {
     <Modal open={!!assignment} title={`Gán nhóm quyền · ${assignment?.staff.name ?? ''}`} okText="Lưu nhóm cho nhân viên" okButtonProps={{ 'aria-label': 'Lưu nhóm cho nhân viên', disabled: busy || !can('staff.access.assign') }} cancelText="Hủy" confirmLoading={busy}
       closable={!busy} cancelButtonProps={{ disabled: busy }} onCancel={() => { if (!busy) setAssignment(undefined); }} onOk={() => void assign()}>
       {assignment && <Form layout="vertical" disabled={busy || !can('staff.access.assign')}>
-        <Form.Item label="Nhóm quyền" required><Select aria-label="Nhóm quyền nhân viên" value={assignment.groupId} options={groupOptions} onChange={groupId => { setAssignment({ ...assignment, groupId }); setFailure(undefined); }} /></Form.Item>
+        <Form.Item label="Nhóm quyền" required><Select aria-label="Nhóm quyền nhân viên" showSearch optionFilterProp="label" placeholder="Chọn hoặc gõ tên nhóm" value={assignment.groupId} options={groupOptions} onChange={groupId => { setAssignment({ ...assignment, groupId }); setFailure(undefined); }} /></Form.Item>
         {!groupOptions.length && <Alert type="info" message="Chưa có nhóm đang dùng phù hợp với vai trò nhân viên. Tạo nhóm phù hợp trước khi gán." />}
         <Form.Item label="Chi nhánh nghiệp vụ" required><Select mode="multiple" aria-label="Chi nhánh nghiệp vụ" value={assignment.branches}
           options={data.capabilities.branches.filter(branch => assignment.staff.membershipBranchIds.includes(branch.id)).map(branch => ({ value: branch.id, label: branch.name }))}

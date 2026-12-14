@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, ApiError, type Blocker } from '../../services/api';
 import { usePermissions } from '../authentication/usePermissions';
 import { errorMessage } from '../../services/errors';
+import BranchMembersSection from './BranchMembersSection';
 
 type BranchDto = {
   id: number;
@@ -356,6 +357,7 @@ export default function BranchesPanel() {
                   : []),
               ]}
             />
+            <BranchMembersSection key={selected.id} branchId={selected.id} branchActive={selected.isActive} canManage={canManage} />
           </>
         )}
       </Drawer>

@@ -82,7 +82,6 @@ export default function AiCariesPanel({ doc, onAnalyzed }: { doc: DocumentItem; 
             ]} />}
       <Typography.Paragraph type="secondary" className="patient-section">
         {analysis.requestedByName} · {formatStamp(analysis.requestedAt)} · model {analysis.modelName} · {(analysis.elapsedMs / 1000).toFixed(1)} giây ({analysis.device}).
-        Vị trí là gợi ý thô theo nửa phim, không phải số răng.
       </Typography.Paragraph>
     </>}
   </div>;

@@ -71,8 +71,8 @@ public sealed partial class TreatmentDossierService
     {
         var service = await db.Set<SchedulingService>().AsNoTracking().SingleOrDefaultAsync(x =>
             x.Id == row.ServiceId && x.BranchId == dossier.BranchId && x.Active, ct) ?? throw Error("MSG04");
-        var actorEmployee = await DentistAsync(actorId, dossier.BranchId, ct);
-        if (row.DentistId != actorEmployee || dossier.DentistId != actorEmployee)
+        var actorEmployee = await ActingDentistAsync(actorId, dossier, ct);
+        if (row.DentistId != actorEmployee)
             throw Error("MSG05", 403);
         if (!TreatmentSheetRules.ValidQuantity(row.Quantity, service.Unit)) throw Error("MSG04");
         if (row.AssistantId.HasValue && !await db.SchedulingMembers.AnyAsync(x => x.BranchId == dossier.BranchId

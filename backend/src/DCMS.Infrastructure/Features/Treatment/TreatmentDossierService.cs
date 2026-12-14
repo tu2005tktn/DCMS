@@ -65,6 +65,16 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         return employee.Id;
     }
 
+    // The dossier's own dentist, or a non-dentist in an access group acting for that dentist on an assigned branch
+    // (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026). Rows stay the dossier dentist's; the actor is kept in events and audit.
+    private async Task<int> ActingDentistAsync(int actorId, TreatmentDossier dossier, CancellationToken ct)
+    {
+        var employee = await DentistAsync(actorId, dossier.BranchId, ct);
+        if (employee == dossier.DentistId) return employee;
+        if ((await access.ResolveAsync(actorId, ct)).BranchWide) return dossier.DentistId;
+        throw Error("MSG05", 403);
+    }
+
     private async Task<TreatmentDossier> DossierAsync(int actorId, Guid id, CancellationToken ct)
     {
         var dossier = await db.TreatmentDossiers.Include(x => x.Items).SingleOrDefaultAsync(x => x.Id == id, ct)
@@ -365,14 +375,32 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         var branches = await (from m in db.SchedulingMembers join b in db.Set<SchedulingBranch>() on m.BranchId equals b.Id
             where m.EmployeeId == employee.Id && m.Active && (m.CanDentist || scope.GrantDriven) && b.Active orderby b.Name select new DossierCreateBranch(b.Id,b.Name)).ToListAsync(ct);
         if (scope.Assigned && !scope.Owner) branches = branches.Where(x => scope.BranchIds.Contains(x.Id)).ToList();
-        return new(employee.Id, branches);
+        if (!scope.BranchWide) return new(employee.Id, branches);
+        var ids = branches.Select(x => x.Id).ToArray();
+        var dentists = await (from m in db.SchedulingMembers.AsNoTracking() join e in db.Employees.AsNoTracking() on m.EmployeeId equals e.Id
+            join u in db.Users.AsNoTracking() on e.AccountId equals u.Id
+            where ids.Contains(m.BranchId) && m.Active && m.CanDentist && u.IsActive
+                && (u.AssignedRoles.Contains(AccountRoles.Dentist) || u.AssignedRoles.Contains(AccountRoles.ClinicOwner))
+            orderby e.FullName select new DossierCreateDentist(e.Id, e.FullName, m.BranchId)).ToListAsync(ct);
+        return new(employee.Id, branches, dentists);
     }
     public Task<TreatmentChange> CreateAsync(int actorId, int patientId, CreateDossierRequest request, CancellationToken ct) => CreateCoreAsync(actorId, patientId, request, ct, false);
     public async Task<TreatmentChange> QuickCreateAsync(int actorId, int patientId, QuickDossierRequest request, CancellationToken ct)
     {
         var context = await CreateContextAsync(actorId, patientId, ct);
         if (!context.Branches.Any(x => x.Id == request.BranchId)) throw Error("MSG05",403);
-        return await CreateCoreAsync(actorId, patientId, new CreateDossierRequest(request.BranchId, context.DentistId, null, null, null, request.RequestKey, request.SourceVisitId, request.ExpectedSourceVisitVersion), ct, true);
+        var dentistId = context.DentistId;
+        if (context.Dentists != null)
+        {
+            // A non-dentist acts for a dentist of the branch: the chosen one, or the dentist of the source examination.
+            var chosen = request.DentistId ?? (request.SourceVisitId is { } visitId
+                ? await db.Visits.AsNoTracking().Where(x => x.Id == visitId).Select(x => (int?)x.DentistId).SingleOrDefaultAsync(ct) : null);
+            if (chosen == null) throw new BusinessException(400, SystemMessages.Get("MSG02", "Bác sĩ phụ trách"));
+            if (!context.Dentists.Any(x => x.Id == chosen && x.BranchId == request.BranchId)) throw Error("MSG04");
+            dentistId = chosen.Value;
+        }
+        else if (request.DentistId.HasValue && request.DentistId != context.DentistId) throw Error("MSG04");
+        return await CreateCoreAsync(actorId, patientId, new CreateDossierRequest(request.BranchId, dentistId, null, null, null, request.RequestKey, request.SourceVisitId, request.ExpectedSourceVisitVersion), ct, true);
     }
     private async Task<TreatmentChange> CreateCoreAsync(int actorId, int patientId, CreateDossierRequest request,
         CancellationToken ct, bool quick)
@@ -437,7 +465,9 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         if (request.Outcome == TreatmentCloseOutcomes.CompletedRevisedScope &&
             !await db.TreatmentEvents.AnyAsync(x => x.DossierId == dossierId && x.Kind == "PlanRevised", ct))
             throw Error("MSG55", 409);
-        if (request.Outcome == TreatmentCloseOutcomes.CompletedAsAgreed && !dossier.HasCommittedPlan()) throw Error("MSG58", 409);
+        // A sheet without a plan (exam / X-ray fee only) completes once it has recorded work; an empty sheet cannot.
+        if (request.Outcome == TreatmentCloseOutcomes.CompletedAsAgreed && !dossier.HasCommittedPlan()
+            && !await HasRecordedWorkAsync(dossierId, ct)) throw Error("MSG58", 409);
         // An upcoming follow-up appointment of this dossier must be handled before closing it.
         var todayStart = ClinicTime.StartOfDay(ClinicTime.DateOf(clock.GetUtcNow()));
         var todayEnd = todayStart.AddDays(1);
@@ -458,6 +488,13 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return result;
+    }
+
+    private async Task<bool> HasRecordedWorkAsync(Guid dossierId, CancellationToken ct)
+    {
+        var deleted = (await TreatmentActivitySnapshotReader.ReadOverridesAsync(db, dossierId, ct))
+            .Where(x => x.Value.SheetDeleted).Select(x => x.Key).ToArray();
+        return await db.ClinicalActivities.AsNoTracking().AnyAsync(x => x.DossierId == dossierId && !deleted.Contains(x.Id), ct);
     }
 
     public async Task<TreatmentChange> ReopenAsync(int actorId, Guid dossierId, ReopenDossierRequest request, CancellationToken ct)

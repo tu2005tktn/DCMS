@@ -51,9 +51,10 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
     {
         var scope = await access.ResolveAsync(actorId, ct);
         if (scope.Assigned && !scope.Owner && !scope.BranchIds.Contains(branchId)) throw Error("MSG05", 403);
-        if (scope.Owner)
+        if (scope.Owner || scope.BranchWide)
         {
-            // Chủ phòng khám làm việc trên mọi chi nhánh đang hoạt động; nhân sự được chọn vẫn phải thuộc chi nhánh đó.
+            // Chủ phòng khám làm việc trên mọi chi nhánh đang hoạt động; nhân viên đã gán nhóm (không phải bác sĩ) làm việc trên chi nhánh
+            // được gán, không xét cờ CanManageSchedules. Nhân sự được chọn vẫn phải thuộc chi nhánh đó.
             var active = await ActiveMembers(ct);
             if (!active.Any(x => x.BranchId == branchId) || employeeId.HasValue && !active.Any(x => x.BranchId == branchId && x.EmployeeId == employeeId)) throw Error("MSG05", 403);
             return;
@@ -67,10 +68,10 @@ public sealed partial class WorkingScheduleService(DcmsDbContext db, TimeProvide
     {
         var scope = await access.ResolveAsync(actorId, ct);
         var members = await ActiveMembers(ct);
-        var own = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct);
+        var own = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct) ?? throw Error("MSG05", 403);
         var mine = members.Where(x => x.EmployeeId == own?.Id && (x.CanDentist || x.CanManageSchedules) && (!scope.Assigned || scope.Owner || scope.BranchIds.Contains(x.BranchId))).ToArray();
         // Chủ phòng khám quản lý lịch mọi chi nhánh đang hoạt động, không cần là thành viên.
-        if (scope.Owner) mine = members.Select(x => x.BranchId).Distinct().Select(b => new SchedulingMember { BranchId = b, EmployeeId = own?.Id ?? 0, Active = true, CanManageSchedules = true, CanDentist = true }).ToArray();
+        if (scope.Owner || scope.BranchWide) mine = members.Select(x => x.BranchId).Distinct().Where(b => scope.Owner || scope.BranchIds.Contains(b)).Select(b => new SchedulingMember { BranchId = b, EmployeeId = own?.Id ?? 0, Active = true, CanManageSchedules = true, CanDentist = true }).ToArray();
         if (mine.Length == 0) throw Error("MSG05", 403);
         var branches = mine.Select(x => x.BranchId).ToArray();
         var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(x => x.Id, ct);

@@ -43,7 +43,7 @@ public sealed class DevelopmentAccessGroupSeeder(DcmsDbContext db, UserManager<A
             "settings.read", "treatment.prices.read", "treatment.prices.manage", "catalog.services.export"
         ]),
         new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a003"), "MATRIX-ASSISTANT", "Trợ lý phòng khám (ma trận)", AccountRoles.ClinicAssistant,
-            "Lịch hẹn, tiếp nhận, hồ sơ hành chính, liên kết, tải tài liệu, thanh toán, CSKH, hỗ trợ, danh mục thuốc.",
+            "Lịch hẹn, tiếp nhận, hồ sơ hành chính, liên kết, tải tài liệu, nhận kết quả cận lâm sàng, thanh toán, CSKH, hỗ trợ, danh mục thuốc.",
         [
             "appointments.read", "appointments.create", "appointments.reschedule", "appointments.cancel", "appointments.no-show",
             "appointments.support.handle",
@@ -51,6 +51,8 @@ public sealed class DevelopmentAccessGroupSeeder(DcmsDbContext db, UserManager<A
             "patients.read", "patients.manage", "patients.create", "patients.update", "patients.archive",
             "patient-links.read", "patient-links.verify",
             "examinations.read", "documents.read", "documents.upload",
+            // Records results of outside lab / imaging orders into the visit (parent grant: examinations.read).
+            "investigations.results.receive",
             // Payments live on the treatment sheet: view the dossier, record cash / PayOS payments, read prescriptions to dispense.
             "treatment.read", "finance.read", "finance.payments.create", "prescriptions.read",
             // Lab work: send the order to the lab and record it back (swimlane D, E); creating orders stays with the dentist.

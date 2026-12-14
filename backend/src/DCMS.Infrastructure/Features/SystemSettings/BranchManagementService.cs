@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using DCMS.Application.Common;
 using DCMS.Application.Features.SystemSettings;
+using DCMS.Domain.Features.Accounts;
 using DCMS.Domain.Features.Appointments;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.SystemSettings;
@@ -258,6 +259,118 @@ public sealed partial class BranchManagementService(DcmsDbContext db, ISettingsA
 
         var result = await DetailAsync(id, ct);
         Record(actor, id, sched.Code, sched.Version, c.Active ? "BranchRestore" : "BranchDeactivate", reason, before, result, c.RequestKey, hash);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    // ---------- staff of the branch ----------
+    // A new staff account belongs to no branch until it is added here; until then it cannot be given an access group,
+    // booked as dentist or put on a working schedule (system test 13/12/2026).
+
+    public async Task<BranchMembersDto> MembersAsync(int actor, int branchId, CancellationToken ct)
+    {
+        await access.RequireAsync(actor, "branches.read", ct);
+        return await MembersDtoAsync(branchId, ct);
+    }
+
+    private async Task<BranchMembersDto> MembersDtoAsync(int branchId, CancellationToken ct)
+    {
+        var branch = await db.Set<SchedulingBranch>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == branchId, ct) ?? throw Fail("MSG42", 404);
+        var staff = await (from e in db.Employees.AsNoTracking()
+                           join u in db.Users.AsNoTracking() on e.AccountId equals u.Id
+                           where u.AccountType == "Staff"
+                           select new { e.Id, e.AccountId, e.EmployeeCode, e.FullName, u.IsActive, u.AssignedRoles }).ToListAsync(ct);
+        var members = branch.Members
+            .Join(staff, m => m.EmployeeId, s => s.Id, (m, s) => new BranchMemberDto(s.Id, s.AccountId, s.EmployeeCode, s.FullName,
+                AccountRoles.Effective(s.AssignedRoles), s.IsActive, m.Active, m.CanDentist, m.CanManageSchedules))
+            .OrderByDescending(x => x.Active).ThenBy(x => x.Name).ToArray();
+        var candidates = staff
+            .Where(s => s.IsActive && branch.Members.All(m => m.EmployeeId != s.Id) && s.AssignedRoles.Any(r => AccountRoles.Staff.Contains(r)))
+            .Select(s => new BranchStaffCandidate(s.Id, s.EmployeeCode, s.FullName, AccountRoles.Effective(s.AssignedRoles)))
+            .OrderBy(x => x.Name).ToArray();
+        return new(branch.Id, branch.Version, members, candidates);
+    }
+
+    // A dentist who still has appointments, visits or open dossiers in the branch cannot be taken off it.
+    private async Task<BlockerItem[]> MemberBlockersAsync(int branchId, int employeeId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var blockers = new List<BlockerItem>();
+        var appointments = await db.Set<Appointment>().AsNoTracking()
+            .CountAsync(a => a.BranchId == branchId && a.DentistId == employeeId && a.EndAt > now && !ClosedAppointmentStatuses.Contains(a.Status), ct);
+        if (appointments > 0)
+            blockers.Add(new("Appointments", $"Còn {appointments} lịch hẹn tương lai chưa hủy với nhân viên này tại chi nhánh.", appointments, $"/appointments?branchId={branchId}"));
+        var visits = await db.Set<Visit>().AsNoTracking()
+            .CountAsync(v => v.BranchId == branchId && v.DentistId == employeeId && (v.Status == VisitStatuses.Queued || v.Status == VisitStatuses.InProgress || v.Status == VisitStatuses.ExaminationConfirmed), ct);
+        if (visits > 0)
+            blockers.Add(new("Visits", $"Còn {visits} lượt khám đang chờ hoặc đang diễn ra với nhân viên này.", visits, $"/reception?branchId={branchId}"));
+        var dossiers = await db.Set<TreatmentDossier>().AsNoTracking()
+            .CountAsync(d => d.BranchId == branchId && d.DentistId == employeeId && d.State == TreatmentDossierStates.Open, ct);
+        if (dossiers > 0)
+            blockers.Add(new("TreatmentDossiers", $"Còn {dossiers} hồ sơ điều trị đang mở do nhân viên này phụ trách.", dossiers, "/patients"));
+        return blockers.ToArray();
+    }
+
+    public async Task<BranchMembersDto> SaveMemberAsync(int actor, int branchId, int employeeId, SaveBranchMemberCommand c, CancellationToken ct)
+    {
+        var state = await access.RequireAsync(actor, "branches.manage", ct);
+        if (c.RequestKey == Guid.Empty) throw Fail("MSG04", field: "requestKey");
+        var hash = Hash(new { op = "branch.member", branchId, employeeId, c });
+
+        await using var tx = await BeginAsync(ct);
+        var replay = await ReplayAsync<BranchMembersDto>(actor, c.RequestKey, hash, ct);
+        if (replay.Found) return replay.Result!;
+
+        var branch = await db.Set<SchedulingBranch>().SingleOrDefaultAsync(x => x.Id == branchId, ct) ?? throw Fail("MSG42", 404);
+        if (branch.Version != c.ExpectedVersion) throw Fail("MSG41", 409, currentVersion: branch.Version);
+        var target = await (from e in db.Employees.AsNoTracking()
+                            join u in db.Users.AsNoTracking() on e.AccountId equals u.Id
+                            where e.Id == employeeId
+                            select new { e.AccountId, e.EmployeeCode, u.AccountType, u.IsActive, u.AssignedRoles }).SingleOrDefaultAsync(ct)
+            ?? throw Fail("MSG42", 404);
+        if (target.AccountType != "Staff") throw Fail("MSG05", 403);
+        var roles = AccountRoles.Effective(target.AssignedRoles);
+        // Only the owner places themselves or another owner; staff managing branches through a group stay inside its branches.
+        if (!state.Owner && (target.AccountId == actor || roles.Contains(AccountRoles.ClinicOwner) || state.GrantDriven && !state.BranchIds.Contains(branchId)))
+            throw Fail("MSG05", 403);
+        if (c.CanDentist && !roles.Contains(AccountRoles.Dentist)) throw Fail("MSG04", field: "canDentist", label: "Bác sĩ khám");
+
+        var member = branch.Members.SingleOrDefault(x => x.EmployeeId == employeeId);
+        if (member == null)
+        {
+            if (!c.Active) throw Fail("MSG42", 404);
+            if (!branch.Active) throw Fail("MSG52", 409, "branchId", "Chi nhánh");
+            if (!target.IsActive) throw Fail("MSG51", 409, "employeeId");
+        }
+        else if (member.Active && (!c.Active || member.CanDentist && !c.CanDentist))
+        {
+            var blockers = await MemberBlockersAsync(branchId, employeeId, ct);
+            if (blockers.Length > 0) throw Fail("MSG52", 409, label: "Nhân sự", blockers: blockers);
+        }
+        var stopping = member is { Active: true } && !c.Active;
+        var reason = stopping ? StateReason(false, c.Reason) : Optional(c.Reason, BranchRules.ReasonMaxLength, "reason", "Lý do") ?? "Cập nhật nhân sự chi nhánh";
+        var before = member == null ? "{}" : JsonSerializer.Serialize(new { member.Active, member.CanDentist, member.CanManageSchedules }, Json);
+        var action = member == null ? "MemberAdd" : stopping ? "MemberDeactivate" : "MemberUpdate";
+        if (member == null)
+        {
+            member = new SchedulingMember { BranchId = branchId, EmployeeId = employeeId };
+            branch.Members.Add(member);
+        }
+        member.Active = c.Active;
+        member.CanDentist = c.CanDentist;
+        member.CanManageSchedules = c.CanManageSchedules;
+        branch.Version++;
+        if (stopping)
+        {
+            // The access group no longer reaches this branch for them.
+            var assignment = await db.Set<StaffAccessAssignment>().SingleOrDefaultAsync(x => x.AccountId == target.AccountId, ct);
+            if (assignment != null && assignment.BranchIds.Contains(branchId)) assignment.BranchIds = assignment.BranchIds.Where(x => x != branchId).ToArray();
+        }
+        await db.SaveChangesAsync(ct);
+
+        var result = await MembersDtoAsync(branchId, ct);
+        Record(actor, branchId, $"MEMBER:{target.EmployeeCode}", branch.Version, action, reason, before, result, c.RequestKey, hash);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return result;

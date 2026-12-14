@@ -202,7 +202,9 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
     public async Task<CancelDossierResult?> CancelDossierAsync(CurrentUser? user, Guid dossierId,
         CancelTreatmentDossier request, CancellationToken ct)
     {
-        if (!HasPermission(user) && (user is null || !user.Permissions.Contains("treatment.dossiers.update")))
+        // UC-33: the Clinic Owner or a holder of treatment.dossiers.update; the payment grant alone does not allow it.
+        if (user is null || !(user.EffectiveRoles.Contains(AccountRoles.ClinicOwner)
+            || user.Permissions.Contains("treatment.dossiers.update")))
             throw Forbidden();
 
         // Non-owners reach this endpoint, so the dossier must belong to a branch the caller is assigned to.

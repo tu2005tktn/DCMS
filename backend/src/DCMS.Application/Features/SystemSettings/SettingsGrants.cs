@@ -30,6 +30,8 @@ public static class SettingsGrants
         new("patient-links.verify", "Xác minh liên kết", AccountRoles.ClinicAssistant, "patient-links.read"),
         new("reception.read", "Xem tiếp nhận", null, null),
         new("reception.check-in", "Check-in", AccountRoles.ClinicAssistant, "reception.read"),
+        // GBR-039: recording an arrival earlier than now (with a reason). No role has it by default; only an access group grants it.
+        new("reception.backdate", "Ghi nhận giờ đến sớm hơn hiện tại", null, "reception.check-in"),
         new("appointments.support.handle", "Xử lý yêu cầu lịch hẹn", null, null),
         new("examinations.read", "Xem khám lâm sàng", null, null),
         new("examinations.manage", "Ghi và xác nhận khám", AccountRoles.Dentist, "examinations.read"),
@@ -55,6 +57,7 @@ public static class SettingsGrants
         if (definition == null) return false;
         if (roles.Contains(AccountRoles.ClinicOwner) && IsSettings(permission)) return true;
         if (ScreenGrants.Allows(permission, roles) is { } allowed) return allowed;
+        if (permission == "reception.backdate") return false;
         if (permission.StartsWith("finance.")) {
             if (roles.Contains(AccountRoles.ClinicOwner)) return true;
             if (permission == "finance.read" && roles.Contains(AccountRoles.Admin)) return true;

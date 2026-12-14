@@ -69,6 +69,32 @@ public sealed record ChairStateCommand(
     bool Active,
     string? Reason);
 
+// Staff of a branch (SchedulingMember): who works there, may be booked as dentist, or manages its schedules.
+public sealed record BranchMemberDto(
+    int EmployeeId,
+    int AccountId,
+    string EmployeeCode,
+    string Name,
+    string[] Roles,
+    bool AccountActive,
+    bool Active,
+    bool CanDentist,
+    bool CanManageSchedules);
+
+public sealed record BranchStaffCandidate(int EmployeeId, string EmployeeCode, string Name, string[] Roles);
+
+public sealed record BranchMembersDto(int BranchId, int Version, BranchMemberDto[] Members, BranchStaffCandidate[] Candidates);
+
+// Adds the employee to the branch, changes their flags, or (Active = false) stops them working there.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SaveBranchMemberCommand(
+    Guid RequestKey,
+    int ExpectedVersion,
+    bool Active,
+    bool CanDentist,
+    bool CanManageSchedules,
+    string? Reason);
+
 public sealed record BlockerItem(
     string Kind,
     string Message,
@@ -95,6 +121,9 @@ public interface IBranchManagementService
     Task<BranchDetailDto> SaveBranchAsync(int actor, int? id, SaveBranchCommand command, CancellationToken ct);
     Task<ImpactPreviewResult> BranchStatePreviewAsync(int actor, int id, bool targetActive, CancellationToken ct);
     Task<BranchDetailDto> SetBranchStateAsync(int actor, int id, BranchStateCommand command, CancellationToken ct);
+
+    Task<BranchMembersDto> MembersAsync(int actor, int branchId, CancellationToken ct);
+    Task<BranchMembersDto> SaveMemberAsync(int actor, int branchId, int employeeId, SaveBranchMemberCommand command, CancellationToken ct);
 
     Task<ChairDto[]> ChairsAsync(int actor, int branchId, CancellationToken ct);
     Task<ChairDto> SaveChairAsync(int actor, int branchId, int? chairId, SaveChairCommand command, CancellationToken ct);

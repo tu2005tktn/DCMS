@@ -52,6 +52,8 @@ public sealed class ClinicalWorkService(DcmsDbContext db, UserManager<Applicatio
         var dossier = await db.TreatmentDossiers.Include(x => x.Items).SingleOrDefaultAsync(x => x.Id == row.DossierId, ct)
             ?? throw Error("MSG42", 404);
         var employee = await DentistAsync(actorId, dossier.BranchId, ct);
+        // A non-dentist in an access group posts the dossier dentist's activity on their behalf (19/11/2026).
+        if (employee != dossier.DentistId && (await settingsAccess.ResolveAsync(actorId, ct)).BranchWide) employee = dossier.DentistId;
         TreatmentItem? item = null;
         if (row.ItemId.HasValue)
             item = dossier.Items.SingleOrDefault(x => x.Id == row.ItemId.Value) ?? throw Error("MSG42", 404);
