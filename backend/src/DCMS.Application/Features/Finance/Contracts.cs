@@ -11,7 +11,6 @@ public sealed class FinanceStatisticsResult
     public long AdvanceReceivedVnd { get; set; }
     public long RemainingReceivableVnd { get; set; }
     public long MaterialPurchaseVnd { get; set; }
-    public int TreatmentSessionCount { get; set; }
     public List<FinanceOutstandingDossier> OutstandingDossiers { get; set; } = [];
     public List<FinanceServiceDossier> ServiceDossiers { get; set; } = [];
     public List<FinancePaymentEntry> ActualPayments { get; set; } = [];

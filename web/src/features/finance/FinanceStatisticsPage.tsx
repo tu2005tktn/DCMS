@@ -13,13 +13,11 @@ type Statistics = {
   advanceReceivedVnd: number;
   remainingReceivableVnd: number;
   materialPurchaseVnd: number;
-  profitVnd?: number;
   outstandingDossiers: OutstandingDossier[];
   serviceDossiers?: ServiceDossier[];
   actualPayments?: PaymentEntry[];
   advanceEntries?: PaymentEntry[];
   materialPurchases?: MaterialPurchaseEntry[];
-  profitEntries?: ProfitEntry[];
 };
 
 type OutstandingDossier = {
@@ -43,12 +41,6 @@ type PaymentEntry = {
 type MaterialPurchaseEntry = {
   id: string; enteredOn: string; materialName: string; categoryName: string; supplierName: string | null;
   quantity: number; unit: string; unitPriceVnd: number; totalVnd: number; paidVnd: number;
-};
-
-type ProfitEntry = {
-  id: string; dossierId: string | null; dossierCode: string; patientId: number;
-  patientName: string; patientCode: string; date: string; revenueVnd: number; costVnd: number;
-  profitVnd: number; canOpenDossier: boolean;
 };
 
 type DetailModalKind = 'service' | 'actual' | 'advance' | 'outstanding' | 'materials';
@@ -234,11 +226,6 @@ export default function FinanceStatisticsPage() {
             <Typography.Title level={3} style={{ margin: '8px 0 6px' }}>
               {money(item.value)}
             </Typography.Title>
-            {item.key === 'profit' && item.value < 0 && (
-              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 6 }}>
-                Chi phí nhập vật liệu trong kỳ lớn hơn thực thu — nên xem theo Tháng/Quý/Năm.
-              </Typography.Text>
-            )}
             <div style={{ height: 6, background: '#f2f4f7', borderRadius: 999, overflow: 'hidden' }}>
               <div style={{
                 width: `${Math.max(4, Math.round((Math.abs(item.value) / maxAbsValue) * 100))}%`,
@@ -257,7 +244,7 @@ export default function FinanceStatisticsPage() {
       <Col xs={24} lg={15}>
         <Card
           loading={loading}
-          title="Biểu đồ so sánh 6 chỉ số tài chính"
+          title="Biểu đồ so sánh 5 chỉ số tài chính"
           extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Nhấn vào từng cột để xem danh sách chi tiết</Typography.Text>}
         >
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 14, alignItems: 'end', height: 240, padding: '24px 8px 8px', borderBottom: '1px solid #eaecf0' }}>
@@ -441,26 +428,6 @@ export default function FinanceStatisticsPage() {
           { title: 'Đơn giá', dataIndex: 'unitPriceVnd', align: 'right' as const, render: money },
           { title: 'Thành tiền', dataIndex: 'totalVnd', align: 'right' as const, render: money },
           { title: 'Đã trả NCC', dataIndex: 'paidVnd', align: 'right' as const, render: money },
-        ]} />
-    </Modal>
-
-    {/* Profit details removed: finance statistics now show material purchase costs. */}
-    <Modal title="Lãi / Lỗ theo từng ngày điều trị" open={false} onCancel={() => setActiveModal(undefined)} footer={null} width={920}>
-      <Alert
-        showIcon
-        style={{ marginBottom: 14 }}
-        message={`Lãi buổi điều trị: ${money((data?.profitEntries ?? []).reduce((acc, row) => acc + row.profitVnd, 0))}  −  Nhập vật liệu: ${money(data?.materialPurchaseVnd ?? 0)}  =  ${(data?.profitVnd ?? 0) >= 0 ? 'Lãi' : 'Lỗ'}: ${money(data?.profitVnd ?? 0)}`}
-      />
-      <Typography.Paragraph type="secondary">Mỗi dòng gom việc điều trị của một phiếu trong một ngày. Lãi = tiền khách đã thanh toán cho việc điều trị và labo trừ phí labo. Tiền cọc chỉ được tính khi đã phân bổ; chi phí mua vật liệu được trừ một lần cho toàn phòng khám.</Typography.Paragraph>
-      <Table rowKey="id" dataSource={[]} pagination={{ pageSize: 20 }} scroll={{ x: 760 }}
-        columns={[
-          { title: 'Ngày điều trị', dataIndex: 'date', render: (value: string) => dayjs(value).format('DD/MM/YYYY') },
-          { title: 'Phiếu / Khoản mục', dataIndex: 'dossierCode' },
-          { title: 'Bệnh nhân / Phạm vi', key: 'patient', render: (_, row: ProfitEntry) => <>{row.patientName}{row.patientCode && <><br /><Typography.Text type="secondary">{row.patientCode}</Typography.Text></>}</> },
-          { title: 'Đã thanh toán', dataIndex: 'revenueVnd', align: 'right' as const, render: money },
-          { title: 'Chi phí (Labo / Vật liệu)', dataIndex: 'costVnd', align: 'right' as const, render: money },
-          { title: 'Chênh lệch', dataIndex: 'profitVnd', align: 'right' as const, render: (value: number) => <Typography.Text type={value >= 0 ? 'success' : 'danger'}>{money(value)}</Typography.Text> },
-          { title: '', key: 'open', render: (_, row: ProfitEntry) => openLink(row.patientId, row.dossierId, row.canOpenDossier) },
         ]} />
     </Modal>
 
