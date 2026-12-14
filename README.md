@@ -91,7 +91,7 @@ Sign in with `admin.demo`; its password is `DEV_SEED_PASSWORD` in your local `.e
 
 ## Tests
 
-With PostgreSQL running, execute `& .\infrastructure\scripts\test-accounts.ps1`. Integration tests use isolated PostgreSQL schemas and preserve development data. With API/Vite running and demo seeded, install browser binaries with `npx.cmd playwright install chromium` from `web`, then run `& .\infrastructure\scripts\test-accounts.ps1 -Browser` from the root. Browser tests retain synthetic `e2e.*` accounts and their audit.
+Test projects (backend unit/integration, Playwright, test scripts) are not part of this repository; they are archived in the sibling folder `../DMCS-docs/tests-archive/` with the same relative paths.
 
 ## EF Core migrations
 
