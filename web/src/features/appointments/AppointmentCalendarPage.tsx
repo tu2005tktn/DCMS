@@ -13,14 +13,28 @@ import { useCanPickBranch } from '../authentication/useCanPickBranch';
 import { useAuth } from '../authentication/AuthContext';
 import { errorMessage } from '../../services/errors';
 
-const SLOT = 15;
-const ROW = 18; // px per 15 minutes
+const DEFAULT_SLOT = 15;
+const PX_PER_MINUTE = 1.2; // 18px cho mỗi 15 phút
+const MIN_ROW = 12;
 type Mode = 'DAY' | 'WEEK';
 type Column = { key: string; title: string; dentistId: number; date: string };
 
 function cellKind(periods: CalendarPeriod[], minute: number) {
   if (periods.some(p => p.kind !== 'Work' && p.startMinute <= minute && minute < p.endMinute)) return 'blocked';
   return periods.some(p => p.kind === 'Work' && p.startMinute <= minute && minute < p.endMinute) ? 'work' : 'off';
+}
+
+// Giờ bắt đầu hợp lệ đầu tiên trong ô [minute, minute + step): server chỉ nhận giờ cách đầu ca làm việc một bội số của bước
+// (ScheduleRules.OnSlotGrid), và không rơi vào giờ nghỉ.
+function gridStart(periods: CalendarPeriod[], minute: number, step: number) {
+  let best: number | undefined;
+  for (const p of periods) {
+    if (p.kind !== 'Work') continue;
+    const from = Math.max(minute, p.startMinute);
+    const start = p.startMinute + Math.ceil((from - p.startMinute) / step) * step;
+    if (start < minute + step && start < p.endMinute && cellKind(periods, start) === 'work' && (best === undefined || start < best)) best = start;
+  }
+  return best;
 }
 
 // S10 Appointment calendar (UC-05). Scope is decided by the server; filters only narrow what the server allows.
@@ -97,7 +111,13 @@ export default function AppointmentCalendarPage() {
     for (const a of view?.appointments ?? []) { start = Math.min(start, localMinute(a.startAt)); end = Math.max(end, localMinute(a.startAt) + a.durationMinutes); }
     return [Math.floor(start / 60) * 60, Math.min(1440, Math.ceil(end / 60) * 60)];
   }, [view]);
-  const rows = Array.from({ length: (endMinute - startMinute) / SLOT }, (_, i) => startMinute + i * SLOT);
+  // Lưới chia theo bước khung giờ của chi nhánh (Cài đặt đặt lịch), giống cách server chia khung giờ trống.
+  const SLOT = view?.slotIntervalMinutes && view.slotIntervalMinutes > 0 ? view.slotIntervalMinutes : DEFAULT_SLOT;
+  const ROW = Math.max(MIN_ROW, SLOT * PX_PER_MINUTE);
+  const pxPerMinute = ROW / SLOT;
+  const rows = Array.from({ length: Math.ceil((endMinute - startMinute) / SLOT) }, (_, i) => startMinute + i * SLOT);
+  // Dòng đầu tiên của mỗi giờ: hiện nhãn giờ và kẻ vạch đậm.
+  const firstOfHour = (m: number) => m % 60 < SLOT;
   const canCreate = has('appointments.create');
   const today = clinicToday();
   const nowMinute = localMinute(new Date().toISOString());
@@ -142,25 +162,27 @@ export default function AppointmentCalendarPage() {
             <div className="calendar-grid" style={{ gridTemplateColumns: `56px repeat(${columns.length}, minmax(150px, 1fr))` }}>
               <div className="calendar-corner" />
               {columns.map(c => <div key={c.key} className="calendar-head">{c.title}</div>)}
-              <div className="calendar-times">{rows.map(m => <div key={m} style={{ height: ROW }} className={m % 60 === 0 ? 'hour' : ''}>{m % 60 === 0 ? clock(m) : ''}</div>)}</div>
+              <div className="calendar-times">{rows.map(m => <div key={m} style={{ height: ROW }} className={firstOfHour(m) ? 'hour' : ''}>{firstOfHour(m) ? clock(m) : ''}</div>)}</div>
               {columns.map(c => {
                 const periods = view.days.find(d => d.dentistId === c.dentistId && d.date === c.date)?.periods ?? [];
                 const items = view.appointments.filter(a => a.dentistId === c.dentistId && localDate(a.startAt) === c.date);
                 return <div key={c.key} className="calendar-column" style={{ height: rows.length * ROW }}>
                   {rows.map(m => {
                     const kind = cellKind(periods, m);
-                    const past = kind === 'work' && isPast(c.date, m);
-                    const bookable = kind === 'work' && !past && canCreate;
-                    return <div key={m} className={`calendar-cell ${kind}${past ? ' past' : ''}${bookable ? ' bookable' : ''}${m % 60 === 0 ? ' hour' : ''}`}
-                      style={{ height: ROW }} data-time={clock(m)}
-                      title={bookable ? `Bấm để đặt lịch lúc ${clock(m)}` : past ? `${clock(m)} — đã qua`
-                        : kind === 'work' ? clock(m)
+                    const start = kind === 'work' ? gridStart(periods, m, SLOT) : undefined;
+                    const at = start ?? m;
+                    const past = kind === 'work' && isPast(c.date, at);
+                    const bookable = start !== undefined && !past && canCreate;
+                    return <div key={m} className={`calendar-cell ${kind}${past ? ' past' : ''}${bookable ? ' bookable' : ''}${firstOfHour(m) ? ' hour' : ''}`}
+                      style={{ height: ROW }} data-time={clock(at)}
+                      title={bookable ? `Bấm để đặt lịch lúc ${clock(at)}` : past ? `${clock(at)} — đã qua`
+                        : kind === 'work' ? clock(at)
                         : kind === 'blocked' ? periods.find(p => p.kind !== 'Work' && p.startMinute <= m && m < p.endMinute)?.reason ?? 'Nghỉ' : 'Ngoài lịch làm việc'}
-                      onClick={() => { if (bookable) setBooking({ branchId: branchId!, dentistId: c.dentistId, date: c.date, minute: m }); }} />;
+                      onClick={() => { if (bookable) setBooking({ branchId: branchId!, dentistId: c.dentistId, date: c.date, minute: start }); }} />;
                   })}
                   {items.map(a => {
-                    const top = (localMinute(a.startAt) - startMinute) / SLOT * ROW;
-                    return <button type="button" key={a.id} className={`calendar-event status-${a.status}`} style={{ top, height: Math.max(ROW, a.durationMinutes / SLOT * ROW) - 2 }}
+                    const top = (localMinute(a.startAt) - startMinute) * pxPerMinute;
+                    return <button type="button" key={a.id} className={`calendar-event status-${a.status}`} style={{ top, height: Math.max(ROW, a.durationMinutes * pxPerMinute) - 2 }}
                       onClick={() => setSelectedId(a.id)} aria-label={`Lịch ${a.code}`}>
                       <strong>{clock(localMinute(a.startAt))}–{clock(localMinute(a.endAt))}</strong> {a.attendeeName}
                       <span>{a.code}{a.source ? ` · ${sourceLabels[a.source] ?? a.source}` : ''}{a.serviceName ? ` · ${a.serviceName}` : ''}</span>

@@ -84,7 +84,8 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
             .OrderBy(x => x.Name).ToArray();
         var chairs = await db.SchedulingChairs.AsNoTracking().Where(x => branchIds.Contains(x.BranchId) && x.Active)
             .OrderBy(x => x.Name).Select(x => new CalendarChair(x.Id, x.BranchId, x.Name)).ToArrayAsync(ct);
-        var services = await db.Set<SchedulingService>().AsNoTracking().Where(x => branchIds.Contains(x.BranchId) && x.Active && (x.PublicBookable || x.IsInitialExamination))
+        // Đặt tại quầy được chọn mọi dịch vụ đang hoạt động; chỉ đặt online mới giới hạn theo "Cho đặt online" trong Cài đặt đặt lịch.
+        var services = await db.Set<SchedulingService>().AsNoTracking().Where(x => branchIds.Contains(x.BranchId) && x.Active)
             .OrderByDescending(x => x.IsInitialExamination).ThenBy(x => x.Name)
             .Select(x => new CalendarService(x.Id, x.BranchId, x.IsInitialExamination ? "Khám" : x.Name, x.PublicDurationMinutes)).ToArrayAsync(ct);
         return new(branches, dentists, chairs, services, ownOnly.Count == branchIds.Length,
@@ -122,7 +123,10 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
                 days.Add(new(id, date, source.Where(p => p.Day == index).OrderBy(p => p.StartMinute)
                     .Select(p => new CalendarPeriod(p.StartMinute, p.EndMinute, p.Kind, p.Kind == "Work" ? null : p.Reason)).ToArray()));
             }
-        return new(branchId, from, to, await ItemsAsync(rows, ct), days, scope.OwnDentistId.HasValue);
+        // Bước khung giờ của chi nhánh (Cài đặt đặt lịch): lưới lịch dùng đúng bước mà availability chia khung.
+        var slotInterval = await db.Set<SchedulingBranch>().AsNoTracking().Where(x => x.Id == branchId)
+            .Select(x => x.SlotIntervalMinutes).FirstOrDefaultAsync(ct);
+        return new(branchId, from, to, await ItemsAsync(rows, ct), days, scope.OwnDentistId.HasValue, slotInterval > 0 ? slotInterval : 15);
     }
 
     public async Task<AppointmentListPage> ListAsync(int actorId, StaffAppointmentQuery query, CancellationToken ct)
