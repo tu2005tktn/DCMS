@@ -122,7 +122,10 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
                 days.Add(new(id, date, source.Where(p => p.Day == index).OrderBy(p => p.StartMinute)
                     .Select(p => new CalendarPeriod(p.StartMinute, p.EndMinute, p.Kind, p.Kind == "Work" ? null : p.Reason)).ToArray()));
             }
-        return new(branchId, from, to, await ItemsAsync(rows, ct), days, scope.OwnDentistId.HasValue);
+        // Bước khung giờ của chi nhánh (Cài đặt đặt lịch): lưới lịch dùng đúng bước mà availability chia khung.
+        var slotInterval = await db.Set<SchedulingBranch>().AsNoTracking().Where(x => x.Id == branchId)
+            .Select(x => x.SlotIntervalMinutes).FirstOrDefaultAsync(ct);
+        return new(branchId, from, to, await ItemsAsync(rows, ct), days, scope.OwnDentistId.HasValue, slotInterval > 0 ? slotInterval : 15);
     }
 
     public async Task<AppointmentListPage> ListAsync(int actorId, StaffAppointmentQuery query, CancellationToken ct)

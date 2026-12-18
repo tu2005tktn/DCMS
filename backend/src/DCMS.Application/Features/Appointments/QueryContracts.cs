@@ -21,7 +21,7 @@ public sealed record StaffAppointmentDetail(AppointmentListItem Appointment, str
 public sealed record CalendarPeriod(int StartMinute, int EndMinute, string Kind, string? Reason);
 public sealed record CalendarDay(int DentistId, DateOnly Date, IReadOnlyList<CalendarPeriod> Periods);
 public sealed record CalendarView(int BranchId, DateOnly From, DateOnly To, IReadOnlyList<AppointmentListItem> Appointments,
-    IReadOnlyList<CalendarDay> Days, bool OwnScheduleOnly);
+    IReadOnlyList<CalendarDay> Days, bool OwnScheduleOnly, int SlotIntervalMinutes);
 
 public sealed record StaffAppointmentQuery(int BranchId, DateOnly From, DateOnly To, int? DentistId, string? Status, int Page, int PageSize);
 

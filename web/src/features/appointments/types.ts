@@ -31,7 +31,7 @@ export type AppointmentListItem = {
 };
 export type CalendarPeriod = { startMinute: number; endMinute: number; kind: 'Work' | 'Break'; reason: string | null };
 export type CalendarDay = { dentistId: number; date: string; periods: CalendarPeriod[] };
-export type CalendarView = { branchId: number; from: string; to: string; appointments: AppointmentListItem[]; days: CalendarDay[]; ownScheduleOnly: boolean };
+export type CalendarView = { branchId: number; from: string; to: string; appointments: AppointmentListItem[]; days: CalendarDay[]; ownScheduleOnly: boolean; slotIntervalMinutes: number };
 export type StaffAppointmentDetail = {
   appointment: AppointmentListItem; bookerName: string; bookerPhoneMasked: string | null; bookerEmailMasked: string | null;
   bookedFromApp: boolean; reason: string | null; exceptionReason: string | null; createdAt: string;
