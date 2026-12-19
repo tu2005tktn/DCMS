@@ -1,4 +1,4 @@
-import { Alert, Avatar, Button, Drawer, Layout, Menu, Typography } from 'antd';
+import { Alert, Avatar, Badge, Button, Drawer, Layout, Menu, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { CalendarOutlined, TeamOutlined, ScheduleOutlined, MedicineBoxOutlined, ExperimentOutlined, BarChartOutlined,
   SettingOutlined, UserOutlined, FileTextOutlined, AuditOutlined, InboxOutlined,
@@ -9,6 +9,7 @@ import { useAuth } from '../features/authentication/AuthContext';
 import { roleLabels } from '../features/accounts/types';
 import './staffWorkspace.css';
 import { errorMessage } from '../services/errors';
+import { useStaffAlerts } from '../features/staff-alerts/useStaffAlerts';
 
 export default function StaffWorkspace() {
   const auth = useAuth();
@@ -25,6 +26,8 @@ export default function StaffWorkspace() {
   }
   const user = auth.user;
   const has = (p: string) => user?.permissions.includes(p) ?? false;
+  // Badges and toasts only for screens this account may open; counts come from those screens' APIs.
+  const alerts = useStaffAlerts(has, user?.id);
   const links: { key: string; title: string; icon: ReactNode; group: string; visible: boolean }[] = [
     { key:'/appointments', title:'Lịch hẹn', icon:<CalendarOutlined />, group:'Vận hành', visible:has('appointments.read') },
     { key:'/reception', title:'Tiếp nhận và hàng chờ', icon:<ScheduleOutlined />, group:'Vận hành', visible:has('reception.read') },
@@ -51,7 +54,10 @@ export default function StaffWorkspace() {
     ?? (path.startsWith('/visits/') ? '/reception' : '/');
   const title = visible.find(x=>x.key===selected)?.title ?? 'Tài khoản của tôi';
   const items: MenuProps['items'] = ['Vận hành','Chuyên môn','Quản trị'].flatMap(group=> {
-    const children = visible.filter(x=>x.group===group).map(x=>({key:x.key,icon:x.icon,label:<Link aria-label={x.title} title={x.title} to={x.key}>{x.title}</Link>}));
+    const children = visible.filter(x=>x.group===group).map(x=>{ const badge = alerts.badges[x.key];
+      const name = badge ? `${x.title}, ${badge.label}` : x.title;
+      return {key:x.key,icon:x.icon,label:<Link aria-label={name} title={name} to={x.key} className={badge ? 'staff-nav-link has-badge' : 'staff-nav-link'}>
+        <span className="staff-nav-text">{x.title}</span>{badge && <Badge className="staff-nav-badge" count={badge.count} overflowCount={99} size="small" aria-hidden="true" />}</Link>}; });
     return children.length ? [{key:group,type:'group' as const,label:group,children}] : [];
   });
   const initials = user?.fullName.trim().split(/\s+/).slice(-2).map(x=>x[0]).join('').toUpperCase() || 'NV';
@@ -63,6 +69,7 @@ export default function StaffWorkspace() {
     <nav aria-label="Chức năng nhân viên" className="staff-navigation"><Menu mode="inline" theme="light" selectedKeys={[selected]} items={items} onClick={()=>setMobileOpen(false)} /></nav>
     <Link to="/" aria-label="Tài khoản của tôi" className={`staff-account-link${selected==='/'?' is-current':''}`} onClick={()=>setMobileOpen(false)}><UserOutlined aria-hidden="true" /> Tài khoản của tôi</Link></>;
   return <Layout className={`workspace staff-workspace${collapsed ? " is-collapsed" : ""}`}>
+    {alerts.holder}
     <a className="staff-skip" href="#staff-content">Đến nội dung chính</a>
     <aside className="staff-sidebar">{navigation}<Button className="staff-sidebar-toggle" type="text" icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} aria-label={collapsed ? "Mở rộng menu" : "Thu gọn menu"} title={collapsed ? "Mở rộng menu" : "Thu gọn menu"} aria-pressed={collapsed} onClick={toggleCollapsed} /></aside>
     <Drawer className="staff-mobile-navigation" title="Điều hướng nhân viên" placement="left" width={280} open={mobileOpen} onClose={()=>setMobileOpen(false)} closeIcon={<CloseOutlined />} destroyOnClose>{navigation}</Drawer>

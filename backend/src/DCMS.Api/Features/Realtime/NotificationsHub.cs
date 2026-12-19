@@ -13,11 +13,16 @@ namespace DCMS.Api.Features.Realtime;
 /// Mỗi connection tự động join:
 ///  - group <c>account:{accountId}</c>: cá nhân notification cho user.
 ///  - group <c>staff:branch:{branchId}</c>: nếu user có role staff + branchId trong token (lấy từ DB).
+///  - group <c>staff:support:branch:{branchId}</c>: chỉ chi nhánh mà user được xử lý yêu cầu hỗ trợ
+///    (quyền appointments.support.handle). Quyền đổi khi đang kết nối thì có hiệu lực từ lần kết nối sau;
+///    client luôn đọc lại dữ liệu qua API đã kiểm quyền.
+///  - group <c>staff:reception:branch:{branchId}[:dentist:{employeeId}]</c>: hàng chờ user được xem (reception.read).
 ///
 /// Server→client methods:
 ///  - <c>notificationCreated</c>: payload <c>NotificationDto</c> (đã cache shape cho mobile).
 ///  - <c>appointmentChanged</c>: payload <c>{ appointmentId, status, version }</c>.
-///  - <c>supportRequestUpdated</c>: payload <c>{ requestId, status }</c>.
+///  - <c>supportRequestUpdated</c>: payload <c>{ requestId, status, action, ... }</c>, gửi tới group staff:support:branch.
+///  - <c>visitQueueChanged</c>: payload <c>{ visitId, branchId, status, action }</c>, gửi tới group staff:reception sau khi commit.
 /// </summary>
 [Authorize]
 public sealed class NotificationsHub : Hub
@@ -27,12 +32,11 @@ public sealed class NotificationsHub : Hub
         var accountId = AccountIdOrNull(Context.User);
         if (accountId.HasValue)
         {
-            await Groups.AddToGroupAsync(Context.ConnectionId, $"account:{accountId.Value}");
+            await Groups.AddToGroupAsync(Context.ConnectionId, RealtimeGroups.Account(accountId.Value));
 
-            // Nếu là staff, join thêm group staff:branch:* (một user có thể thuộc nhiều branch).
-            var branchIds = await StaffBranchAccessor.GetBranchIdsAsync(accountId.Value, Context);
-            foreach (var branchId in branchIds)
-                await Groups.AddToGroupAsync(Context.ConnectionId, $"staff:branch:{branchId}");
+            // Nếu là staff, join thêm các group nhân viên (một user có thể thuộc nhiều branch).
+            foreach (var group in await StaffBranchAccessor.GetGroupsAsync(accountId.Value, Context))
+                await Groups.AddToGroupAsync(Context.ConnectionId, group);
         }
 
         await base.OnConnectedAsync();
@@ -54,18 +58,18 @@ public sealed class NotificationsHub : Hub
     }
 }
 
-/// <summary>Helper truy xuất branch của staff — injected qua DI từ Program.</summary>
+/// <summary>Helper truy xuất các group nhân viên của staff — injected qua DI từ Program.</summary>
 public static class StaffBranchAccessor
 {
-    public delegate Task<IReadOnlyList<int>> Resolver(int accountId, HubCallerContext context);
+    public delegate Task<IReadOnlyList<string>> Resolver(int accountId, HubCallerContext context);
 
     private static Resolver? _resolver;
 
     public static void Configure(Resolver resolver) => _resolver = resolver;
 
-    public static Task<IReadOnlyList<int>> GetBranchIdsAsync(int accountId, HubCallerContext context)
+    public static Task<IReadOnlyList<string>> GetGroupsAsync(int accountId, HubCallerContext context)
     {
-        if (_resolver is null) return Task.FromResult<IReadOnlyList<int>>(Array.Empty<int>());
+        if (_resolver is null) return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         return _resolver(accountId, context);
     }
 }

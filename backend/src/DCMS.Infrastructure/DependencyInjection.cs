@@ -32,7 +32,8 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required.");
 
-        services.AddDbContext<DcmsDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContext<DcmsDbContext>((provider, options) => options.UseNpgsql(connectionString)
+            .AddInterceptors(VisitQueueRealtime.Interceptors(provider)));
         services.AddScoped<IDatabaseConnectionCheck, DatabaseConnectionCheck>();
         services.AddIdentityCore<ApplicationUser>(options =>
         {

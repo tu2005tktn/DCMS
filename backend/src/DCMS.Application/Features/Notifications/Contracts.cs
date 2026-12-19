@@ -153,6 +153,10 @@ public interface IRealtimeNotifier
 {
     Task SendToAccountAsync(int accountId, string method, object payload, CancellationToken ct = default);
     Task SendToStaffBranchAsync(int branchId, string method, object payload, CancellationToken ct = default);
+    /// <summary>Chỉ tới nhân viên được xử lý yêu cầu hỗ trợ ở chi nhánh này (quyền appointments.support.handle).</summary>
+    Task SendToSupportHandlersAsync(int branchId, string method, object payload, CancellationToken ct = default);
+    /// <summary>Tới nhân viên xem được hàng chờ của chi nhánh (cả chi nhánh) và bác sĩ <paramref name="dentistId"/> (employee id) xem lượt của mình.</summary>
+    Task SendToReceptionQueueAsync(int branchId, int dentistId, string method, object payload, CancellationToken ct = default);
     Task SendToAllAsync(string method, object payload, CancellationToken ct = default);
 }
 

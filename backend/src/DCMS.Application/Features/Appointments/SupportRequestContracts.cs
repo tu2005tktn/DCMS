@@ -47,6 +47,8 @@ public interface ISupportRequestService
 {
     Task<SupportRequestPage> ListAsync(int actorId, string? statuses, int? branchId, int page, int pageSize, CancellationToken ct, Guid? appointmentId = null);
     Task<SupportRequestDetail> DetailAsync(int actorId, string id, CancellationToken ct);
+    /// <summary>Chi nhánh mà actor được xem hộp thư hỗ trợ; rỗng nếu không có quyền.</summary>
+    Task<IReadOnlyList<int>> HandlerBranchIdsAsync(int actorId, CancellationToken ct);
     Task<SupportRequestDetail> VerifyRequesterAsync(int actorId, string id, VerifyRequesterCommand command, CancellationToken ct);
     Task<StaffSupportChangeResult> ChangeAppointmentAsync(int actorId, string id, StaffSupportChangeCommand command, CancellationToken ct);
     Task<ResolveSupportResult> ResolveAsync(int actorId, string id, ResolveSupportCommand command, CancellationToken ct);

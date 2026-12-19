@@ -126,7 +126,7 @@ builder.Services.AddHostedService<AppointmentNotificationWorker>();
 
 var app = builder.Build();
 
-// StaffBranchAccessor: hub join group staff:branch:{id} cho staff user. Cấu hình SAU Build()
+// StaffBranchAccessor: hub join group staff:branch:{id} và staff:support:branch:{id} cho staff user. Cấu hình SAU Build()
 // vì cần app.Services.
 StaffBranchAccessor.Configure((accountId, context) =>
     StaffBranchResolver.ResolveAsync(accountId, context, app.Services));

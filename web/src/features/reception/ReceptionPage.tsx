@@ -1,8 +1,8 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import { Alert, Button, Card, Input, message, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import './reception.css';
 import { api } from '../../services/api';
 import BookingDrawer, { type BookingPrefill } from '../appointments/BookingDrawer';
@@ -10,6 +10,7 @@ import StaffAppointmentActions from '../appointments/StaffAppointmentActions';
 import { formatClock, formatDate, localDate, statusLabels, statusView, type AppointmentListItem } from '../appointments/types';
 import { arrivalClock, openVisitLabel, purposeLabels, visitLabels, visitStatusLabel, type PageResult, type ReceptionAppointment, type ReceptionOptions, type VisitResult } from './types';
 import { useCanPickBranch } from '../authentication/useCanPickBranch';
+import { subscribeStaffRealtime } from '../staff-alerts/staffRealtime';
 
 function withLabels<R>(columns: ColumnType<R>[]): ColumnType<R>[] {
   return columns.map(c => ({ ...c, onCell: () => ({ 'data-label': String(c.title ?? '') } as object) }));
@@ -24,6 +25,7 @@ const toListItem = (row: ReceptionAppointment): AppointmentListItem => ({
 const statusTag = (row: ReceptionAppointment) => { const view = statusView(row); return <Tag color={view.color}>{view.label}</Tag>; };
 // The server lists these last; the table dims them.
 const closedStatuses: ReceptionAppointment['status'][] = ['Completed', 'NoShow', 'Cancelled'];
+const receptionTabs = ['appointments', 'queue', 'overdue'];
 
 export default function ReceptionPage() {
   const canPickBranch = useCanPickBranch();
@@ -32,7 +34,9 @@ export default function ReceptionPage() {
   const [options, setOptions] = useState<ReceptionOptions>();
   const [branchId, setBranch] = useState<number>(); const [date, setDate] = useState('');
   const [dentistId, setDentist] = useState<number>(); const [keyword, setKeyword] = useState('');
-  const [tab, setTab] = useState('appointments'); const [status, setStatus] = useState<string>();
+  // ?tab=queue opens the queue directly (the staff workspace's new-patient toast links here).
+  const [searchParams] = useSearchParams(); const requestedTab = searchParams.get('tab');
+  const [tab, setTab] = useState(() => receptionTabs.includes(requestedTab ?? '') ? requestedTab! : 'appointments'); const [status, setStatus] = useState<string>();
   const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20);
   const [appointments, setAppointments] = useState<PageResult<ReceptionAppointment>>();
   const [queue, setQueue] = useState<PageResult<VisitResult>>();
@@ -47,6 +51,14 @@ export default function ReceptionPage() {
     return () => { active = false; };
   }, []);
   useEffect(() => { const timer = window.setInterval(() => setRevision(x => x + 1), 20000); return () => window.clearInterval(timer); }, []);
+  // Check-ins and visit status changes arrive as realtime hints (only for queues this account may read): re-read at once.
+  const branchRef = useRef(branchId); branchRef.current = branchId;
+  useEffect(() => { let timer: number | undefined;
+    const refresh = () => { window.clearTimeout(timer); timer = window.setTimeout(() => setRevision(x => x + 1), 300); };
+    const unsubscribe = subscribeStaffRealtime({ onVisitQueueChanged: event => { if (event.branchId === branchRef.current) refresh(); }, onRestored: refresh });
+    return () => { window.clearTimeout(timer); unsubscribe(); };
+  }, []);
+  useEffect(() => { if (requestedTab && receptionTabs.includes(requestedTab)) { setTab(requestedTab); setPage(1); setStatus(undefined); } }, [requestedTab]);
   useEffect(() => {
     if (!branchId || !date || tab === 'overdue') return;
     let active = true; setBusy(true); setError(undefined);

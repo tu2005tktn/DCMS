@@ -24,7 +24,8 @@ public sealed record VisitResult(Guid VisitId, int PatientId, string PatientCode
     string Status, string AppointmentStatus, int VisitVersion, int AppointmentVersion, string Purpose,
     string? Note, string? ArrivalReason,
     int WaitingMinutes, bool Replayed, string OpenVisitPath);
-
+// A reception queue as one account may see it: a whole branch, or only one dentist's visits in it (DentistId = employee id).
+public sealed record QueueWatch(int BranchId, int? DentistId);
 
 public interface IReceptionService
 {
@@ -36,4 +37,6 @@ public interface IReceptionService
     Task<ReceptionPage<VisitResult>> QueueAsync(int actorId, ReceptionQuery query, CancellationToken ct);
     Task<VisitResult> VisitAsync(int actorId, Guid visitId, CancellationToken ct, bool clinical = false);
     Task<VisitResult> CheckInAsync(int actorId, Guid appointmentId, CheckInRequest request, CancellationToken ct);
+    // The queues the account may read, by the same rules as QueueAsync; empty without reception.read. Used for realtime groups.
+    Task<IReadOnlyList<QueueWatch>> QueueWatchesAsync(int actorId, CancellationToken ct);
 }
