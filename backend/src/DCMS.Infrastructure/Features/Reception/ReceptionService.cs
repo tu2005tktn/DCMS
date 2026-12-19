@@ -69,6 +69,26 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         if (!actor.Assistant && actor.EmployeeId != dentistId) throw Error("MSG05", 403);
     }
 
+    public async Task<IReadOnlyList<QueueWatch>> QueueWatchesAsync(int actorId, CancellationToken ct)
+    {
+        try
+        {
+            var state = await settingsAccess.RequireAsync(actorId, "reception.read", ct);
+            var actor = await ActorAsync(actorId, ct);
+            // Same scope as ScopeAsync: owners reach every active branch, others their active memberships
+            // (dentists only where they work as dentist), always within the account's reception branches.
+            var branchIds = state.Owner
+                ? await db.Set<SchedulingBranch>().AsNoTracking().Where(b => b.Active).Select(b => b.Id).ToArrayAsync(ct)
+                : await (from m in db.SchedulingMembers join b in db.Set<SchedulingBranch>() on m.BranchId equals b.Id
+                    where m.EmployeeId == actor.EmployeeId && m.Active && b.Active && (actor.Assistant || m.CanDentist)
+                    select m.BranchId).Distinct().ToArrayAsync(ct);
+            // Same filter as Query: only assistants see every dentist's visits.
+            return branchIds.Intersect(state.BranchIds)
+                .Select(branchId => new QueueWatch(branchId, actor.Assistant ? null : actor.EmployeeId)).ToArray();
+        }
+        catch (BusinessException) { return []; }
+    }
+
     public async Task<ReceptionOptions> OptionsAsync(int actorId, CancellationToken ct)
     {
         var permissionState = await settingsAccess.RequireAsync(actorId,"reception.read",ct);

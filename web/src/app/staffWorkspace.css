@@ -137,3 +137,9 @@ body:has(.patient-treatment-shell) .staff-header { display: flex; }
 @media(prefers-reduced-motion:reduce) { .staff-workspace *, .staff-mobile-navigation * { transition: none !important; animation: none !important; } }
 
 /* Kiểu bảng dùng chung: xem app/table.css và docs/specs/TABLE-STYLE.md (29/11/2026). */
+/* Menu badges for new work (features/staff-alerts/useStaffAlerts.tsx). */
+.staff-navigation .staff-nav-link { display: flex; align-items: center; gap: 8px; }
+.staff-navigation .staff-nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.staff-navigation .staff-nav-badge { flex-shrink: 0; line-height: 1; }
+@media(max-width:991px) { .staff-sidebar .staff-nav-badge { position: absolute; top: 3px; right: 3px; } }
+@media(min-width:992px) { .is-collapsed .staff-sidebar .staff-nav-badge { position: absolute; top: 3px; right: 3px; } }

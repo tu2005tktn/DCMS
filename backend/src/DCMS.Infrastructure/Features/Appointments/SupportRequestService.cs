@@ -334,6 +334,13 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         return (request, appointment);
     }
 
+    // Same branches the inbox list allows, so realtime events reach exactly the staff who may read the requests.
+    public async Task<IReadOnlyList<int>> HandlerBranchIdsAsync(int actorId, CancellationToken ct)
+    {
+        try { return await StaffBranchesAsync(actorId, ct); }
+        catch (BusinessException) { return []; }
+    }
+
     private async Task<int[]> StaffBranchesAsync(int actorId, CancellationToken ct)
     {
         var permissions=await settingsAccess.RequireAsync(actorId,"appointments.support.handle",ct);
@@ -456,7 +463,7 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
     {
         try
         {
-            await realtime.SendToStaffBranchAsync(appointment.BranchId, "supportRequestUpdated", new
+            await realtime.SendToSupportHandlersAsync(appointment.BranchId, "supportRequestUpdated", new
             {
                 requestId = request.Code,
                 appointmentId = appointment.Id,
