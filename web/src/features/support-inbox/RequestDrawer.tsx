@@ -77,7 +77,8 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
     const request = ++latest.current;
     setLoading(true);
     setError(null);
-    setActionNotice(null);
+    // A reload of the same request (after an action) keeps the action's result message.
+    if (shouldResetForms) setActionNotice(null);
     supportInboxApi.getRequest(id)
       .then(result => {
         if (request !== latest.current) return;
@@ -279,8 +280,6 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
       {error && <Alert className="form-alert" type="error" showIcon message={error}
         action={detail && <Button size="small" onClick={() => { setError(null); }}>Đóng cảnh báo</Button>} />}
 
-      {actionNotice && <Alert className="form-alert" showIcon type={actionNotice.kind === 'success' ? 'success' : actionNotice.kind === 'warning' ? 'warning' : 'error'} message={actionNotice.message} />}
-
       {loading && !detail && <div className="support-drawer-spin"><Spin /></div>}
 
       {detail && <Tabs
@@ -369,6 +368,9 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
                 {hasChangeCommitted && isOpen && <Alert className="form-alert" type="success" showIcon
                   message="Lịch đã được thay đổi thành công. Bấm “Xử lý yêu cầu” để đóng yêu cầu." />}
               </>}
+
+              {actionNotice && <Alert className="form-alert support-section" showIcon type={actionNotice.kind}
+                message={actionNotice.message} />}
 
               {isOpen && (canEdit || canResolve) && <Space wrap className="support-section">
                 {showChangeForm && !hasChangeCommitted && <Button type="primary" danger={detail.kind === 'Cancel'}
