@@ -77,7 +77,8 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
     const request = ++latest.current;
     setLoading(true);
     setError(null);
-    setActionNotice(null);
+    // A reload of the same request (after an action) keeps the action's result message.
+    if (shouldResetForms) setActionNotice(null);
     supportInboxApi.getRequest(id)
       .then(result => {
         if (request !== latest.current) return;
@@ -97,104 +98,146 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
       });
   }, [id, refreshToken, changeForm, rejectForm]);
 
-  async function runChange(): Promise<StaffChangeResult | null> {
-    if (!detail) return null;
-    const values = await changeForm.validateFields().catch(() => null);
-    if (!values) return null;
-    const fingerprint = JSON.stringify({ id: detail.id, version: detail.expectedVersion, values });
-    const command: StaffChangeCommand = {
-      requestKey: requestKey('change', fingerprint),
-      expectedVersion: detail.expectedVersion,
-      reason: values.reason,
-      notes: values.notes,
-      newStartAt: detail.kind === 'Change' ? values.newStartAt.toDate().toISOString() : undefined,
-    };
-    setSaving(true); setError(null); setActionNotice(null);
-    try {
-      const result = await supportInboxApi.staffChange(detail.id, command);
-      if (!result.ok) {
-        finishRequest('change', result.errorCode);
-        const messageText = result.errorMessage ?? 'Không thể thay đổi lịch.';
-        setActionNotice({ kind: 'error', message: messageText });
-        if (result.errorCode === 'STALE_VERSION') {
-          const refreshed = await supportInboxApi.getRequest(detail.id).catch(() => null);
-          if (refreshed) setDetail(refreshed);
-        }
-        return result;
-      }
-      finishRequest('change');
-      const refreshed = result.request ?? await supportInboxApi.getRequest(detail.id);
-      setDetail(refreshed);
-      setActionNotice({ kind: 'success', message: 'Đã thay đổi lịch. Bây giờ bạn có thể xử lý yêu cầu.' });
-      void toast.success(notificationMessage(result.notificationCode));
-      onChanged();
-      return result;
-    } finally {
-      setSaving(false);
-    }
+  const verifyNote = 'Đã đối chiếu người yêu cầu với thông tin đặt lịch.';
+
+  async function reloadAfterStale(current: SupportRequestDetail, errorCode?: string) {
+    if (errorCode !== 'STALE_VERSION') return;
+    const refreshed = await supportInboxApi.getRequest(current.id).catch(() => null);
+    if (refreshed) setDetail(refreshed);
   }
 
-  async function verifyRequester(): Promise<void> {
-    if (!detail) return;
-    setSaving(true); setError(null); setActionNotice(null);
+  /** Xác minh người yêu cầu (ghi lịch sử); trả về detail mới hoặc null khi lỗi. */
+  async function verify(current: SupportRequestDetail): Promise<SupportRequestDetail | null> {
     try {
-      const fingerprint = JSON.stringify({ id: detail.id, version: detail.expectedVersion,
-        notes: 'Đã đối chiếu người yêu cầu với thông tin đặt lịch.' });
-      const refreshed = await supportInboxApi.verifyRequester(detail.id, {
+      const fingerprint = JSON.stringify({ id: current.id, version: current.expectedVersion, notes: verifyNote });
+      const refreshed = await supportInboxApi.verifyRequester(current.id, {
         requestKey: requestKey('verify', fingerprint),
-        expectedVersion: detail.expectedVersion,
-        notes: 'Đã đối chiếu người yêu cầu với thông tin đặt lịch.',
+        expectedVersion: current.expectedVersion,
+        notes: verifyNote,
       });
       finishRequest('verify');
       setDetail(refreshed);
-      setActionNotice({ kind: 'success', message: 'Đã xác minh người yêu cầu.' });
-      onChanged();
+      return refreshed;
     } catch (failure) {
       const code = (failure as { status?: number }).status;
       if (code && code < 500) finishRequest('verify', 'BAD_REQUEST');
       const messageText = failure instanceof Error ? failure.message : 'Không thể xác minh người yêu cầu.';
       setActionNotice({ kind: 'error', message: messageText });
-    } finally { setSaving(false); }
+      return null;
+    }
   }
 
-  async function runResolve(decisionKind: 'Resolve' | 'Reject'): Promise<StaffResolveResult | null> {
-    if (!detail) return null;
-    const form = rejectForm;
-    const values = decisionKind === 'Reject'
-      ? await form.validateFields().catch(() => null)
-      : ({ decisionReason: '', publicNote: undefined } as RejectFormValues);
-    if (!values) return null;
-    const fingerprint = JSON.stringify({ id: detail.id, version: detail.expectedVersion, decisionKind, values });
+  async function change(current: SupportRequestDetail, values: ChangeFormValues): Promise<SupportRequestDetail | null> {
+    const fingerprint = JSON.stringify({ id: current.id, version: current.expectedVersion, values });
+    const command: StaffChangeCommand = {
+      requestKey: requestKey('change', fingerprint),
+      expectedVersion: current.expectedVersion,
+      reason: values.reason,
+      notes: values.notes,
+      newStartAt: current.kind === 'Change' ? values.newStartAt.toDate().toISOString() : undefined,
+    };
+    const result: StaffChangeResult = await supportInboxApi.staffChange(current.id, command);
+    if (!result.ok) {
+      finishRequest('change', result.errorCode);
+      setActionNotice({ kind: 'error', message: result.errorMessage ?? 'Không thể thay đổi lịch.' });
+      await reloadAfterStale(current, result.errorCode);
+      return null;
+    }
+    finishRequest('change');
+    const refreshed = result.request ?? await supportInboxApi.getRequest(current.id);
+    setDetail(refreshed);
+    return refreshed;
+  }
+
+  async function resolve(current: SupportRequestDetail, decisionKind: 'Resolve' | 'Reject',
+    values: RejectFormValues): Promise<StaffResolveResult | null> {
+    const fingerprint = JSON.stringify({ id: current.id, version: current.expectedVersion, decisionKind, values });
     const command: StaffResolveCommand = {
       requestKey: requestKey(`decision-${decisionKind}`, fingerprint),
-      expectedVersion: detail.expectedVersion,
+      expectedVersion: current.expectedVersion,
       decision: decisionKind,
       decisionReason: values.decisionReason,
       notes: values.publicNote,
     };
+    const result = await supportInboxApi.resolveRequest(current.id, command);
+    if (!result.ok || !result.request) {
+      finishRequest(`decision-${decisionKind}`, result.errorCode);
+      setActionNotice({ kind: 'error', message: result.errorMessage ?? 'Không thể xử lý yêu cầu.' });
+      await reloadAfterStale(current, result.errorCode);
+      return null;
+    }
+    finishRequest(`decision-${decisionKind}`);
+    setDetail(result.request);
+    return result;
+  }
+
+  /** Một lần bấm: xác minh (nếu chưa) → đổi/huỷ lịch → đóng yêu cầu (nếu có quyền). */
+  async function runChangeAndResolve(values: ChangeFormValues): Promise<void> {
+    if (!detail) return;
+    setSaving(true); setError(null); setActionNotice(null);
+    let touched = false;
+    try {
+      let current: SupportRequestDetail | null = detail;
+      if (!current.requesterVerifiedAt) {
+        current = await verify(current);
+        if (!current) return;
+        touched = true;
+      }
+      if (!current.appointmentActionCommitted) {
+        current = await change(current, values);
+        if (!current) return;
+        touched = true;
+      }
+      if (!canResolve) {
+        setActionNotice({ kind: 'success', message: 'Đã thay đổi lịch. Cần người có quyền xử lý để đóng yêu cầu.' });
+        return;
+      }
+      const result = await resolve(current, 'Resolve', { decisionReason: '' });
+      if (!result) return;
+      setActionNotice({ kind: 'success', message: detail.kind === 'Cancel'
+        ? 'Đã huỷ lịch và xử lý yêu cầu.' : 'Đã đổi lịch và xử lý yêu cầu.' });
+      void toast.success(notificationMessage(result.notificationCode));
+    } finally {
+      setSaving(false);
+      if (touched) onChanged();
+    }
+  }
+
+  async function confirmChange() {
+    if (!detail) return;
+    const values = await changeForm.validateFields().catch(() => null);
+    if (!values) return;
+    const isChange = detail.kind === 'Change';
+    const closing = canResolve ? ' và đóng yêu cầu' : '';
+    modal.confirm({
+      title: isChange ? 'Đổi lịch hẹn?' : 'Huỷ lịch hẹn?',
+      content: isChange
+        ? `Lịch ${detail.appointment.code} sẽ được chuyển sang ${formatDateTime(values.newStartAt.toISOString())}${closing}. Người yêu cầu sẽ nhận thông báo.`
+        : `Lịch ${detail.appointment.code} sẽ bị huỷ${closing}. Người yêu cầu sẽ nhận thông báo.`,
+      okText: isChange ? 'Đổi lịch' : 'Huỷ lịch', cancelText: 'Đóng',
+      okButtonProps: isChange ? { type: 'primary' } : { danger: true },
+      onOk: () => runChangeAndResolve(values),
+    });
+  }
+
+  async function runResolve(decisionKind: 'Resolve' | 'Reject'): Promise<void> {
+    if (!detail) return;
+    const values = decisionKind === 'Reject'
+      ? await rejectForm.validateFields().catch(() => null)
+      : ({ decisionReason: '', publicNote: undefined } as RejectFormValues);
+    if (!values) return;
     setSaving(true); setError(null); setActionNotice(null);
     try {
-      const result = await supportInboxApi.resolveRequest(detail.id, command);
-      if (!result.ok || !result.request) {
-        finishRequest(`decision-${decisionKind}`, result.errorCode);
-        setActionNotice({ kind: 'error', message: result.errorMessage ?? 'Không thể xử lý yêu cầu.' });
-        if (result.errorCode === 'STALE_VERSION') {
-          const refreshed = await supportInboxApi.getRequest(detail.id).catch(() => null);
-          if (refreshed) setDetail(refreshed);
-        }
-        return result;
-      }
-      finishRequest(`decision-${decisionKind}`);
-      setDetail(result.request);
+      const result = await resolve(detail, decisionKind, values);
+      if (!result) return;
       setActionNotice({
         kind: 'success',
         message: decisionKind === 'Resolve' ? 'Đã xử lý yêu cầu thành công.' : 'Đã từ chối yêu cầu.',
       });
       void toast.success(notificationMessage(result.notificationCode));
       setDecision(null);
-      form.resetFields();
+      rejectForm.resetFields();
       onChanged();
-      return result;
     } finally {
       setSaving(false);
     }
@@ -204,11 +247,9 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
     if (!detail) return;
     modal.confirm({
       title: 'Xử lý yêu cầu?',
-      content: detail.kind === 'Change' || detail.kind === 'Cancel'
-        ? 'Yêu cầu chỉ được xử lý khi lịch đã được thay đổi thành công trên hệ thống.'
-        : 'Yêu cầu sẽ được đóng. Người yêu cầu sẽ nhận thông báo.',
-      okText: 'Xử lý', cancelText: 'Hủy', okButtonProps: { loading: saving, type: 'primary' },
-      onOk: async () => { await runResolve('Resolve'); },
+      content: 'Yêu cầu sẽ được đóng. Người yêu cầu sẽ nhận thông báo.',
+      okText: 'Xử lý', cancelText: 'Hủy', okButtonProps: { type: 'primary' },
+      onOk: () => runResolve('Resolve'),
     });
   }
 
@@ -217,7 +258,9 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
   const canEdit = !!permission?.canEdit && !!permission?.branchMatch && (detail?.status === 'Pending' || detail?.status === 'InReview');
   const canResolve = !!permission?.canResolve && (detail?.status === 'Pending' || detail?.status === 'InReview');
   const isWithdrawn = detail?.status === 'Withdrawn';
-  const showChangeForm = !!detail && (detail.kind === 'Change' || detail.kind === 'Cancel') && canEdit;
+  const isOpen = detail?.status === 'Pending' || detail?.status === 'InReview';
+  const needsChange = !!detail && (detail.kind === 'Change' || detail.kind === 'Cancel');
+  const showChangeForm = needsChange && canEdit;
   const hasChangeCommitted = !!detail?.appointmentActionCommitted;
 
   return (
@@ -236,8 +279,6 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
       {toastContext}{modalContext}
       {error && <Alert className="form-alert" type="error" showIcon message={error}
         action={detail && <Button size="small" onClick={() => { setError(null); }}>Đóng cảnh báo</Button>} />}
-
-      {actionNotice && <Alert className="form-alert" showIcon type={actionNotice.kind === 'success' ? 'success' : actionNotice.kind === 'warning' ? 'warning' : 'error'} message={actionNotice.message} />}
 
       {loading && !detail && <div className="support-drawer-spin"><Spin /></div>}
 
@@ -324,15 +365,26 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
                     <Input.TextArea rows={2} maxLength={500} showCount disabled={!canEdit || hasChangeCommitted} />
                   </Form.Item>
                 </Form>
-                {hasChangeCommitted && <Alert className="form-alert" type="success" showIcon
-                  message="Lịch đã được thay đổi thành công. Bây giờ bạn có thể xử lý yêu cầu." />}
+                {hasChangeCommitted && isOpen && <Alert className="form-alert" type="success" showIcon
+                  message="Lịch đã được thay đổi thành công. Bấm “Xử lý yêu cầu” để đóng yêu cầu." />}
               </>}
 
-              {detail.kind === 'Change' && !hasChangeCommitted && canEdit && (
-                <Typography.Paragraph type="warning">
-                  Resolve chỉ được kích hoạt sau khi lịch được đổi thành công.
-                </Typography.Paragraph>
-              )}
+              {actionNotice && <Alert className="form-alert support-section" showIcon type={actionNotice.kind}
+                message={actionNotice.message} />}
+
+              {isOpen && (canEdit || canResolve) && <Space wrap className="support-section">
+                {showChangeForm && !hasChangeCommitted && <Button type="primary" danger={detail.kind === 'Cancel'}
+                  loading={saving} onClick={() => void confirmChange()}>
+                  {detail.kind === 'Change' ? 'Đổi lịch' : 'Huỷ lịch'}{canResolve ? ' & xử lý' : ''}
+                </Button>}
+                {canResolve && (!needsChange || hasChangeCommitted) && <Button type="primary" disabled={saving}
+                  onClick={confirmResolve}>
+                  Xử lý yêu cầu
+                </Button>}
+                {canResolve && <Button danger disabled={saving} onClick={() => setDecision('reject')}>
+                  Từ chối
+                </Button>}
+              </Space>}
             </Spin>,
           },
           {
@@ -350,40 +402,6 @@ export default function RequestDrawer({ id, refreshToken, onClose, onChanged }: 
                   {entry.notes && <div>Ghi chú: {entry.notes}</div>}
                 </>,
               }))} />,
-          },
-          {
-            key: 'commands',
-            label: 'Xử lý',
-            children: <>
-              {!detail.requesterVerifiedAt && !isWithdrawn && canEdit && <Button loading={saving}
-                onClick={() => void verifyRequester()}>
-                Xác minh người yêu cầu
-              </Button>}
-
-              {!isWithdrawn && canEdit && showChangeForm && <Button type="primary" loading={saving} onClick={() => void runChange()}
-                disabled={hasChangeCommitted || !detail.requesterVerifiedAt}>
-                {hasChangeCommitted
-                  ? 'Đã thay đổi lịch'
-                  : detail.kind === 'Change' ? 'Đổi lịch' : 'Huỷ lịch'}
-              </Button>}
-
-              <Space wrap>
-                <Button type="primary" disabled={!canResolve || isWithdrawn || saving ||
-                  ((detail.kind === 'Change' || detail.kind === 'Cancel') && !hasChangeCommitted)}
-                  onClick={confirmResolve}
-                  title={!canResolve ? 'Bạn không có quyền xử lý yêu cầu này' :
-                    isWithdrawn ? 'Yêu cầu đã rút' :
-                    (detail.kind === 'Change' || detail.kind === 'Cancel') && !hasChangeCommitted
-                      ? 'Cần đổi/huỷ lịch trước khi xử lý' : ''}>
-                  Xử lý yêu cầu
-                </Button>
-                <Button danger disabled={!canResolve || isWithdrawn || saving} onClick={() => setDecision('reject')}
-                  title={!canResolve ? 'Bạn không có quyền xử lý yêu cầu này' :
-                    isWithdrawn ? 'Yêu cầu đã rút' : ''}>
-                  Từ chối
-                </Button>
-              </Space>
-            </>,
           },
         ]}
       />}
