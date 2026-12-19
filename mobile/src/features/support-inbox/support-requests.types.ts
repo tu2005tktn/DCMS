@@ -65,6 +65,7 @@ export interface SupportRequestDetail extends SupportRequestDto {
   decisionReason: string | null;
   decidedAt: string | null;
   deciderName: string | null;
+  requesterVerifiedAt?: string | null;
 }
 
 export type SupportRequestPage = { items: SupportRequestDto[]; total: number; page: number; pageSize: number };

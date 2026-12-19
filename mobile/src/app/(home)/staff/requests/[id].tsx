@@ -1,11 +1,12 @@
 /**
  * S12/S26 — StaffRequestDetailScreen (mobile).
  *
- * Đọc `GET /api/support-requests/{id}` và chạy command thật cùng hợp đồng với web:
+ * Đọc `GET /api/support-requests/{id}` và chạy command thật cùng hợp đồng với web.
+ * "Đổi/Huỷ lịch & xử lý" là một lần xác nhận, chạy lần lượt (bước nào đã xong thì bỏ qua khi bấm lại):
  *  1. Xác minh người yêu cầu (`verify-requester`) — Pending → InReview.
- *  2. Đổi/huỷ lịch theo yêu cầu (`change-appointment`) — lý do bắt buộc; đổi lịch chọn ngày và khung giờ
- *     trống từ `GET /api/availability` (mặc định giờ bệnh nhân đề xuất).
- *  3. Resolve/Reject (`resolve`/`reject`) — Reject bắt buộc lý do; Withdrawn không được xử lý (GBR-075).
+ *  2. Đổi/huỷ lịch (`change-appointment`) — đổi lịch chọn ngày và khung giờ trống từ `GET /api/availability`
+ *     (mặc định giờ bệnh nhân đề xuất).
+ *  3. Resolve (`resolve`) nếu có quyền. Reject bắt buộc lý do; Withdrawn không được xử lý (GBR-075).
  *
  * Quyền (`permission`) do server tính. Lỗi command hiển thị lỗi thật, không báo thành công giả;
  * 409 → tải lại bản mới nhất. `requestKey` giữ nguyên khi thử lại cùng nội dung sau lỗi mạng/5xx.
@@ -137,7 +138,22 @@ export default function StaffRequestDetailScreen() {
     return true;
   }, [reload, signOut]);
 
-  const run = useCallback(async (kind: 'verify' | ModalKind) => {
+  /** One step of the change chain: on success stores and returns the new detail, on failure alerts and returns null. */
+  const step = useCallback(async (action: string, result: CommandResult): Promise<SupportRequestDetail | null> => {
+    if (!result.ok) {
+      if (!['NETWORK', 'SERVER'].includes(result.errorCode)) delete retryKeys.current[action];
+      if (result.errorCode === 'UNAUTHORIZED') { void signOut('expired'); return null; }
+      Alert.alert('Không thể hoàn tất', result.errorMessage);
+      if (result.errorCode === 'STALE_VERSION') await reload();
+      return null;
+    }
+    delete retryKeys.current[action];
+    const next = result.request ?? (id && token ? await supportRequestsApi.get(id, token) : null);
+    if (next) setLoad({ kind: 'ready', request: next });
+    return next;
+  }, [id, token, reload, signOut]);
+
+  const run = useCallback(async (kind: ModalKind) => {
     if (load.kind !== 'ready' || !token) return;
     const request = load.request;
     const trimmed = notes.trim() || undefined;
@@ -148,16 +164,38 @@ export default function StaffRequestDetailScreen() {
     setBusy(true);
     try {
       let ok = false;
-      if (kind === 'verify') {
-        const notesText = trimmed ?? 'Đã đối chiếu người yêu cầu với thông tin đặt lịch.';
-        ok = await finish('verify', await supportRequestsApi.verifyRequester(request.id, {
-          requestKey: requestKey('verify', fingerprint), expectedVersion: request.expectedVersion, notes: notesText,
-        }, token), 'Đã xác minh người yêu cầu.');
-      } else if (kind === 'change' || kind === 'cancel') {
-        ok = await finish('change', await supportRequestsApi.changeAppointment(request.id, {
-          requestKey: requestKey('change', fingerprint), expectedVersion: request.expectedVersion, reason, notes: trimmed,
-          newStartAt: kind === 'change' ? newStartAt ?? undefined : undefined,
-        }, token), kind === 'change' ? 'Đã đổi lịch. Bây giờ bạn có thể xử lý yêu cầu.' : 'Đã huỷ lịch. Bây giờ bạn có thể xử lý yêu cầu.');
+      if (kind === 'change' || kind === 'cancel') {
+        // One confirmation: verify the requester (if not yet), change/cancel the booking, then close the request.
+        let current: SupportRequestDetail | null = request;
+        if (current.status === 'Pending' && !current.requesterVerifiedAt) {
+          const notesText = 'Đã đối chiếu người yêu cầu với thông tin đặt lịch.';
+          current = await step('verify', await supportRequestsApi.verifyRequester(current.id, {
+            requestKey: requestKey('verify', JSON.stringify({ id: current.id, version: current.expectedVersion, notesText })),
+            expectedVersion: current.expectedVersion, notes: notesText,
+          }, token));
+          if (!current) return;
+        }
+        if (!current.appointmentActionCommitted) {
+          const changeVersion = current.expectedVersion;
+          current = await step('change', await supportRequestsApi.changeAppointment(current.id, {
+            requestKey: requestKey('change', JSON.stringify({ fingerprint, changeVersion })), expectedVersion: changeVersion,
+            reason, notes: trimmed, newStartAt: kind === 'change' ? newStartAt ?? undefined : undefined,
+          }, token));
+          if (!current) return;
+        }
+        const done = kind === 'change' ? 'Đã đổi lịch' : 'Đã huỷ lịch';
+        if (current.permission.canResolve) {
+          const resolveVersion = current.expectedVersion;
+          current = await step('decision-resolve', await supportRequestsApi.decide(current.id, {
+            requestKey: requestKey('decision-resolve', JSON.stringify({ id: current.id, resolveVersion })),
+            expectedVersion: resolveVersion, decision: 'Resolve',
+          }, token));
+          if (!current) return;
+          Alert.alert('Thành công', `${done} và xử lý yêu cầu.`);
+        } else {
+          Alert.alert('Thành công', `${done}. Cần người có quyền xử lý để đóng yêu cầu.`);
+        }
+        ok = true;
       } else {
         ok = await finish(`decision-${kind}`, await supportRequestsApi.decide(request.id, {
           requestKey: requestKey(`decision-${kind}`, fingerprint), expectedVersion: request.expectedVersion,
@@ -170,7 +208,7 @@ export default function StaffRequestDetailScreen() {
     } finally {
       setBusy(false);
     }
-  }, [load, token, notes, reason, newStartAt, finish]);
+  }, [load, token, notes, reason, newStartAt, finish, step]);
 
   if (load.kind === 'loading') {
     return <Center><ActivityIndicator color={colors.primary} /><Text style={styles.muted}>Đang tải…</Text></Center>;
@@ -242,25 +280,22 @@ export default function StaffRequestDetailScreen() {
             <Text style={styles.muted}>⚠ Yêu cầu đã bị rút bởi người yêu cầu — không thể xử lý.</Text>
           ) : closed ? (
             <Text style={styles.muted}>Yêu cầu đã đóng. Không thể thực hiện thêm thao tác.</Text>
-          ) : !permission.canResolve ? (
+          ) : !permission.canResolve && !permission.canEdit ? (
             <Text style={styles.muted}>Bạn không có quyền xử lý yêu cầu này.</Text>
           ) : (
             <View style={{ gap: spacing.sm }}>
-              {request.status === 'Pending' ? (
-                <PrimaryButton label="Xác minh người yêu cầu" onPress={() => void run('verify')} loading={busy} disabled={busy} testID="verify-requester" />
-              ) : null}
               {request.kind === 'Change' && !request.appointmentActionCommitted && permission.canEdit ? (
-                <PrimaryButton label="Đổi lịch theo yêu cầu" onPress={() => openChange(request.proposedChange?.newStartAt)} loading={busy} disabled={busy} testID="staff-change" />
+                <PrimaryButton label={permission.canResolve ? 'Đổi lịch & xử lý' : 'Đổi lịch'} onPress={() => openChange(request.proposedChange?.newStartAt)} loading={busy} disabled={busy} testID="staff-change" />
               ) : null}
               {request.kind === 'Cancel' && !request.appointmentActionCommitted && permission.canEdit ? (
-                <PrimaryButton label="Huỷ lịch theo yêu cầu" onPress={() => setModal('cancel')} loading={busy} disabled={busy} testID="staff-cancel" />
+                <PrimaryButton label={permission.canResolve ? 'Huỷ lịch & xử lý' : 'Huỷ lịch'} onPress={() => setModal('cancel')} loading={busy} disabled={busy} testID="staff-cancel" />
               ) : null}
-              {!canDecide ? (
-                <Text style={styles.muted}>Cần đổi/huỷ lịch thành công trước khi đánh dấu đã xử lý.</Text>
-              ) : (
+              {permission.canResolve && canDecide ? (
                 <PrimaryButton label="Đánh dấu đã xử lý" onPress={() => setModal('resolve')} loading={busy} disabled={busy} testID="staff-resolve" />
-              )}
-              <PrimaryButton label="Từ chối yêu cầu" onPress={() => setModal('reject')} loading={busy} disabled={busy} testID="staff-reject" />
+              ) : null}
+              {permission.canResolve ? (
+                <PrimaryButton label="Từ chối yêu cầu" onPress={() => setModal('reject')} loading={busy} disabled={busy} testID="staff-reject" />
+              ) : null}
             </View>
           )}
         </Section>
