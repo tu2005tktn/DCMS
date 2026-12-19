@@ -283,7 +283,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
       <>
         <div className="patient-form-grid">
           <Form.Item name="relation" label="Quan hệ với người đặt"><Radio.Group options={[{ value: 'Self', label: 'Bản thân' }, { value: 'Relative', label: 'Người thân' }]} /></Form.Item>
-          {(canSearchPatients || isFollowUp) && <Form.Item name="patientId" label={isFollowUp ? 'Hồ sơ bệnh nhân có sẵn' : 'Hồ sơ bệnh nhân có sẵn (tùy chọn)'}
+          {(canSearchPatients || isFollowUp) && <Form.Item name="patientId" label="Hồ sơ bệnh nhân có sẵn"
             rules={isFollowUp ? [{ required: true, message: 'Vui lòng chọn Hồ sơ bệnh nhân có sẵn.' }] : []}>
             <Select showSearch allowClear filterOption={false} placeholder="Gõ mã, tên hoặc SĐT"
               disabled={!canSearchPatients}
@@ -300,7 +300,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
         {!isFollowUp && !values?.patientId && <div className="patient-form-grid">
           <Form.Item name="attendeeName" label="Họ tên người khám" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập Họ tên người khám.' },
             { max: 100, message: 'Họ tên người khám không được vượt quá 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
-          <Form.Item name="attendeeBirthDate" label="Ngày sinh (nếu biết)"><Input type="date" max={clinicToday()} /></Form.Item>
+          <Form.Item name="attendeeBirthDate" label="Ngày sinh"><Input type="date" max={clinicToday()} /></Form.Item>
         </div>}
         <div className="patient-form-grid">
           <Form.Item name="bookerContact" label="SĐT (10 số) hoặc email liên hệ" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập SĐT hoặc email liên hệ.' },
