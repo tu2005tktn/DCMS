@@ -196,6 +196,9 @@ export default function ExaminationPage() {
       description={<>{`Lượt khám của ${v.patientName} đã kết thúc. Kết quả khám, chẩn đoán và dặn dò đã có trong hồ sơ. `}
         <Link to={`/patients/${v.patientId}?tab=examinations`}>Xem lịch sử khám của bệnh nhân</Link></>}
       style={{ marginBottom: 16 }} />}
+    {w.sourceTreatmentPath && <Alert type="info" showIcon message="Khám vấn đề mới phát sinh trong buổi điều trị"
+      description={<>Khám và kết luận như phiếu khám thường. Xong, quay lại phiếu điều trị để cập nhật kế hoạch. <Link to={w.sourceTreatmentPath}>Về phiếu điều trị</Link></>}
+      style={{ marginBottom: 16 }} />}
     {error && tab !== 'summary' && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
     <section aria-label="Thông tin bệnh nhân"><Card>
       <Typography.Title level={3}>{v.patientCode} · {v.patientName}</Typography.Title>
@@ -299,8 +302,9 @@ export default function ExaminationPage() {
           {amending && <Button disabled={busy} onClick={() => { setContent(w.examination!.content); setAmending(false); setDirty(false); setAmendReason(''); }}>Hủy đính chính</Button>}
         </>}
         {!amending && w.allowedActions.includes('amend') && <Button key="amend-examination" aria-label="Đính chính kết quả" disabled={busy} onClick={() => { setAmending(true); setDirty(true); }}>Đính chính kết quả</Button>}
-        {!amending && handoff && <Link to={`/patients/${v.patientId}?tab=treatment&sourceExaminationVisitId=${visitId}&examinationVersion=${w.examination?.version ?? 0}`}><Button type="primary">Lập kế hoạch điều trị</Button></Link>}
-        {!amending && !handoff && v.status === 'ExaminationConfirmed' && user?.permissions.includes('treatment.read') && <Link to={`/patients/${v.patientId}?tab=treatment`}><Button type="primary">Chuyển tới điều trị</Button></Link>}
+        {!amending && w.sourceTreatmentPath && w.examination?.confirmed && <Link to={w.sourceTreatmentPath}><Button type="primary">Cập nhật kế hoạch ở phiếu điều trị</Button></Link>}
+        {!amending && !w.sourceTreatmentPath && handoff && <Link to={`/patients/${v.patientId}?tab=treatment&sourceExaminationVisitId=${visitId}&examinationVersion=${w.examination?.version ?? 0}`}><Button type="primary">Lập kế hoạch điều trị</Button></Link>}
+        {!amending && !w.sourceTreatmentPath && !handoff && v.status === 'ExaminationConfirmed' && user?.permissions.includes('treatment.read') && <Link to={`/patients/${v.patientId}?tab=treatment`}><Button type="primary">Chuyển tới điều trị</Button></Link>}
         {!amending && w.allowedActions.includes('complete') && <Button disabled={busy} onClick={() => { setWorkReviewed(false); setEnding(true); }}>Kết thúc lượt khám</Button>}</Space>
         {v.status === 'ExaminationConfirmed' && <Typography.Paragraph type="secondary" style={{ marginTop: 16 }}>Phiếu khám đã hoàn tất. Kết thúc lượt khám trước khi chuyển sang phiếu điều trị.</Typography.Paragraph>}
       </Card> },

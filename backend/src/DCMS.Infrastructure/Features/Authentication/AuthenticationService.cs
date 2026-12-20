@@ -77,13 +77,32 @@ public sealed class AuthenticationService(DcmsDbContext db, UserManager<Applicat
     public async Task<CurrentUser?> ValidateSessionAsync(int accountId, Guid sessionId, CancellationToken ct, bool interactive = false)
     {
         var now = clock.GetUtcNow();
+        var idleMinutes = await staffIdle.MinutesAsync(ct);
+        // Fast path: every authenticated request runs this, and a page sends many at once. Read without locking the
+        // account row; take the lock and write only when something has to change (idle expiry, an interactive bump,
+        // or LastSeenAt older than a minute). Otherwise parallel requests of one user queue on the row lock.
+        var snapshot = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == accountId, ct);
+        var seen = snapshot?.Sessions.SingleOrDefault(x => x.Id == sessionId);
+        if (seen == null || seen.RevokedAt != null || seen.ExpiresAt <= now) return null;
+        var mustLock = seen.LastInteractiveActivityAt.AddMinutes(idleMinutes) <= now
+            || interactive && seen.ClientKind != "StaffWeb" && now - seen.LastInteractiveActivityAt >= TimeSpan.FromSeconds(30);
+        async Task<CurrentUser?> FromSnapshot() =>
+            !snapshot!.IsActive || await users.IsLockedOutAsync(snapshot) ? null : await CurrentAsync(snapshot, ct);
+        if (!mustLock && now - seen.LastSeenAt < TimeSpan.FromMinutes(1)) return await FromSnapshot();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!mustLock)
+        {
+            // Only LastSeenAt is due: one request refreshes it, the others skip instead of queuing on the row.
+            var acquired = await db.Database.SqlQuery<int>(
+                $"SELECT \"Id\" AS \"Value\" FROM \"USER_ACCOUNT\" WHERE \"Id\" = {accountId} FOR UPDATE SKIP LOCKED").ToListAsync(ct);
+            if (acquired.Count == 0) { await tx.RollbackAsync(ct); return await FromSnapshot(); }
+        }
         var user = await db.LockAccountAsync(accountId, ct);
         var session = user?.Sessions.SingleOrDefault(x => x.Id == sessionId);
         if (session == null || session.RevokedAt != null || session.ExpiresAt <= now) return null;
         // Staff web reports activity through /api/auth/session/idle; customer sessions (web portal, mobile)
         // count every interactive request. Background polling (/me, notifications) never extends either.
-        if (session.LastInteractiveActivityAt.AddMinutes(await staffIdle.MinutesAsync(ct)) <= now)
+        if (session.LastInteractiveActivityAt.AddMinutes(idleMinutes) <= now)
         {
             await staffIdle.ExpireAsync(session, now, ct); await tx.CommitAsync(ct); return null;
         }
@@ -92,7 +111,8 @@ public sealed class AuthenticationService(DcmsDbContext db, UserManager<Applicat
             session.LastInteractiveActivityAt = now;
             session.ActivityVersion++;
         }
-        session.LastSeenAt = now;
+        // Requests that queued behind the lock find LastSeenAt already refreshed and write nothing.
+        if (now - session.LastSeenAt >= TimeSpan.FromMinutes(1)) session.LastSeenAt = now;
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         if (user == null || !user.IsActive || await users.IsLockedOutAsync(user)) return null;

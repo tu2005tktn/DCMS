@@ -16,7 +16,9 @@ export type ExaminationContent = { symptoms?: string | null; medicalHistory: Med
   conclusion?: string | null; advice?: string | null; disposition?: string | null; returnNeed?: string | null; referralDestination?: string | null };
 export type Examination = { content: ExaminationContent; confirmed: boolean; updatedBy: number; updatedAt: string; id?: string; version?: number };
 export type ExaminationPatient = { id: number; patientCode: string; fullName: string; birthDate: string | null; gender: Gender | null; ageYears: number | null };
-export type Workspace = { visit: VisitResult; examination: Examination | null; initialContent: ExaminationContent; allowedActions: string[]; patient: ExaminationPatient; investigations?: Investigation[] };
+export type Workspace = { visit: VisitResult; examination: Examination | null; initialContent: ExaminationContent; allowedActions: string[]; patient: ExaminationPatient; investigations?: Investigation[];
+  // Set on a new-problem examination opened from a treatment visit: where to go back and update the plan.
+  sourceTreatmentPath?: string | null };
 export type History = { visitId: string; arrivalAt: string; examination: Examination };
 export type ExaminationVersion = { version: number; content: ExaminationContent; confirmed: boolean; actorId: number; recordedAt: string; reason?: string | null };
 export type PatientExamination = { visitId: string; appointmentCode: string; branchId: number; branchName: string; dentistName: string; arrivalAt: string; visitStatus: string; examination: Examination | null; completedAt?: string | null };

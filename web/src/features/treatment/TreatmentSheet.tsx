@@ -4,7 +4,7 @@ import { Alert, Button, Dropdown, Input, Modal, Pagination, Skeleton, Tooltip } 
 import { ExperimentOutlined, ToolOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import PatientImageGallery from '../clinical-documents/PatientImageGallery';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../services/api';
 import type { AppointmentOptions, TreatmentDossier, TreatmentItem } from './types';
 import { money } from './types';
@@ -20,6 +20,7 @@ import './treatmentSheet.css';
 type Draft = { id: string; kind: 'Plan' | 'Actual'; row: SheetActualPreview; version: number };
 type Editor = { kind: 'plan' | 'actual'; row?: SheetActualPreview; itemId?: string; activity?: SheetActivity; transferItemId?: string };
 const date = (v: string) => new Date(v).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+const visitStates: Record<string, string> = { Queued: 'chờ khám', InProgress: 'đang khám', ExaminationConfirmed: 'đã kết luận', Completed: 'đã xong' };
 const fees: Record<string, string> = { Pending: 'Chưa ghi nhận phí', Posted: 'Đã ghi nhận phí', Included: 'Đã bao gồm', Free: 'Miễn phí', NotRequested: 'Chưa yêu cầu phí', NeedsRule: 'Chờ quy tắc phí gói', NeedsAdjustment: 'Chờ điều chỉnh phí' };
 
 export default function TreatmentSheet({ patientId, dossierId, dossierVersion, options, onLoaded, onPlanTotalChange, onUnsavedChange }: {
@@ -28,6 +29,8 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
 }) {
   const has = usePermissions();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [newProblem, setNewProblem] = useState<{ key: string; busy: boolean; error?: string } | null>(null);
   // Owner, or staff in an access group granted treatment payments (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026).
   const canCollect = !!user?.effectiveRoles.includes('ClinicOwner') || !!user?.accessAssigned && has('finance.payments.create');
   const canReadFinance = canCollect || has('finance.read');
@@ -90,6 +93,20 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
   }, [dossierId, page, reload]);
   useEffect(() => { const warn = (e: BeforeUnloadEvent) => { if (noteDirty.current) e.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, []);
   useEffect(() => { onUnsavedChange?.(!!editor || noteDirty.current); return () => onUnsavedChange?.(false); }, [editor, note, onUnsavedChange]);
+  async function openNewProblem() {
+    const session = context?.session, current = newProblem;
+    if (!session || !current || current.busy) return;
+    setNewProblem({ ...current, busy: true, error: undefined });
+    try {
+      const result = await api<{ visitId: string; replayed: boolean }>(`/api/visits/${session.visitId}/new-problem-examination`, {
+        method: 'POST', body: JSON.stringify({ patientId, requestKey: current.key }) });
+      setNewProblem(null);
+      navigate(`/visits/${result.visitId}`);
+    } catch (e) {
+      setNewProblem(v => v && { ...v, busy: false, error: errorMessage(e) });
+      refresh();
+    }
+  }
   async function reloadSource() {
     const loaded = await load(); accept(loaded);
     const latestActivities = await api<ActivityPage>(`/api/dossiers/${dossierId}/activities?page=${page}&pageSize=20`);
@@ -269,7 +286,18 @@ export default function TreatmentSheet({ patientId, dossierId, dossierVersion, o
       ? <Button disabled={busy} onClick={() => void reloadCopy()}>Đọc lại phiên bản sao chép</Button>
       : <Button disabled={busy} onClick={() => void copyItem()}>Thử lại sao chép</Button>} />}
     <div className="treatment-sheet-tools">
-      {dossier.sourceExaminationVisitId && <Link to={`/visits/${dossier.sourceExaminationVisitId}`}>Mở nguồn khám</Link>}</div>
+      {dossier.sourceExaminationVisitId && <Link to={`/visits/${dossier.sourceExaminationVisitId}`}>Mở nguồn khám</Link>}
+      {context.session?.newProblemVisitId
+        ? <Link to={`/visits/${context.session.newProblemVisitId}`}>Mở phiếu khám vấn đề mới ({visitStates[context.session.newProblemStatus ?? ''] ?? 'đã tạo'})</Link>
+        : context.session && has('examinations.manage') && <Button size="small" disabled={busy || !!editor}
+          title="Bệnh nhân có vấn đề mới (răng khác đau, biến chứng): mở phiếu khám đầy đủ, xong quay lại cập nhật kế hoạch."
+          onClick={() => setNewProblem({ key: crypto.randomUUID(), busy: false })}>Khám vấn đề mới</Button>}</div>
+    <Modal open={!!newProblem} title="Khám vấn đề mới" okText="Mở phiếu khám" cancelText="Hủy"
+      confirmLoading={newProblem?.busy} onCancel={() => { if (!newProblem?.busy) setNewProblem(null); }} onOk={() => void openNewProblem()}>
+      <p>Tạo lượt khám mới cho bệnh nhân này, cùng bác sĩ và ghế, bắt đầu ngay. Lượt điều trị hôm nay vẫn giữ nguyên.
+        Khám xong, quay lại phiếu điều trị để cập nhật kế hoạch.</p>
+      {newProblem?.error && <Alert type="error" showIcon message={newProblem.error} style={{ marginTop: 12 }} />}
+    </Modal>
     <h2 className="treatment-sheet-print-title">Phiếu điều trị {dossier.code}</h2>
     <section><div className="treatment-sheet-band"><div className="treatment-sheet-band-title"><h3>KẾ HOẠCH ĐIỀU TRỊ/DỊCH VỤ</h3><Button size="small" disabled={!has('treatment.items.create') || !has('treatment.templates.read') || !canWrite || !!editor || busy || noteBusy} title={editor ? 'Lưu hoặc hủy hàng đang nhập trước khi chọn kế hoạch.' : undefined} onClick={() => setSelectPlan(true)}>Kế hoạch điều trị mẫu</Button></div><div><span>Tổng dự toán: {money(gross)}</span><span>Giảm giá: {money(discount)}</span><strong>Thành tiền: {money(gross-discount)}</strong></div></div>
       <div className="treatment-sheet-table-scroll"><table className="treatment-sheet-table treatment-sheet-plan-table"><thead><tr>

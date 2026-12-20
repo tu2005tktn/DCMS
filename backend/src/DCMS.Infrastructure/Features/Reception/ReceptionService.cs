@@ -156,7 +156,7 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         _ => "Khoảng đặt lịch đã kết thúc. Vui lòng xếp lại lịch hợp lệ trước khi tiếp nhận."
     };
 
-    private static string OpenPathFor(Visit v, Appointment a) =>
+    internal static string OpenPathFor(Visit v, Appointment a) =>
         v.Purpose == AttendancePurposes.TreatmentContinuation
             ? a.DossierId.HasValue
                 ? $"/patients/{v.PatientId}?tab=treatment&dossierId={a.DossierId}&visitId={v.Id}"
@@ -202,7 +202,10 @@ public sealed class ReceptionService(DcmsDbContext db, UserManager<ApplicationUs
         var rows = db.Visits.AsNoTracking().Where(v => appointmentsQuery.Any(a => a.Id == v.AppointmentId));
         if (query.Status != null) rows = rows.Where(x => x.Status == query.Status);
         var total = await rows.CountAsync(ct);
-        var page = await rows.OrderBy(x => x.ArrivalAt).ThenBy(x => x.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
+        // People still waiting come first, then visits in progress, then closed ones; first come first served within each group.
+        var page = await rows.OrderBy(x => x.Status == VisitStatuses.Queued ? 0 : x.Status == VisitStatuses.InProgress ? 1
+                : x.Status == VisitStatuses.ExaminationConfirmed ? 2 : x.Status == VisitStatuses.Completed ? 3 : 4)
+            .ThenBy(x => x.ArrivalAt).ThenBy(x => x.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(ct);
         var items = await ResultsAsync(page, false, ct);
         return new(items, total, query.Page, query.PageSize, ClinicDate(clock.GetUtcNow()), clock.GetUtcNow());
     }

@@ -73,8 +73,16 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
         if (!state.Permissions.Contains("treatment.dossiers.create")) actions = actions.Where(x => x != "handoff").ToArray();
         if (responsible && VisitStatuses.Open.Contains(v.Status) && state.Permissions.Contains("prescriptions.manage")) actions = [..actions, "prescribe"];
         var examinationVersion = await db.Set<VisitAudit>().CountAsync(x => x.VisitId == visitId && SaveActions.Contains(x.Action), ct);
+        string? sourceTreatmentPath = null;
+        if (v.SourceVisitId is { } sourceId)
+        {
+            var source = await (from s in db.Visits.AsNoTracking() join a in db.Appointments.AsNoTracking() on s.AppointmentId equals a.Id
+                where s.Id == sourceId select new { s, a }).SingleOrDefaultAsync(ct);
+            if (source != null) sourceTreatmentPath = DCMS.Infrastructure.Features.Reception.ReceptionService.OpenPathFor(source.s, source.a);
+        }
         return new(visitResult, row == null ? null : Dto(row, v.Status, examinationVersion), initial, actions,
-            new(patient.Id, patient.PatientCode, patient.FullName, patient.BirthDate, patient.Gender, age), Investigations: orders);
+            new(patient.Id, patient.PatientCode, patient.FullName, patient.BirthDate, patient.Gender, age), Investigations: orders,
+            SourceTreatmentPath: sourceTreatmentPath);
     }
     public Task<ExaminationWorkspace> StartAsync(int actorId, Guid visitId, StartExamination request, CancellationToken ct) =>
         CommandAsync(actorId, visitId, request.PatientId, request.ExpectedVersion, request.RequestKey, "Start", request, null, ct);
@@ -85,6 +93,65 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
             new(request.PatientId, request.ExpectedVersion, request.RequestKey, request.Content, true), ct);
     public Task<ExaminationWorkspace> CompleteAsync(int actorId, Guid visitId, CompleteExaminationVisit request, CancellationToken ct) =>
         CommandAsync(actorId, visitId, request.PatientId, request.ExpectedVersion, request.RequestKey, "Complete", request, null, ct);
+
+    // A new problem (another tooth hurts, a complication) found during a treatment-continuation visit gets a full
+    // examination of its own: a walk-in appointment for the same dentist and chair starting now, and a visit already
+    // in progress that points back at the treatment visit. No booking notification goes to the patient, and asking
+    // again returns the visit already opened.
+    public async Task<NewProblemExaminationResult> OpenNewProblemAsync(int actorId, Guid treatmentVisitId,
+        OpenNewProblemExamination request, CancellationToken ct)
+    {
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (request.RequestKey == Guid.Empty || request.PatientId <= 0 || note?.Length > 500) throw Error("MSG04");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({WorkingScheduleService.TransactionLock})", ct);
+        var source = await access.VisitAsync(actorId, treatmentVisitId, true, ct);
+        if (source.PatientId != request.PatientId) throw Error("MSG42", 404);
+        var hash = Hash(new { treatmentVisitId, action = "OpenNewProblem", request.PatientId, note });
+        var receipt = await db.Set<ExaminationReceipt>().SingleOrDefaultAsync(x => x.ActorId == actorId && x.RequestKey == request.RequestKey, ct);
+        if (receipt != null)
+        {
+            if (receipt.Fingerprint != hash) throw Error("MSG41", 409);
+            await tx.CommitAsync(ct); return new(receipt.VisitId, true);
+        }
+        var opened = await db.Visits.Where(x => x.SourceVisitId == source.Id && x.Status != VisitStatuses.Cancelled)
+            .Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+        if (opened is { } openedId) { await tx.CommitAsync(ct); return new(openedId, true); }
+        var now = clock.GetUtcNow();
+        if (source.Purpose != AttendancePurposes.TreatmentContinuation || source.Status == VisitStatuses.Cancelled
+            || ClinicTime.DateOf(source.ArrivalAt) != ClinicTime.DateOf(now))
+            throw new BusinessException(409, new SystemMessage("MSG34",
+                "Chỉ mở phiếu khám vấn đề mới từ lượt điều trị tiếp trong ngày hôm nay."));
+        var sa = await db.Appointments.AsNoTracking().SingleAsync(x => x.Id == source.AppointmentId, ct);
+        var code = await ShortCode.NewUniqueAsync("LH", now, (c, token) => db.Appointments.AnyAsync(x => x.Code == c, token), ct);
+        var minimumEnd = now.AddMinutes(15);
+        var appointment = new Appointment
+        {
+            Code = code, BranchId = source.BranchId, BookerAccountId = sa.BookerAccountId, FamilyMemberId = sa.FamilyMemberId,
+            PatientId = source.PatientId, AttendeeName = sa.AttendeeName, Kind = AppointmentKinds.WalkIn,
+            Source = AppointmentSources.InPerson, Reason = $"Khám vấn đề phát sinh trong buổi điều trị {sa.Code}",
+            DentistId = source.DentistId, ChairId = sa.ChairId, StartAt = now,
+            EndAt = sa.EndAt > minimumEnd ? sa.EndAt : minimumEnd, Status = AppointmentStatuses.InProgress, CreatedAt = now,
+            BookingInfo = new AppointmentBookingInfo
+            {
+                BookerName = sa.BookingInfo.BookerName, BookerContact = sa.BookingInfo.BookerContact,
+                AttendeeBirthDate = sa.BookingInfo.AttendeeBirthDate, AttendeeRelation = sa.BookingInfo.AttendeeRelation
+            }
+        };
+        var visit = new Visit
+        {
+            AppointmentId = appointment.Id, PatientId = source.PatientId, BranchId = source.BranchId, DentistId = source.DentistId,
+            Status = VisitStatuses.InProgress, ArrivalAt = now, RecordedBy = actorId, ArrivalReason = note,
+            Purpose = AttendancePurposes.PeriodicOrNewProblem, SourceVisitId = source.Id
+        };
+        db.Add(appointment); db.Visits.Add(visit);
+        db.Add(new VisitAudit { VisitId = visit.Id, ActorAccountId = actorId, Action = "OpenNewProblemExamination", OccurredAt = now,
+            BeforeJson = "{}", AfterJson = JsonSerializer.Serialize(new { visit.Status, visit.Purpose, sourceVisitId = source.Id,
+                appointmentId = appointment.Id, appointmentCode = code, visit.ArrivalReason }, Json) });
+        db.Add(new ExaminationReceipt { ActorId = actorId, RequestKey = request.RequestKey, VisitId = visit.Id, Fingerprint = hash });
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return new(visit.Id, false);
+    }
 
     private async Task<ExaminationWorkspace> CommandAsync(int actorId, Guid visitId, int patientId, int version, Guid key,
         string action, object payload, SaveExamination? save, CancellationToken ct)

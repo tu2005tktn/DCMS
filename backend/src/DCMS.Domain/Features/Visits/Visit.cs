@@ -39,6 +39,9 @@ public sealed class Visit
     public string? ArrivalReason { get; set; }
     public string Purpose { get; set; } = AttendancePurposes.InitialExamination;
     public string? Note { get; set; }
+    // An extra examination opened from a treatment-continuation visit when a new problem shows up
+    // mid-session: points back at that treatment visit so the doctor can return and update the plan.
+    public Guid? SourceVisitId { get; set; }
 }
 
 public sealed class ReceptionReceipt : DCMS.Domain.Common.CommandReceiptRecord

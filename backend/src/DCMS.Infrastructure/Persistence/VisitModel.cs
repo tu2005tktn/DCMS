@@ -33,6 +33,8 @@ internal static class VisitModel
             b.HasOne<SchedulingBranch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<EmployeeProfile>().WithMany().HasForeignKey(x => x.DentistId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RecordedBy).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => x.SourceVisitId);
+            b.HasOne<Visit>().WithMany().HasForeignKey(x => x.SourceVisitId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<ReceptionReceipt>(b =>
         {

@@ -1,5 +1,5 @@
 import { usePermissions } from '../authentication/usePermissions';
-import { Button, Form, Input, InputNumber, Select, Tooltip } from 'antd';
+import { Button, Form, Input, InputNumber, Select, Space, Tooltip } from 'antd';
 import { ToolOutlined } from '@ant-design/icons';
 import MaterialNotePicker, { mergeMaterialUses, type MaterialUse } from './MaterialNotePicker';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -78,28 +78,32 @@ export default function TreatmentSheetDraftRow({ kind, dossier, options, context
       if ('estimatedMinutes' in changed) form.setFields([{ name: 'estimatedMinutes', errors: [] }]);
       setDirty(true); setError(undefined);
     }}><tr className="treatment-sheet-edit-row" aria-label={kind === 'plan' ? 'Nhập hạng mục kế hoạch' : 'Nhập quá trình điều trị'}>
-    <td>{field('date', <Input type="date" size="small" aria-label={kind === 'plan' ? 'Ngày dự kiến' : 'Ngày thực hiện'} />)}</td>
+    <td>{field('date', <Input type="date" aria-label={kind === 'plan' ? 'Ngày dự kiến' : 'Ngày thực hiện'} />)}</td>
     <td><Form.Item name="toothNumbers" className="treatment-sheet-cell-field" rules={[{ validator: (_, v?: string) =>
       !v || v.split(/[,;\s]+/).filter(Boolean).every(isFdi) ? Promise.resolve() : Promise.reject(new Error('Nhập mã FDI, ví dụ 25, 26, 46.')) }]}>
-      <Input size="small" aria-label="Răng" placeholder="25, 26, 46" maxLength={100} /></Form.Item></td>
-    <td>{field('serviceId', <Select size="small" showSearch optionFilterProp="label" aria-label="Điều trị/dịch vụ" placeholder="Chọn dịch vụ"
+      <Input aria-label="Răng" placeholder="25, 26" maxLength={100} /></Form.Item></td>
+    <td>{field('serviceId', <Select showSearch optionFilterProp="label" aria-label="Điều trị/dịch vụ" placeholder="Chọn dịch vụ"
       options={services.map(s => ({ value: s.id, label: s.name }))} />, true)}</td>
-    {kind === 'plan' && <td>{field('estimatedMinutes', <InputNumber step={1} changeOnBlur={false} size="small" aria-label="Thời gian dự kiến (phút)" />)}</td>}
+    {kind === 'plan' && <td>{field('estimatedMinutes', <InputNumber step={1} changeOnBlur={false} suffix="phút" aria-label="Thời gian dự kiến (phút)" />)}</td>}
     <td data-col="note"><div className="treatment-sheet-note-input">{field('note', <Input.TextArea rows={2} maxLength={1000} aria-label={kind === 'plan' ? 'Ghi chú' : 'Ghi chú việc đã làm'} />)}
       {kind === 'actual' && <Tooltip title="Chọn vật liệu dùng"><Button className="material-note-trigger" type="text" size="small" icon={<ToolOutlined />} aria-label="Chọn vật liệu dùng" onClick={()=>setMaterialPicker(true)} /></Tooltip>}
     </div>{materialPicker && <MaterialNotePicker note={form.getFieldValue('note') ?? ''} onCancel={()=>setMaterialPicker(false)}
       onApply={(value,uses)=>{materials.current=mergeMaterialUses(materials.current,uses);form.setFieldValue('note',value);setDirty(true);setError(undefined);setMaterialPicker(false);}} />}</td>
-    <td>{field('dentistId', <Select size="small" showSearch optionFilterProp="label" aria-label="Bác sĩ" options={dentists} />, true)}
-      {field('assistantId', <Select size="small" showSearch optionFilterProp="label" allowClear aria-label="Phụ tá" placeholder="Phụ tá" options={assistants} />)}</td>
+    <td>{field('dentistId', <Select showSearch optionFilterProp="label" aria-label="Bác sĩ" options={dentists} />, true)}
+      {field('assistantId', <Select showSearch optionFilterProp="label" allowClear aria-label="Phụ tá" placeholder="Phụ tá" options={assistants} />)}</td>
     {kind === 'actual' && <td>{field('labWork', <Input.TextArea rows={2} maxLength={1000} aria-label="Ghi chú Labo" placeholder="Công việc Labo" />)}</td>}
-    <td>{field('costVnd', <InputNumber<number> min={0} precision={0} decimalSeparator="," size="small" aria-label="Chi phí" disabled={!!initial && !has('treatment.items.price')}
+    <td>{field('costVnd', <InputNumber<number> min={0} precision={0} decimalSeparator="," suffix="₫" aria-label="Chi phí" disabled={!!initial && !has('treatment.items.price')}
       formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
       parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />, true)}</td>
-    <td data-col="discount">{field('discountValue', <InputNumber<number> min={0} precision={0} decimalSeparator="," size="small" aria-label="Giảm giá" disabled={!!initial && !has('treatment.items.price')}
-      formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
-      parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} />)}
-      {field('discountType', <Select size="small" aria-label="Loại giảm giá" options={[{ value: 'VND', label: '₫' }, { value: 'Percent', label: '%' }]} />)}
-      {field('discountNote', <Input size="small" aria-label="Ghi chú giảm giá" placeholder="Lý do giảm trừ" maxLength={1000} />)}</td>
+    <td data-col="discount">
+      {/* Amount and unit read as one value: [10.000 | ₫]; the reason goes below. */}
+      <Space.Compact block className="treatment-sheet-discount">
+        <Form.Item name="discountValue" noStyle><InputNumber<number> min={0} precision={0} decimalSeparator="," aria-label="Giảm giá" disabled={!!initial && !has('treatment.items.price')}
+          formatter={v => (v == null ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.'))}
+          parser={v => Number((v ?? '').replace(/[^\d]/g, '') || '0')} /></Form.Item>
+        <Form.Item name="discountType" noStyle><Select aria-label="Loại giảm giá" popupMatchSelectWidth={false} options={[{ value: 'VND', label: '₫' }, { value: 'Percent', label: '%' }]} /></Form.Item>
+      </Space.Compact>
+      {field('discountNote', <Input aria-label="Ghi chú giảm giá" placeholder="Lý do giảm trừ" maxLength={1000} />)}</td>
     <td><div className="treatment-sheet-edit-actions">{error && <small role="alert">{error}</small>}
       {error && <Button size="small" onClick={() => { setBusy(true); void onReload().then(() => { pending.current = null; setError(undefined); }).catch(e => setError(e.message)).finally(() => setBusy(false)); }}>Đọc lại phiên bản</Button>}
       <Button size="small" type="primary" loading={busy} aria-label="Đồng ý" title="Đồng ý" onClick={() => void submit()}>✓</Button>
