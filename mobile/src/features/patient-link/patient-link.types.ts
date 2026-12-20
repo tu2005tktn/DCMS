@@ -13,7 +13,7 @@ export type SelfLinkOverview = {
   linkStatus: LinkStatus; current: SelfLinkRequest | null; history: SelfLinkRequest[]; canSubmit: boolean;
 };
 export type SubmitLinkRequest = {
-  fullName: string; birthDate: string | null; patientCode: string | null; matchingInformation: string | null; confirmSelf: boolean;
+  fullName: string; birthDate: string; patientCode: string | null; matchingInformation: string | null; confirmSelf: boolean;
 };
 export type SelfLinkChange = { request: SelfLinkRequest; notification: SystemMessage; created: boolean };
 export type OwnRecordSummary = { patientCode: string; fullName: string; birthDate: string | null; linkedAt: string };

@@ -142,7 +142,7 @@ export default function AccountLinkScreen() {
     {overview.canSubmit && <Card title={rejectedOrRevoked ? 'Gửi yêu cầu mới' : 'Gửi yêu cầu liên kết'}>
       <Field label="Họ tên *" value={form.fullName} onChangeText={value => update('fullName', value)} maxLength={limits.fullName}
         error={errors.fullName} autoComplete="name" />
-      <Field label="Ngày sinh" value={form.birthDate} onChangeText={value => update('birthDate', formatBirthDateInput(value))}
+      <Field label="Ngày sinh *" value={form.birthDate} onChangeText={value => update('birthDate', formatBirthDateInput(value))}
         placeholder="DD-MM-YYYY" hint="Ví dụ: 12-05-1990" error={errors.birthDate} keyboardType="number-pad" maxLength={10} />
       <Field label="Mã hồ sơ (nếu biết)" value={form.patientCode} onChangeText={value => update('patientCode', value)} autoCapitalize="characters"
         error={errors.patientCode} maxLength={limits.patientCode} />
