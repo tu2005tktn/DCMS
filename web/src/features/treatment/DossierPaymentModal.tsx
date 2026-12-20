@@ -37,6 +37,19 @@ function VndInput({ value, max, disabled, ariaLabel, width = '100%', onChange }:
   />;
 }
 
+/** Splits the entered amounts, in order, into the part the deposit covers and the part still to collect. */
+function takeDeposit<T extends { amountVnd: number }>(items: T[], deposit: number) {
+  const used: T[] = [];
+  const rest: T[] = [];
+  let left = deposit;
+  for (const item of items) {
+    const part = Math.min(left, item.amountVnd);
+    if (part > 0) used.push({ ...item, amountVnd: part });
+    if (item.amountVnd > part) rest.push({ ...item, amountVnd: item.amountVnd - part });
+    left -= part;
+  }
+  return { used, rest, left };
+}
 
 export default function DossierPaymentModal({ dossierId, open, onClose, onSaved }: {
   dossierId: string; open: boolean; onClose: () => void; onSaved: () => void;
@@ -146,6 +159,10 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
     .filter(lab => lab.amountVnd > 0);
   const total = selected.reduce((sum, line) => sum + line.amountVnd, 0)
     + selectedLabs.reduce((sum, lab) => sum + lab.amountVnd, 0);
+  const deposit = context?.advanceReceivedVnd ?? 0;
+  const fromDeposit = Math.min(total, deposit);
+  const toCollect = total - fromDeposit;
+  const qrOpen = order?.status === 'PENDING' || order?.status === 'PROCESSING';
   const labFees = context?.labFees.filter(lab => lab.dueVnd > 0) ?? [];
   const labRemaining = labFees.reduce((sum, lab) => sum + lab.priorityRemainingVnd, 0);
   const violatesLabPriority = selected.length > 0 && labFees.some(lab =>
@@ -193,26 +210,53 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
     setMethod(next);
   }
 
+  const requestKey = (signature: string) => {
+    if (pending.current?.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
+    return pending.current.key;
+  };
+
   async function save() {
-    if ((tab === 'advance' ? advanceAmount <= 0 || exceedsAdvanceCap : total <= 0 || violatesLabPriority || exceedsLineDue) || saving || cancellingQr) return;
+    const advance = tab === 'advance';
+    if ((advance ? advanceAmount <= 0 || exceedsAdvanceCap : total <= 0 || violatesLabPriority || exceedsLineDue) || saving || cancellingQr || qrOpen) return;
     setSaving(true); setError('');
     try {
-      const signature = JSON.stringify({ tab, method, selected, selectedLabs, advanceAmount });
-      if (pending.current?.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
-      const advance = tab === 'advance';
+      let lines = selected;
+      let labLines = selectedLabs;
+      if (!advance && fromDeposit > 0) {
+        // The deposit is used first, on lab fees and then services, so that the 30% lab rule still holds.
+        const labSplit = takeDeposit(selectedLabs, fromDeposit);
+        const lineSplit = takeDeposit(selected, labSplit.left);
+        const value = await api<PaymentContext>(`/api/dossiers/${dossierId}/payments/advance-allocations`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            requestKey: requestKey(JSON.stringify({ action: 'AdvanceApplied', lines: lineSplit.used, labLines: labSplit.used })),
+            lines: lineSplit.used, labLines: labSplit.used,
+          }),
+        });
+        pending.current = null;
+        lines = lineSplit.rest; labLines = labSplit.rest;
+        // Keep only the uncovered part on screen: if collecting it fails, a retry does not use the deposit again.
+        setContext(value);
+        setAmounts(Object.fromEntries(lines.map(line => [line.activityId, line.amountVnd])));
+        setLabAmounts(Object.fromEntries(labLines.map(lab => [lab.labOrderId, lab.amountVnd])));
+        onSaved();
+        if (!lines.length && !labLines.length) { showPaidTab(value); return; }
+      }
       const transfer = method === 'Transfer';
       const path = transfer ? (advance ? 'advance-payos-orders' : 'payos-orders') : (advance ? 'advances' : '');
       const updated = await api<PaymentContext | PayOsState>(`/api/dossiers/${dossierId}/payments${path ? `/${path}` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestKey: pending.current.key, paidOn: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }),
-          lines: advance ? [] : selected, labLines: advance ? [] : selectedLabs, amountVnd: advance ? advanceAmount : null }),
+        body: JSON.stringify({
+          requestKey: requestKey(JSON.stringify(advance ? { tab, method, advanceAmount } : { tab, method, lines, labLines })),
+          paidOn: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }),
+          lines: advance ? [] : lines, labLines: advance ? [] : labLines, amountVnd: advance ? advanceAmount : null }),
       });
       pending.current = null;
       if (transfer) { setOrder(updated as PayOsState); }
       else {
         const value = updated as PaymentContext;
         setContext(value); setAmounts({}); setLabAmounts({}); setAdvanceAmount(0);
-        if (selected.some(item => value.lines.some(line => line.activityId === item.activityId && line.dueVnd === 0))) setTab('paid');
+        if (!advance) showPaidTab(value);
         onSaved();
       }
     } catch (reason) {
@@ -220,26 +264,11 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
     } finally { setSaving(false); }
   }
 
-  async function applyAdvance() {
-    if (saving || cancellingQr || total <= 0 || violatesLabPriority || exceedsLineDue || total > (context?.advanceReceivedVnd ?? 0)
-      || order?.status === 'PENDING') return;
-    setSaving(true); setError('');
-    try {
-      const signature = JSON.stringify({ action: 'AdvanceApplied', selected, selectedLabs });
-      if (pending.current?.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
-      const value = await api<PaymentContext>(`/api/dossiers/${dossierId}/payments/advance-allocations`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestKey: pending.current.key, lines: selected, labLines: selectedLabs }),
-      });
-      pending.current = null;
-      setContext(value); setAmounts({}); setLabAmounts({});
-      if (selected.some(item => value.lines.some(line => line.activityId === item.activityId && line.dueVnd === 0))
-        || selectedLabs.some(item => value.labFees.some(lab => lab.labOrderId === item.labOrderId && lab.dueVnd === 0)))
-        setTab('paid');
-      onSaved();
-    } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : 'Không thể dùng cọc để thanh toán. Vui lòng thử lại.');
-    } finally { setSaving(false); }
+  /** Opens the paid list when this collection settled at least one service or lab fee in full. */
+  function showPaidTab(value: PaymentContext) {
+    if (selected.some(item => value.lines.some(line => line.activityId === item.activityId && line.dueVnd === 0))
+      || selectedLabs.some(item => value.labFees.some(lab => lab.labOrderId === item.labOrderId && lab.dueVnd === 0)))
+      setTab('paid');
   }
 
   const columns = (lines: PaymentLine[], editable: boolean) => lines.length ? <div className="dossier-pay-table-scroll"><table className="dossier-pay-table">
@@ -251,7 +280,6 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
         value={amounts[line.activityId] ?? 0} disabled={saving || cancellingQr}
         onChange={value => setAmounts(previous => ({ ...previous, [line.activityId]: value }))} /></td>}
     </tr>)}</tbody></table></div> : <p className="dossier-pay-empty">{editable ? 'Không còn dịch vụ cần thanh toán.' : 'Chưa có dịch vụ đã thanh toán đủ.'}</p>;
-  const qrOpen = order?.status === 'PENDING' || order?.status === 'PROCESSING';
 
   return <Modal open={open} title="Thanh toán phiếu điều trị" onCancel={onClose} width={960} footer={null} destroyOnClose className="dossier-pay-modal">
     <Alert type="info" showIcon style={{ marginBottom: 14 }}
@@ -289,18 +317,19 @@ export default function DossierPaymentModal({ dossierId, open, onClose, onSaved 
         {exceedsLineDue && <Alert type="error" showIcon message="Số tiền thu không được vượt quá số tiền còn nợ của từng hạng mục." />}
         <div className="dossier-pay-footer">
         <strong>Phân bổ lần này: {money(total)}</strong>
-        <span>Số dư cọc: {money(context?.advanceReceivedVnd ?? 0)}</span>
-        <Button loading={saving} disabled={total <= 0 || total > (context?.advanceReceivedVnd ?? 0) || violatesLabPriority || exceedsLineDue || order?.status === 'PENDING' || cancellingQr}
-          onClick={() => void applyAdvance()}>Dùng cọc</Button>
-        <Segmented value={method} disabled={saving || cancellingQr} onChange={value => void chooseMethod(value)} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} />
-        <Button type="primary" loading={saving || cancellingQr} disabled={total <= 0 || violatesLabPriority || exceedsLineDue || order?.status === 'PENDING'} onClick={() => void save()}>{method === 'Cash' ? 'Xác nhận thu tiền mặt' : 'Tạo QR & xem bảng kê'}</Button>
+        {deposit > 0 && <span>Trừ cọc: {money(fromDeposit)} (đang có {money(deposit)}) · Thu thêm: <strong>{money(toCollect)}</strong></span>}
+        <Segmented value={method} disabled={saving || cancellingQr || (total > 0 && toCollect === 0)} onChange={value => void chooseMethod(value)} options={[{ label: 'Tiền mặt', value: 'Cash' }, { label: 'Chuyển khoản', value: 'Transfer' }]} />
+        <Button type="primary" loading={saving || cancellingQr} disabled={total <= 0 || violatesLabPriority || exceedsLineDue || qrOpen} onClick={() => void save()}>
+          {total > 0 && toCollect === 0 ? 'Thanh toán bằng tiền cọc'
+            : `${fromDeposit > 0 ? 'Trừ cọc & ' : ''}${method === 'Cash' ? (fromDeposit > 0 ? 'thu tiền mặt' : 'Xác nhận thu tiền mặt') : (fromDeposit > 0 ? 'tạo QR' : 'Tạo QR & xem bảng kê')}`}
+        </Button>
       </div></div> },
       { key: 'paid', label: `Lịch sử dịch vụ đã thanh toán (${paid.length + paidLabs.length})`, children: <div className="dossier-pay-pane">{columns(paid, false)}{paidLabs.length > 0 && <div className="dossier-pay-section"><h4>Phí labo đã thanh toán</h4><ul className="dossier-pay-paid-labs">{paidLabs.map(lab => <li key={lab.labOrderId}><span>{lab.workName}:</span> <strong>{money(lab.paidVnd)}</strong></li>)}</ul></div>}</div> },
       // Hóa đơn điện tử SePay thay phiếu thu nội bộ (phiếu thu vẫn dùng khi máy chủ chưa cấu hình SePay).
       { key: 'receipts', label: `Hóa đơn (${receiptCount})`, forceRender: true, children: <div className="dossier-pay-pane">
         {open && context && <EInvoicePanel dossierId={dossierId} reloadKey={context} onCount={setReceiptCount} />}
       </div> },
-      { key: 'advance', label: 'Nhận trước (cọc)', children: <div className="dossier-pay-pane"><p className="dossier-pay-advance-balance"><span>Số dư cọc có thể dùng: <strong>{money(context?.advanceReceivedVnd ?? 0)}</strong>. Để dùng cọc, chọn số tiền cho từng dịch vụ hoặc labo tại tab Cần thanh toán rồi bấm Dùng cọc.</span></p>
+      { key: 'advance', label: 'Nhận trước (cọc)', children: <div className="dossier-pay-pane"><p className="dossier-pay-advance-balance"><span>Số dư cọc có thể dùng: <strong>{money(context?.advanceReceivedVnd ?? 0)}</strong>. Khi thu tiền ở tab Cần thanh toán, tiền cọc luôn được trừ trước, khách chỉ trả thêm phần còn thiếu.</span></p>
         {estimatedTotal > 0 && <p className="dossier-pay-note">Tổng dự toán phiếu: <strong>{money(estimatedTotal)}</strong> · Có thể nhận cọc thêm tối đa: <strong>{money(maxAdvance ?? 0)}</strong>.</p>}
         {!!labFees.length && <p className="dossier-pay-note">Khoản nhận trước mới sẽ ưu tiên thu riêng tối đa {money(labRemaining)} phí labo; phần còn lại ghi là tiền cọc.</p>}
         {exceedsAdvanceCap && <Alert type="error" showIcon message={`Số tiền cọc không được vượt quá tổng dự toán còn lại (${money(maxAdvance ?? 0)}).`} />}

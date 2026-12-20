@@ -222,7 +222,12 @@ public sealed class AuthenticationService(DcmsDbContext db, UserManager<Applicat
         // UC-36: only a current VERIFIED self link counts; never inferred from a role or contact. Re-read on every request.
         var verifiedLink = user.AccountType == "Public" && await db.PatientAccountLinks.AsNoTracking()
             .AnyAsync(x => x.AccountId == user.Id && x.Status == PatientLinkStatus.Verified, ct);
-        return new(user.Id, user.UserName!, user.FullName, user.AccountType, roles, effective, permissions, verifiedLink, user.PhoneNumber, user.Email, access?.GrantDriven ?? false);
+        // The header shows the access group, because the group and not the static role decides what grant-driven staff may do.
+        var groupName = access is { GrantDriven: true }
+            ? await (from a in db.Set<DCMS.Domain.Features.SystemSettings.StaffAccessAssignment>().AsNoTracking()
+                     join g in db.Set<DCMS.Domain.Features.SystemSettings.AccessGroup>().AsNoTracking() on a.GroupId equals g.Id
+                     where a.AccountId == user.Id select g.Name).SingleOrDefaultAsync(ct) : null;
+        return new(user.Id, user.UserName!, user.FullName, user.AccountType, roles, effective, permissions, verifiedLink, user.PhoneNumber, user.Email, access?.GrantDriven ?? false, groupName);
     }
 
     private string IssueAccessToken(int accountId, Guid sessionId, DateTimeOffset now, DateTimeOffset expires)

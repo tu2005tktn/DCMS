@@ -6,6 +6,8 @@ export type CurrentUser = {
   effectiveRoles: string[]; permissions: string[]; hasVerifiedPatientLink: boolean;
   /** Staff (not the owner) in an access group: only `permissions` count, never roles (ALL-SCREENS-DYNAMIC-PERMISSIONS 19/11/2026). */
   accessAssigned?: boolean;
+  /** Name of that access group; null for the owner and for staff without a group. */
+  accessGroupName?: string | null;
 };
 type AuthState = {
   initializing: boolean;

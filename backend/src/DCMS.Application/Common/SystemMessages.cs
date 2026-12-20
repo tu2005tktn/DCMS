@@ -104,6 +104,7 @@ public static class SystemMessages
         "MSG119" => "Chỉ hoàn tác được trong ngày đã ghi nhận khách không tới.",
         "MSG120" => "Khung giờ này đã được đặt cho lịch khác nên không thể hoàn tác.",
         "MSG121" => "Phiếu điều trị của lịch này đã bị xóa do khách bỏ cọc nên không thể mở lại lịch. Vui lòng đặt lịch mới.",
+        "MSG122" => "Phiếu còn tiền cọc chưa dùng. Cần dùng hết tiền cọc trước khi thu thêm tiền.",
         "MSG115" =>"Mã yêu cầu đã được dùng cho một khoản phân bổ khác.",
         "MSG116" => "Mã yêu cầu đã được dùng cho thao tác khác.",
         _ => throw new ArgumentOutOfRangeException(nameof(code))

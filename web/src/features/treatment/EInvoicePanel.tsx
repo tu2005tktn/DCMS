@@ -181,14 +181,16 @@ export default function EInvoicePanel({ dossierId, reloadKey, onCount }: {
       </Form>
     </Modal>
 
-    <Modal open={!!viewer} width={900} footer={null} onCancel={() => setViewer(null)} destroyOnClose
-      title={viewer && `Hóa đơn số ${viewer.entry.invoiceNumber ?? '—'} · ký hiệu ${viewer.entry.invoiceSeries ?? ''}`}>
+    <Modal open={!!viewer} width="min(960px, calc(100vw - 24px))" className="einvoice-modal" transitionName="" footer={null} onCancel={() => setViewer(null)} destroyOnClose
+      title={viewer && <div className="einvoice-title">
+        <span>{`Hóa đơn số ${viewer.entry.invoiceNumber ?? '—'} · ký hiệu ${viewer.entry.invoiceSeries ?? ''}`}</span>
+        {viewer.url && <Button type="primary" onClick={download}>Tải PDF</Button>}
+      </div>}>
       {viewer?.error && <Alert type="error" showIcon message={viewer.error} />}
       {viewer && !viewer.url && !viewer.error && <div className="receipt-loading"><Spin /></div>}
-      {viewer?.url && <>
-        <div className="receipt-toolbar"><Button type="primary" onClick={download}>Tải PDF</Button></div>
-        <iframe className="einvoice-frame" src={viewer.url} title="Hóa đơn điện tử" />
-      </>}
+      {/* view=FitH: the page fills the frame's width. The modal opens without animation, as the browser's PDF viewer
+          measures the frame while loading and would keep a zoom taken from a half-opened modal. */}
+      {viewer?.url && <iframe className="einvoice-frame" src={`${viewer.url}#view=FitH&navpanes=0`} title="Hóa đơn điện tử" />}
     </Modal>
 
     <ReceiptPrintModal dossierId={dossierId} paymentId={printing} onClose={() => setPrinting(null)} />

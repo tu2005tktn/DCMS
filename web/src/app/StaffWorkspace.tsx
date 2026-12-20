@@ -40,7 +40,7 @@ export default function StaffWorkspace() {
     { key:'/commercial/treatment', title:'Giá và duyệt điều trị', icon:<MedicineBoxOutlined />, group:'Chuyên môn', visible:has('treatment.prices.read')||has('treatment.commercial.read') },
     { key:'/materials', title:'Dụng cụ - vật liệu', icon:<ExperimentOutlined />, group:'Chuyên môn', visible:['materials.purchases.read', 'materials.stock.read', 'materials.usage.read'].some(has) },
     { key:'/lab-orders', title:'Quản lý công việc labo', icon:<ExperimentOutlined />, group:'Chuyên môn', visible:has('treatment.lab.read') },
-    { key:'/medicines', title:'Quản lý thuốc', icon:<MedicineBoxOutlined />, group:'Quản trị', visible:has('catalog.medicines.read') },
+    { key:'/medicines', title:'Quản lý danh mục thuốc', icon:<MedicineBoxOutlined />, group:'Quản trị', visible:has('catalog.medicines.read') },
     { key:'/work-statistics', title:'Thống kê công việc/dịch vụ', icon:<BarChartOutlined />, group:'Quản trị', visible:has('finance.work-statistics.read') },
     { key:'/finance/statistics', title:'Thống kê tài chính', icon:<BarChartOutlined />, group:'Quản trị', visible:has('finance.statistics.read') },
     { key:'/accounts', title:'Quản lý tài khoản', icon:<AuditOutlined />, group:'Quản trị', visible:has('accounts.read') },
@@ -61,6 +61,8 @@ export default function StaffWorkspace() {
     return children.length ? [{key:group,type:'group' as const,label:group,children}] : [];
   });
   const initials = user?.fullName.trim().split(/\s+/).slice(-2).map(x=>x[0]).join('').toUpperCase() || 'NV';
+  const accessLabel = user?.roles.includes('ClinicOwner') ? roleLabels.ClinicOwner
+    : user?.accessGroupName ?? user?.roles.map(r=>roleLabels[r]??r).join(', ');
   const brand = <Link to="/" className="staff-brand" aria-label="DCMS — Tài khoản của tôi">
     <svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 7C11-2 1 5 3 16c1 6 4 9 5 18 1 8 6 9 7 1l2-10c1-5 5-5 6 0l2 10c1 8 6 7 7-1 1-9 4-12 5-18C39 5 29-2 20 7Z" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round"/></svg>
     <span><strong>DCMS</strong><small>Quản lý phòng khám</small></span>
@@ -77,7 +79,7 @@ export default function StaffWorkspace() {
       <Layout.Header className="workspace-header staff-header">
         <div className="staff-header-location"><Button className="staff-menu-toggle" type="text" icon={<MenuOutlined />} aria-label="Mở menu nhân viên" onClick={()=>setMobileOpen(true)} />
           <div className="staff-breadcrumb" aria-label="Vị trí hiện tại"><span>Phòng khám</span><span aria-hidden="true">/</span><strong>{title}</strong></div></div>
-        <div className="staff-user"><Avatar>{initials}</Avatar><div className="staff-user-label"><strong>{user?.fullName}</strong><Typography.Text type="secondary">{user?.roles.map(r=>roleLabels[r]??r).join(', ')}</Typography.Text></div>
+        <div className="staff-user"><Avatar>{initials}</Avatar><div className="staff-user-label"><strong>{user?.fullName}</strong><Typography.Text type="secondary">{accessLabel}</Typography.Text></div>
           <Button aria-label="Đăng xuất" loading={busy} icon={<LogoutOutlined />} onClick={()=>void signOut()}>Đăng xuất</Button></div>
       </Layout.Header>
       <Layout.Content id="staff-content" tabIndex={-1} className="workspace-content staff-content">

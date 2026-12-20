@@ -51,6 +51,10 @@ public static class PaymentRules
     public static bool AdvanceWithinCap(long amountVnd, long estimatedTotalVnd, long maxAdvanceVnd) =>
         estimatedTotalVnd <= 0 || amountVnd <= maxAdvanceVnd;
 
+    // New money for services or lab fees is taken only once the dossier's deposit is used up; otherwise the
+    // deposit would be left with nothing to pay for.
+    public static bool MustUseAdvanceFirst(long unusedAdvanceVnd) => unusedAdvanceVnd > 0;
+
     // Requested lines: at least one, every amount positive, no activity or lab order twice.
     public static bool LinesValid(IReadOnlyCollection<PaymentLine> services, IReadOnlyCollection<PaymentLine> labs) =>
         (services.Count > 0 || labs.Count > 0)
