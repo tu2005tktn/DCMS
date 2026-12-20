@@ -44,6 +44,9 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
   const auth = useAuth();
   const canPickBranch = useCanPickBranch();
   const canSearchPatients = auth.user?.permissions.includes('patients.read') ?? false;
+  // Counter booking is for assistants, the owner and access groups; a plain dentist books only follow-ups of their own plan.
+  const canBookCounter = !!auth.user?.accessAssigned
+    || (auth.user?.effectiveRoles.some(role => role === 'ClinicAssistant' || role === 'ClinicOwner') ?? false);
   const [form] = Form.useForm<Values>();
   const values = Form.useWatch([], form) as Values | undefined;
   const [slots, setSlots] = useState<AvailabilitySlot[] | null>(null);
@@ -72,7 +75,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
   useEffect(() => {
     if (!open || !prefill) return;
     form.resetFields();
-    form.setFieldsValue({ kind: prefill.kind ?? 'Standard', source: prefill.source ?? 'Phone', relation: 'Self',
+    form.setFieldsValue({ kind: replacement || canBookCounter ? prefill.kind ?? 'Standard' : 'FollowUp', source: prefill.source ?? 'Phone', relation: 'Self',
       branchId: prefill.branchId, dentistId: prefill.dentistId, date: prefill.date, serviceId: prefill.serviceId, duration: prefill.durationMinutes ?? 30,
       exceptionReason: replacement ? `Đặt thay khung giờ của lịch khách không tới ${replacement.code}.` : undefined });
     pinMinute(prefill.minute);
@@ -80,7 +83,7 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
     setCandidates(null); setLoadingCandidates(false); setCandidatesError(null); setSelectedCandidateId(null); setPatientConsent(false);
     setChosenPatient(null);
     requestKey.current = null; requestPayload.current = null;
-  }, [open, prefill, replacement]);
+  }, [open, prefill, replacement, canBookCounter]);
 
   const effectiveKind = values?.kind;
   const isFollowUp = effectiveKind === 'FollowUp' && !replacement;
@@ -273,7 +276,8 @@ export default function BookingDrawer({ open, prefill, options, replacement, onC
             }
           }}
           options={[
-            { value: 'Standard', label: kindLabels.Standard }, { value: 'WalkIn', label: kindLabels.WalkIn },
+            { value: 'Standard', label: kindLabels.Standard, disabled: !canBookCounter },
+            { value: 'WalkIn', label: kindLabels.WalkIn, disabled: !canBookCounter },
             { value: 'FollowUp', label: kindLabels.FollowUp, disabled: !!replacement }]} /></Form.Item>
         <Form.Item name="source" label="Nguồn">
           <Select disabled={!!replacement} options={Object.entries(sourceLabels).map(([value, label]) => ({ value, label }))} />

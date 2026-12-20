@@ -147,12 +147,12 @@ public sealed class AppointmentQueryService(DcmsDbContext db, UserManager<Applic
             throw Error("MSG04");
         var (employeeId, broad) = await ActorAsync(actorId, ct);
         if (!await db.Patients.AsNoTracking().AnyAsync(x => x.Id == patientId, ct)) throw Error("MSG42", 404);
+        // Same scope as ScopeAsync: the owner reads every active branch, staff in an access group only its branches.
+        var state = await access.ResolveAsync(actorId, ct);
         var memberships = db.SchedulingMembers.AsNoTracking().Where(x => x.EmployeeId == employeeId && x.Active);
-        var activeBranches = db.Set<SchedulingBranch>().AsNoTracking().Where(x => x.Active);
-        var source = db.Appointments.AsNoTracking().Where(a => a.PatientId == patientId
-            && activeBranches.Any(b => b.Id == a.BranchId)
-            && memberships.Any(m => m.BranchId == a.BranchId
-                && (broad || m.CanManageSchedules || (m.CanDentist && a.DentistId == employeeId))));
+        var source = db.Appointments.AsNoTracking().Where(a => a.PatientId == patientId && state.BranchIds.Contains(a.BranchId));
+        if (!state.Owner) source = source.Where(a => memberships.Any(m => m.BranchId == a.BranchId
+            && (broad || m.CanManageSchedules || a.DentistId == employeeId)));
         var now = clock.GetUtcNow();
         if (scope == "UPCOMING") source = source.Where(a => a.EndAt > now && AppointmentStatuses.Active.Contains(a.Status));
         if (scope == "HISTORY") source = source.Where(a => a.EndAt <= now || !AppointmentStatuses.Active.Contains(a.Status));

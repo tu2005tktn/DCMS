@@ -30,14 +30,10 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         var user = await users.FindByIdAsync(actorId.ToString());
         if (user == null || !user.IsActive || user.AccountType != "Staff") throw Error("MSG05", 403);
         var scope = await access.ResolveAsync(actorId, ct);
-        if (scope.Assigned && !scope.Owner && !scope.BranchIds.Contains(branchId)) throw Error("MSG05", 403);
+        // Active memberships narrowed to the access group's branches; every active branch for the owner.
+        if (!scope.BranchIds.Contains(branchId)) throw Error("MSG05", 403);
         var roles = AccountRoles.Effective(await users.GetRolesAsync(user));
         if (!scope.GrantDriven && !roles.Contains(AccountRoles.Dentist) && !roles.Contains(AccountRoles.ClinicAssistant))
-            throw Error("MSG05", 403);
-        var employeeId = await db.Employees.AsNoTracking().Where(x => x.AccountId == actorId)
-            .Select(x => (int?)x.Id).SingleOrDefaultAsync(ct);
-        if (!employeeId.HasValue || !await db.SchedulingMembers.AsNoTracking().AnyAsync(x =>
-            x.BranchId == branchId && x.EmployeeId == employeeId && x.Active, ct))
             throw Error("MSG05", 403);
         return roles.Contains(AccountRoles.Dentist);
     }
@@ -112,7 +108,8 @@ public sealed class CareTaskService(DcmsDbContext db, UserManager<ApplicationUse
         await RequireOwnerAsync(request.OwnerAccountId, request.BranchId, ct);
         if (Clean(request.Content) is not { Length: <= 4000 } ||
             Clean(request.Type) is not { Length: <= 40 } || request.DueAt == default ||
-            !await db.Patients.AsNoTracking().AnyAsync(x => x.Id == request.PatientId && !x.IsArchived, ct))
+            !await DCMS.Infrastructure.Features.Patients.PatientScope.Visible(db, await access.ResolveAsync(actorId, ct))
+                .AnyAsync(x => x.Id == request.PatientId && !x.IsArchived, ct))
             throw Error("MSG04");
         if (request.AppointmentId.HasValue && !await db.Appointments.AsNoTracking()
             .AnyAsync(x => x.Id == request.AppointmentId && x.BranchId == request.BranchId &&

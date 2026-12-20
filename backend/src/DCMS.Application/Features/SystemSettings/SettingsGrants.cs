@@ -58,6 +58,9 @@ public static class SettingsGrants
         if (roles.Contains(AccountRoles.ClinicOwner) && IsSettings(permission)) return true;
         if (ScreenGrants.Allows(permission, roles) is { } allowed) return allowed;
         if (permission == "reception.backdate") return false;
+        // The owner checks patients in and answers appointment requests like an assistant (PERMISSION-MATRIX).
+        if (permission is "reception.check-in" or "appointments.support.handle")
+            return roles.Contains(AccountRoles.ClinicOwner) || roles.Contains(AccountRoles.ClinicAssistant);
         if (permission.StartsWith("finance.")) {
             if (roles.Contains(AccountRoles.ClinicOwner)) return true;
             if (permission == "finance.read" && roles.Contains(AccountRoles.Admin)) return true;
@@ -77,10 +80,11 @@ public static class SettingsGrants
         return true;
     }
     public static bool IsSettings(string key) => key.StartsWith("settings.") || key.StartsWith("catalog.") || key.StartsWith("access-groups.") || key == "staff.access.assign" || key.StartsWith("branches.") || key.StartsWith("chairs.");
+    // Defaults of staff without an access group. Treatment money is for the owner or a group with finance.*, so it is not a default.
     public static string[] Legacy(string[] roles) => ScreenGrants.Expand(Definitions.Where(x =>
         (!IsSettings(x.Key) || ScreenGrants.LegacySettings(x.Key, roles))
-        && (!x.Key.StartsWith("finance.costs.") || roles.Contains(AccountRoles.ClinicOwner))
-        && (x.Key is not ("finance.read" or "finance.work-statistics.read") || roles.Any(role => role is AccountRoles.ClinicOwner or AccountRoles.Dentist or AccountRoles.ClinicAssistant))
+        && (!x.Key.StartsWith("finance.") || x.Key == "finance.work-statistics.read" || roles.Contains(AccountRoles.ClinicOwner))
+        && (x.Key != "finance.work-statistics.read" || roles.Any(role => role is AccountRoles.ClinicOwner or AccountRoles.Dentist or AccountRoles.ClinicAssistant))
         && (!x.Key.StartsWith("materials.") || roles.Any(role => role is AccountRoles.ClinicOwner or AccountRoles.Dentist))
         && RoleAllows(x.Key, roles)).Select(x => x.Key));
 }

@@ -370,7 +370,7 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         var account = await users.FindByIdAsync(actorId.ToString());
         var scope = await access.ResolveAsync(actorId, ct);
         if (account == null || !account.IsActive || account.AccountType != "Staff" || !scope.GrantDriven && !AccountRoles.Effective(await users.GetRolesAsync(account)).Contains(AccountRoles.Dentist)) throw Error("MSG05",403);
-        if (!await db.Patients.AnyAsync(x => x.Id == patientId && !x.IsArchived, ct)) throw Error("MSG42",404);
+        if (!await DCMS.Infrastructure.Features.Patients.PatientScope.Visible(db, scope).AnyAsync(x => x.Id == patientId && !x.IsArchived, ct)) throw Error("MSG42",404);
         var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct) ?? throw Error("MSG05",403);
         var branches = await (from m in db.SchedulingMembers join b in db.Set<SchedulingBranch>() on m.BranchId equals b.Id
             where m.EmployeeId == employee.Id && m.Active && (m.CanDentist || scope.GrantDriven) && b.Active orderby b.Name select new DossierCreateBranch(b.Id,b.Name)).ToListAsync(ct);
@@ -408,7 +408,8 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
         await DentistAsync(actorId, request.BranchId, ct);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await db.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({Features.Scheduling.WorkingScheduleService.TransactionLock})", ct);
-        if (!await db.Patients.AsNoTracking().AnyAsync(x => x.Id == patientId && !x.IsArchived, ct)) throw Error("MSG42", 404);
+        if (!await DCMS.Infrastructure.Features.Patients.PatientScope.Visible(db, await access.ResolveAsync(actorId, ct))
+            .AnyAsync(x => x.Id == patientId && !x.IsArchived, ct)) throw Error("MSG42", 404);
         var command = quick ? "QuickCreate" : "Create";
         var replay = await ReplayAsync(actorId, request.RequestKey, command, new { patientId, request }, ct);
         if (replay != null) return replay;

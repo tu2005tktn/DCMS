@@ -21,10 +21,12 @@ public sealed class ClinicalAccess(DcmsDbContext db, UserManager<ApplicationUser
         var dentist = roles.Contains(AccountRoles.Dentist);
         var assistant = roles.Contains(AccountRoles.ClinicAssistant);
         // Staff in an access group act through the grant and assignment branch checked above, not their role or membership flags.
-        var grantDriven = (await settingsAccess.ResolveAsync(actorId, ct)).GrantDriven;
+        // The owner works in every active branch without being a member; OperationalAsync above checked the branch is active.
+        var state = await settingsAccess.ResolveAsync(actorId, ct);
+        var grantDriven = state.GrantDriven;
         if (u.AccountType != "Staff" || !grantDriven && (!dentist && !assistant || dentistOnly && !dentist)) throw Error("MSG05", 403);
         var e = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct);
-        if (e == null || !grantDriven && !await (from m in db.SchedulingMembers join b in db.Set<SchedulingBranch>() on m.BranchId equals b.Id
+        if (e == null || !grantDriven && !state.Owner && !await (from m in db.SchedulingMembers join b in db.Set<SchedulingBranch>() on m.BranchId equals b.Id
             where m.EmployeeId == e.Id && m.BranchId == branchId && m.Active && b.Active && (dentistOnly ? m.CanDentist : assistant || m.CanDentist)
             select m).AnyAsync(ct)) throw Error("MSG05", 403);
         return dentist && await db.SchedulingMembers.AnyAsync(x => x.EmployeeId == e.Id && x.BranchId == branchId && x.Active && x.CanDentist, ct);
@@ -45,8 +47,8 @@ public sealed class ClinicalAccess(DcmsDbContext db, UserManager<ApplicationUser
     }
     public async Task<int[]> BranchesAsync(int actorId, CancellationToken ct)
     {
-        var ids = await (from m in db.SchedulingMembers join e in db.Employees on m.EmployeeId equals e.Id
-            where e.AccountId == actorId && m.Active select m.BranchId).ToArrayAsync(ct);
+        // Active memberships narrowed to the access group's branches; every active branch for the owner.
+        var ids = (await settingsAccess.ResolveAsync(actorId, ct)).BranchIds;
         var allowed = new List<int>();
         foreach (var id in ids) { try { await BranchAsync(actorId, id, false, ct); allowed.Add(id); } catch (BusinessException ex) when (ex.Status == 403) { } }
         if (allowed.Count == 0) throw Error("MSG05", 403);

@@ -26,11 +26,11 @@ public sealed class ItemPlanService(DcmsDbContext db, UserManager<ApplicationUse
         var scope = account?.AccountType == "Staff" ? await access.ResolveAsync(actor, ct) : null;
         var grantDriven = scope?.GrantDriven ?? false;
         if (account is not { IsActive: true, AccountType: "Staff" }
-            || grantDriven && !scope!.BranchIds.Contains(branch)
+            || !scope!.BranchIds.Contains(branch)
             || !grantDriven && !AccountRoles.Effective(await users.GetRolesAsync(account)).Contains(AccountRoles.Dentist)
-            || !await (from m in db.SchedulingMembers join e in db.Employees on m.EmployeeId equals e.Id
-                join b in db.Set<SchedulingBranch>() on m.BranchId equals b.Id
-                where e.AccountId == actor && b.Id == branch && b.Active && m.Active && (m.CanDentist || grantDriven) select m).AnyAsync(ct))
+            // The owner works in every active branch without being a member.
+            || !scope.Owner && !grantDriven && !await (from m in db.SchedulingMembers join e in db.Employees on m.EmployeeId equals e.Id
+                where e.AccountId == actor && m.BranchId == branch && m.Active && m.CanDentist select m).AnyAsync(ct))
             throw new BusinessException(403, SystemMessages.Get("MSG05"));
     }
     private async Task<TreatmentTemplate> Find(Guid id, CancellationToken ct, bool includeDeleted = false) =>

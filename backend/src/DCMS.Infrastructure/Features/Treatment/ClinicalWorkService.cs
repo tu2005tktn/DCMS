@@ -29,8 +29,8 @@ public sealed class ClinicalWorkService(DcmsDbContext db, UserManager<Applicatio
             !scope.GrantDriven && !AccountRoles.Effective(await users.GetRolesAsync(user)).Contains(AccountRoles.Dentist))
             throw Error("MSG05", 403);
         var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct);
-        if (employee == null || !await db.SchedulingMembers.AsNoTracking().AnyAsync(x =>
-            x.BranchId == branchId && x.EmployeeId == employee.Id && x.Active && (x.CanDentist || scope.GrantDriven), ct))
+        if (employee == null || (scope.Owner || scope.GrantDriven ? !scope.BranchIds.Contains(branchId) : !await db.SchedulingMembers.AsNoTracking().AnyAsync(x =>
+            x.BranchId == branchId && x.EmployeeId == employee.Id && x.Active && x.CanDentist, ct)))
             throw Error("MSG05", 403);
         return employee.Id;
     }

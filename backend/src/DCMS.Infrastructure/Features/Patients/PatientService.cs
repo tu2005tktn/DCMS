@@ -75,11 +75,8 @@ public sealed class PatientService(DcmsDbContext db, DCMS.Application.Features.S
     public async Task<PatientDetail> GetAsync(int actorId, int id, CancellationToken ct) =>
         await DetailAsync(await (await ScopedAsync(actorId, ct)).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing(), ct);
 
-    // Chủ thấy tất cả; nhân viên khác thấy bệnh nhân có lịch hẹn/lượt khám/hồ sơ điều trị tại chi nhánh được gán,
-    // hoặc chưa có hoạt động ở chi nhánh nào (docs/specs/S58-BRANCHES-AND-CHAIRS.md §5).
     private async Task<IQueryable<PatientProfile>> ScopedAsync(int actorId, CancellationToken ct, int? branchId = null)
     {
-        var all = db.Patients.AsNoTracking();
         var scope = await access.ResolveAsync(actorId, ct);
         if (branchId.HasValue)
         {
@@ -87,16 +84,9 @@ public sealed class PatientService(DcmsDbContext db, DCMS.Application.Features.S
             var one = db.Appointments.Where(a => a.PatientId != null && a.BranchId == branchId).Select(a => a.PatientId!.Value)
                 .Union(db.Visits.Where(v => v.BranchId == branchId).Select(v => v.PatientId))
                 .Union(db.TreatmentDossiers.Where(d => d.BranchId == branchId).Select(d => d.PatientId));
-            return all.Where(x => one.Contains(x.Id));
+            return db.Patients.AsNoTracking().Where(x => one.Contains(x.Id));
         }
-        if (scope.Owner) return all;
-        var branches = scope.BranchIds;
-        var mine = db.Appointments.Where(a => a.PatientId != null && branches.Contains(a.BranchId)).Select(a => a.PatientId!.Value)
-            .Union(db.Visits.Where(v => branches.Contains(v.BranchId)).Select(v => v.PatientId))
-            .Union(db.TreatmentDossiers.Where(d => branches.Contains(d.BranchId)).Select(d => d.PatientId));
-        var any = db.Appointments.Where(a => a.PatientId != null).Select(a => a.PatientId!.Value)
-            .Union(db.Visits.Select(v => v.PatientId)).Union(db.TreatmentDossiers.Select(d => d.PatientId));
-        return all.Where(x => mine.Contains(x.Id) || !any.Contains(x.Id));
+        return PatientScope.Visible(db, scope);
     }
 
     public async Task<PatientChange> CreateAsync(int actorId, CreatePatientRequest request, CancellationToken ct)
