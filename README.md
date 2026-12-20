@@ -62,10 +62,9 @@ If .NET 10 is already installed globally, use `$dotnet = 'dotnet'` instead. The 
    & $dotnet build backend/DCMS.sln --no-restore
    ```
 
-4. Apply migrations and seed synthetic development accounts, then run the API. The script reads database/auth settings from ignored `.env`:
+4. Run the API. The script reads database/auth settings from ignored `.env`, applies new migrations and keeps the database on the current standard data set (see below):
 
    ```powershell
-   & .\infrastructure\scripts\start-api.ps1 -Migrate -SeedDemo
    & .\infrastructure\scripts\start-api.ps1
    ```
 
@@ -85,7 +84,28 @@ If .NET 10 is already installed globally, use `$dotnet = 'dotnet'` instead. The 
    Start-Process http://localhost:5173/sign-in
    ```
 
-Sign in with `admin.demo`; its password is `DEV_SEED_PASSWORD` in your local `.env`. Other demo roles and step-by-step scenarios are in the demo guide. No password is stored in tracked files. JWTs are kept in browser memory; reloading requires sign-in.
+Sign in with `admin.demo`, password `12345678`. Every demo account (see the table below) uses this password; it is demo data only. JWTs are kept in browser memory; reloading requires sign-in.
+
+### Standard data set
+
+`-SeedDemo` writes one clinic with two branches, its catalogs (services, treatment plans, materials and stock, medicines, lab work, ICD-10 diagnoses) and about five months of operations: patients, bookings, examinations, treatment dossiers, lab orders, payments, prescriptions and care tasks. Dates count from the day you run it, so there is always a queue for today and bookings for the next two weeks; run `-ResetDatabase` (stop the API first; it asks for confirmation) to get fresh dates. All people, phone numbers and companies are made up. The code is in `backend/src/DCMS.Infrastructure/DevelopmentData/`; catalogs are edited in `clinic-catalog.json`.
+
+After a pull, `start-api.ps1` creates the data set by itself when the database is empty, holds older data or was made by an older version of the data set (`ClinicDataSeeder.DataSetVersion`). The old database is kept, renamed to `<name>_backup_<date>`; the console prints the `DROP DATABASE` line to delete it. Changed the data set? Raise `DataSetVersion`, so everybody gets it on their next start. `-KeepDatabase` starts on the database as it is.
+
+| Account | Role |
+| --- | --- |
+| `admin.demo` | Administrator |
+| `owner.demo` | Clinic owner, dentist, both branches |
+| `dentist.demo`, `dentist2.demo`, `dual.demo` | Dentists in Hải Châu (`dual.demo` is also an assistant) |
+| `dentist.b.demo`, `dentist.b2.demo` | Dentists in Sơn Trà |
+| `assistant.demo`, `assistant2.demo` | Reception and assistants in Hải Châu |
+| `assistant.b.demo` | Reception and assistant in Sơn Trà |
+| `patient.demo`, `patient2.demo` | Patient app, linked to a patient record |
+| `patient3.demo`, `guest.demo` | Patient app, link pending / no link |
+
+`dentist.demo`, `dentist.b.demo` and the assistants work every day.
+
+A push to `main` deploys the code and the migrations, never the data. To replace the data on the test server, run the GitHub workflow **Reset demo data** after the deployment has finished; it backs the database up first.
 
 `/health` returns HTTP 200 with `{ "api": "healthy", "database": "healthy" }` when PostgreSQL is reachable, or HTTP 503 with `database: "unavailable"` otherwise. The existing web status page is at `http://localhost:5173/health`. Development OpenAPI JSON is at `http://localhost:5080/openapi/v1.json`. CORS allows local Vite at port 5173.
 

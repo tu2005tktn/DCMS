@@ -40,7 +40,9 @@ public sealed class DevelopmentAccessGroupSeeder(DcmsDbContext db, UserManager<A
             "treatment.templates.read", "treatment.templates.manage",
             "treatment.lab.read", "treatment.lab.track", "treatment.lab.manage",
             "prescriptions.read", "prescriptions.manage",
-            "settings.read", "treatment.prices.read", "treatment.prices.manage", "catalog.services.export"
+            "settings.read", "treatment.prices.read", "treatment.prices.manage", "catalog.services.export", "catalog.materials.read",
+            // A dentist may treat and settle the whole dossier alone (clinic decision).
+            "finance.read", "finance.payments.create"
         ]),
         new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a003"), "MATRIX-ASSISTANT", "Trợ lý phòng khám (ma trận)", AccountRoles.ClinicAssistant,
             "Lịch hẹn, tiếp nhận, hồ sơ hành chính, liên kết, tải tài liệu, nhận kết quả cận lâm sàng, thanh toán, CSKH, hỗ trợ, danh mục thuốc.",
@@ -64,8 +66,9 @@ public sealed class DevelopmentAccessGroupSeeder(DcmsDbContext db, UserManager<A
 
     private static readonly (string UserName, string Role)[] DemoAssignments =
     [
-        ("admin.demo", AccountRoles.Admin), ("dentist.demo", AccountRoles.Dentist), ("dentist.b.demo", AccountRoles.Dentist),
-        ("assistant.demo", AccountRoles.ClinicAssistant), ("assistant.b.demo", AccountRoles.ClinicAssistant)
+        ("admin.demo", AccountRoles.Admin), ("dentist.demo", AccountRoles.Dentist), ("dentist2.demo", AccountRoles.Dentist),
+        ("dentist.b.demo", AccountRoles.Dentist), ("dentist.b2.demo", AccountRoles.Dentist),
+        ("assistant.demo", AccountRoles.ClinicAssistant), ("assistant2.demo", AccountRoles.ClinicAssistant), ("assistant.b.demo", AccountRoles.ClinicAssistant)
     ];
 
     public async Task<string> SeedAsync(CancellationToken ct = default)

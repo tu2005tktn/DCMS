@@ -115,7 +115,8 @@ services:
     volumes: *api-volumes
     depends_on:
       postgres: { condition: service_healthy }
-    entrypoint: ["sh", "-c", "dotnet DCMS.Api.dll --seed-demo && dotnet DCMS.Api.dll --seed-clinic-catalog"]
+    # Writes nothing when the database already holds data. Replacing it: .github/workflows/reset-demo-data.yml.
+    command: ["--seed-demo"]
 volumes:
   dcms_postgres_data:
   dcms_clinical_documents:

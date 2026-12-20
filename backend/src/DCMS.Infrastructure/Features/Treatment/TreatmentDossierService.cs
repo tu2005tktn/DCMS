@@ -134,7 +134,7 @@ public sealed partial class TreatmentDossierService(DcmsDbContext db, UserManage
             finance, dossier.SourceExaminationVisitId);
     }
 
-    private static TreatmentItemDto ItemDto(TreatmentItem x) => new(x.Id, x.ServiceId,
+    internal static TreatmentItemDto ItemDto(TreatmentItem x) => new(x.Id, x.ServiceId,
         x.ServiceName, x.Region, x.Unit, x.Quantity, x.PlannedOrder, x.EstimatedMinutes, x.EstimatedStart,
         x.AgreedUnitPriceVnd,
         x.DiscountType == null || x.DiscountValue is not > 0 || x.DiscountReason == null

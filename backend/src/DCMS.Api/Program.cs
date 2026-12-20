@@ -131,7 +131,7 @@ var app = builder.Build();
 StaffBranchAccessor.Configure((accountId, context) =>
     StaffBranchResolver.ResolveAsync(accountId, context, app.Services));
 
-// Development database commands (--migrate, --seed-demo, --seed-clinic-catalog...) run, then the host exits.
+// Development database commands (--migrate, --seed-demo, --reset-database...) run, then the host exits.
 if (await DevelopmentSeeding.RunCommandAsync(app.Services, args, app.Environment.IsDevelopment())) return;
 
 if (app.Environment.IsDevelopment())

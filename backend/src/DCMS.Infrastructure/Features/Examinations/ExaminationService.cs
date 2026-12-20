@@ -233,7 +233,7 @@ public sealed class ExaminationService(DcmsDbContext db, ClinicalAccess access, 
         .Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     private static bool HasDiagnosis(ExaminationContent c) => EffectiveDiagnoses(c).Length > 0;
     // diagnoses, diagnosis and conclusion are derived from findings + unscopedDiagnoses and are not stored.
-    private static readonly JsonSerializerOptions StoreJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    internal static readonly JsonSerializerOptions StoreJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
     // Legacy content stores only free-text Diagnosis without diagnosis lists; it is kept and returned as written.
     private static bool LegacyText(ExaminationContent c) =>
         c.UnscopedDiagnoses == null && c.Diagnoses == null && !(c.Findings ?? []).Any(f => f.Diagnoses is { Count: > 0 });
