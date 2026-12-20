@@ -38,16 +38,15 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
         if (request.ReplacesAppointmentId.HasValue && !staff) throw Error("MSG05", 403);
         if (staff)
         {
-            // Counter booking is for assistants; a dentist may only book a treatment follow-up of their own plan.
+            // Counter booking is for assistants and the owner; a dentist may only book a treatment follow-up of their own plan.
             var treatmentFollowUp = request.DossierId.HasValue
                 && AccountRoles.Effective(await users.GetRolesAsync(account!)).Contains(AccountRoles.Dentist);
             if (request.ReplacesAppointmentId.HasValue) await access.RequireAsync(accountId!.Value, "appointments.create", ct);
             // Staff in an access group book through appointments.create (enforced per endpoint), not their role.
-            var grantDriven = (await access.ResolveAsync(accountId!.Value, ct)).GrantDriven;
-            if (!request.ReplacesAppointmentId.HasValue && !treatmentFollowUp && !grantDriven && !await users.IsInRoleAsync(account!, AccountRoles.ClinicAssistant)) throw Error("MSG05", 403);
-            var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == accountId, ct);
-            if (employee == null || !await db.SchedulingMembers.AsNoTracking().AnyAsync(x =>
-                    x.BranchId == request.BranchId && x.EmployeeId == employee.Id && x.Active, ct)) throw Error("MSG05", 403);
+            var scope = await access.ResolveAsync(accountId!.Value, ct);
+            if (!request.ReplacesAppointmentId.HasValue && !treatmentFollowUp && !scope.GrantDriven && !scope.Owner && !await users.IsInRoleAsync(account!, AccountRoles.ClinicAssistant)) throw Error("MSG05", 403);
+            // Active memberships narrowed to the access group's branches; every active branch for the owner.
+            if (!scope.BranchIds.Contains(request.BranchId)) throw Error("MSG05", 403);
         }
 
         var relation = Clean(request.AttendeeRelation) ?? AttendeeRelations.Self;
@@ -91,7 +90,7 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
         var start = request.StartAt.ToUniversalTime();
         var now = clock.GetUtcNow();
 
-        var scope = accountId.HasValue ? $"account:{accountId.Value}" : "guest:" + Hash($"{phone}|{email}");
+        var actorScope = accountId.HasValue ? $"account:{accountId.Value}" : "guest:" + Hash($"{phone}|{email}");
         var canonical = new
         {
             request.BranchId, BookerName = Clean(request.Booker?.Name), Phone = Clean(request.Booker?.Phone),
@@ -126,7 +125,7 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
         var receipt = await db.AppointmentReceipts.AsNoTracking().SingleOrDefaultAsync(x => x.RequestKey == request.RequestKey, ct);
         if (receipt != null)
         {
-            if (receipt.ActorScope != scope || receipt.Fingerprint != fingerprint) throw Error("MSG41", 409);
+            if (receipt.ActorScope != actorScope || receipt.Fingerprint != fingerprint) throw Error("MSG41", 409);
             var previous = JsonSerializer.Deserialize<AppointmentResult>(receipt.ResultJson)!;
             return new(previous with { Notification = SystemMessages.Get("MSG25") }, true);
         }
@@ -204,7 +203,7 @@ public sealed class AppointmentService(DcmsDbContext db, IAvailabilityService av
             }
         };
         db.Add(appointment);
-        db.Add(new AppointmentReceipt { ActorScope = scope, RequestKey = request.RequestKey,
+        db.Add(new AppointmentReceipt { ActorScope = actorScope, RequestKey = request.RequestKey,
             Fingerprint = fingerprint, AppointmentId = id,
             ResultJson = JsonSerializer.Serialize(Result(appointment, "MSG24")) });
         var eventPayload = JsonSerializer.SerializeToNode(new { appointmentId = id, code, version = 1,

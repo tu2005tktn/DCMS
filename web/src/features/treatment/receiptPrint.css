@@ -32,7 +32,10 @@
 .receipt-list th, .receipt-list td { padding: 8px 10px; border-bottom: 1px solid #eaecf0; text-align: left; }
 .receipt-list .num { text-align: right; white-space: nowrap; }
 .einvoice-buyer { margin-top: 2px; font-size: 12px; color: #475467; }
-.einvoice-frame { width: 100%; height: 70vh; border: 1px solid #eaecf0; border-radius: 6px; }
+.einvoice-modal.ant-modal { top: 12px; max-width: none; padding-bottom: 12px; }
+.einvoice-modal .ant-modal-content { padding: 14px 16px; }
+.einvoice-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-right: 36px; }
+.einvoice-frame { display: block; width: 100%; height: calc(100vh - 100px); min-height: 320px; border: 1px solid #eaecf0; border-radius: 6px; }
 
 @media screen and (max-width: 700px) {
   .receipt-sheet { padding: 14px; font-size: 13px; }

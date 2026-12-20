@@ -7,7 +7,7 @@ Quy tắc: docs/specs/CLINIC-CATALOG-SYNC.vi.md.
 
 Ví dụ:
   # Máy dev (container dcms-postgres-1, database theo POSTGRES_DB của container)
-  & .\infrastructure\scripts\sync-clinic-catalog.ps1 -Branch 'S09 - Chi nhánh thử nghiệm'
+  & .\infrastructure\scripts\sync-clinic-catalog.ps1 -Branch 'Nha khoa DCMS - Cơ sở Hải Châu'
   # Server qua SSH (WireGuard), chạy thử rồi ghi thật
   & .\infrastructure\scripts\sync-clinic-catalog.ps1 -SshHost root@192.168.10.251 -Branch '*' -FillEmpty -RetireSeedPlans
   & .\infrastructure\scripts\sync-clinic-catalog.ps1 -SshHost root@192.168.10.251 -Branch '*' -FillEmpty -RetireSeedPlans -Apply
@@ -18,7 +18,7 @@ param(
     [switch] $Apply,
     # Điền ô đang trống: mã ICD-10/mô tả chẩn đoán, giá/quy cách/cách dùng thuốc, giá/bảo hành loại công việc labo.
     [switch] $FillEmpty,
-    # Ẩn 17 kế hoạch mẫu cũ của --seed-clinic-catalog (DeletedAt) trên các chi nhánh đã chọn.
+    # Ẩn 17 kế hoạch mẫu của lệnh cũ --seed-clinic-catalog (đã bỏ) (DeletedAt) trên các chi nhánh đã chọn.
     [switch] $RetireSeedPlans,
     # Ví dụ root@192.168.10.251; bỏ trống = Docker trên máy này.
     [string] $SshHost,

@@ -8,8 +8,11 @@ public sealed record ImportItemPlanResult(TreatmentDossierDto Dossier, Guid[] Cr
 public sealed record SheetService(int Id, int BranchId, string Name, string Unit, long? ReferenceUnitPriceVnd, int PriceVersion);
 public sealed record SheetMember(int Id, string Name, bool CanDentist);
 public sealed record SheetVisit(Guid Id, int Version, DateTimeOffset ArrivalAt, int DentistId);
+// Today's treatment-continuation visit of this dossier for the signed-in dentist, and the new-problem examination
+// opened from it (if any), so the sheet can offer "Khám vấn đề mới" or a link to the examination already opened.
+public sealed record SheetSession(Guid VisitId, Guid? NewProblemVisitId, string? NewProblemStatus);
 public sealed record TreatmentSheetContext(IReadOnlyList<SheetService> Services, IReadOnlyList<SheetMember> Members,
-    IReadOnlyList<SheetVisit> Visits, string[] AllowedActions);
+    IReadOnlyList<SheetVisit> Visits, string[] AllowedActions, SheetSession? Session = null);
 public sealed record EditSheetActivityRequest(int ExpectedVersion, int ExpectedActivityVersion, int ExpectedSheetVersion,
     System.Text.Json.JsonElement Row, Guid RequestKey);
 public sealed record SheetActivityActionRequest(int ExpectedVersion, int ExpectedActivityVersion, int ExpectedSheetVersion, Guid RequestKey);

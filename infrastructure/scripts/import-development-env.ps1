@@ -14,7 +14,7 @@ foreach ($key in @('POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRE
     if ([string]::IsNullOrWhiteSpace($settings[$key])) { throw "Missing $key in .env." }
 }
 $connection = [System.Data.Common.DbConnectionStringBuilder]::new()
-$connection['Host'] = 'localhost'
+$connection['Host'] = '127.0.0.1'  # not localhost: ::1 is tried first and stalls, Docker publishes only 127.0.0.1
 $connection['Port'] = $settings['POSTGRES_PORT']
 $connection['Database'] = $settings['POSTGRES_DB']
 $connection['Username'] = $settings['POSTGRES_USER']

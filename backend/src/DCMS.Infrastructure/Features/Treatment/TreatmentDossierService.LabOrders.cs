@@ -41,8 +41,10 @@ public sealed partial class TreatmentDossierService
         var types = await db.LabWorkTypes.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.Name)
             .Select(x => new LabOrderWorkType(x.Id, x.Name, x.ProviderId, x.ReferencePrice, x.Warranty)).ToListAsync(ct);
         var dentists = await DentistOptionsAsync(dossier.BranchId, ct);
+        var branch = await db.Set<SchedulingBranch>().AsNoTracking().Where(x => x.Id == dossier.BranchId)
+            .Select(x => new LabOrderBranch(x.Name, x.Address, x.Phone)).SingleAsync(ct); // Letterhead of the printed slip.
         return new(order == null ? null : ToDto(order), new(patient.FullName, patient.PatientCode, age, patient.Gender),
-            new(labs, types, dentists, dentists.Any(d => d.Id == activity.PerformerId) ? activity.PerformerId : null));
+            new(labs, types, dentists, dentists.Any(d => d.Id == activity.PerformerId) ? activity.PerformerId : null), branch);
     }
 
     private async Task<List<LabOrderDentist>> DentistOptionsAsync(int branchId, CancellationToken ct) =>

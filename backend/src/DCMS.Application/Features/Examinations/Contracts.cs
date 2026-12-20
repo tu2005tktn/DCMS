@@ -23,7 +23,12 @@ public sealed record ExaminationVersion(int Version, ExaminationContent Content,
 public sealed record ExaminationPatient(int Id, string PatientCode, string FullName, DateOnly? BirthDate,
     string? Gender, int? AgeYears);
 public sealed record ExaminationWorkspace(VisitResult Visit, ExaminationDto? Examination,
-    ExaminationContent InitialContent, IReadOnlyList<string> AllowedActions, ExaminationPatient Patient, bool Replayed = false, IReadOnlyList<InvestigationDto>? Investigations = null);
+    ExaminationContent InitialContent, IReadOnlyList<string> AllowedActions, ExaminationPatient Patient, bool Replayed = false, IReadOnlyList<InvestigationDto>? Investigations = null,
+    string? SourceTreatmentPath = null);
+// A new problem found during a treatment-continuation visit: open a full examination for the same patient,
+// dentist and chair, linked back to the treatment visit. Replays return the visit already opened.
+public sealed record OpenNewProblemExamination(int PatientId, Guid RequestKey, string? Note = null);
+public sealed record NewProblemExaminationResult(Guid VisitId, bool Replayed);
 public sealed record ExaminationHistory(Guid VisitId, DateTimeOffset ArrivalAt, ExaminationDto Examination);
 public sealed record ClinicalHandoff(Guid VisitId, int PatientId, int BranchId, int Version, ExaminationContent Examination,
     IReadOnlyList<int> Teeth, IReadOnlyList<DocumentDto> Documents, int ExaminationVersion = 0, string VisitStatus = "InProgress");
@@ -38,6 +43,7 @@ public interface IExaminationService
     Task<IReadOnlyList<ExaminationVersion>> VersionsAsync(int actorId, Guid visitId, CancellationToken ct);
     Task<ExaminationWorkspace> AmendAsync(int actorId, Guid visitId, AmendExamination request, CancellationToken ct);
     Task<ExaminationWorkspace> CompleteAsync(int actorId, Guid visitId, CompleteExaminationVisit request, CancellationToken ct);
+    Task<NewProblemExaminationResult> OpenNewProblemAsync(int actorId, Guid treatmentVisitId, OpenNewProblemExamination request, CancellationToken ct);
 }
 
 public sealed record DocumentMetadata(int PatientId, Guid? VisitId, Guid? DossierId,

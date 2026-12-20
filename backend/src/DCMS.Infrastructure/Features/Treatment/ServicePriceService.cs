@@ -29,12 +29,11 @@ public sealed class ServicePriceService(DcmsDbContext db, UserManager<Applicatio
         if (manage && !roles.Contains(AccountRoles.Admin) && !roles.Contains(AccountRoles.ClinicOwner)
             && !roles.Contains(AccountRoles.Dentist))
             throw Error("MSG05", 403);
-        if (roles.Contains(AccountRoles.Admin)) return;
-        var isOwner = roles.Contains(AccountRoles.ClinicOwner);
+        if (roles.Contains(AccountRoles.Admin) || scope.Owner && scope.BranchIds.Contains(branchId)) return;
         var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId, ct);
         if (employee == null || !await db.SchedulingMembers.AsNoTracking().AnyAsync(x =>
                 x.BranchId == branchId && x.EmployeeId == employee.Id && x.Active &&
-                (!manage || isOwner || x.CanDentist), ct))
+                (!manage || x.CanDentist), ct))
             throw Error("MSG05", 403);
     }
 
@@ -49,15 +48,14 @@ public sealed class ServicePriceService(DcmsDbContext db, UserManager<Applicatio
             throw Error("MSG05", 403);
         var query = db.Set<SchedulingService>().AsNoTracking().Where(x => x.Active);
         if (scope.Assigned && !scope.Owner) query = query.Where(x => scope.BranchIds.Contains(x.BranchId));
-        if (!scope.GrantDriven && !roles.Contains(AccountRoles.Admin))
+        if (scope.Owner) query = query.Where(x => scope.BranchIds.Contains(x.BranchId));
+        else if (!scope.GrantDriven && !roles.Contains(AccountRoles.Admin))
         {
-            var isOwner = roles.Contains(AccountRoles.ClinicOwner);
             var employeeId = await db.Employees.AsNoTracking().Where(x => x.AccountId == actorId)
                 .Select(x => (int?)x.Id).SingleOrDefaultAsync(ct);
             if (employeeId == null) throw Error("MSG05", 403);
             var branches = db.SchedulingMembers.AsNoTracking().Where(x =>
-                x.EmployeeId == employeeId.Value && x.Active &&
-                (isOwner || x.CanDentist)).Select(x => x.BranchId);
+                x.EmployeeId == employeeId.Value && x.Active && x.CanDentist).Select(x => x.BranchId);
             query = query.Where(x => branches.Contains(x.BranchId));
         }
         return await query.OrderBy(x => x.BranchId).ThenBy(x => x.Name)

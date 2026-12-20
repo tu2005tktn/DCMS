@@ -68,6 +68,7 @@ public sealed class TreatmentPaymentService(DcmsDbContext db, ISettingsAccess ac
             return current;
         }
 
+        if (PaymentRules.MustUseAdvanceFirst(current.AdvanceReceivedVnd)) throw Conflict("MSG122");
         foreach (var line in request.Lines)
         {
             var service = current.Lines.SingleOrDefault(x => x.ActivityId == line.ActivityId);

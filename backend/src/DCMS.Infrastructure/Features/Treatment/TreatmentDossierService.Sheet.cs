@@ -191,7 +191,26 @@ public sealed partial class TreatmentDossierService
             && (x.Status == "InProgress" || x.Status == "Queued" && x.Purpose == "TreatmentContinuation") && x.DentistId == employee)
             .OrderByDescending(x => x.ArrivalAt)
             .Select(x => new SheetVisit(x.Id, x.Version, x.ArrivalAt, x.DentistId)).ToListAsync(ct);
-        return new(services, members, visits, TreatmentDossierRules.SheetActions(dossier.State, permissions));
+        var dayStart = ClinicTime.StartOfDay(ClinicTime.DateOf(clock.GetUtcNow()));
+        var dayEnd = dayStart.AddDays(1);
+        // Same matching as ProgressTreatmentVisitsAsync: today's treatment visit booked for this dossier, or for its dentist.
+        var sessionVisitId = await (from v in db.Visits.AsNoTracking()
+            join a in db.Appointments.AsNoTracking() on v.AppointmentId equals a.Id
+            where v.PatientId == dossier.PatientId && v.BranchId == dossier.BranchId && v.DentistId == employee
+                && v.Purpose == DCMS.Domain.Features.Visits.AttendancePurposes.TreatmentContinuation
+                && v.Status != DCMS.Domain.Features.Visits.VisitStatuses.Cancelled
+                && v.ArrivalAt >= dayStart && v.ArrivalAt < dayEnd
+                && (a.DossierId == dossier.Id || (a.DossierId == null && v.DentistId == dossier.DentistId))
+            orderby v.ArrivalAt descending select (Guid?)v.Id).FirstOrDefaultAsync(ct);
+        SheetSession? session = null;
+        if (sessionVisitId is { } sessionId)
+        {
+            var opened = await db.Visits.AsNoTracking()
+                .Where(x => x.SourceVisitId == sessionId && x.Status != DCMS.Domain.Features.Visits.VisitStatuses.Cancelled)
+                .OrderByDescending(x => x.ArrivalAt).Select(x => new { x.Id, x.Status }).FirstOrDefaultAsync(ct);
+            session = new(sessionId, opened?.Id, opened?.Status);
+        }
+        return new(services, members, visits, TreatmentDossierRules.SheetActions(dossier.State, permissions), session);
     }
 
     public async Task<TreatmentActivityPage> ActivitiesAsync(int actorId, Guid dossierId, Guid? visitId,

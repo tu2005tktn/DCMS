@@ -346,13 +346,8 @@ public sealed class SupportRequestService(DcmsDbContext db, UserManager<Applicat
         var permissions=await settingsAccess.RequireAsync(actorId,"appointments.support.handle",ct);
         var user = await users.FindByIdAsync(actorId.ToString());
         if (user == null || !user.IsActive || user.AccountType != "Staff"
-            || !permissions.GrantDriven && !await users.IsInRoleAsync(user, AccountRoles.ClinicAssistant)) throw Error("MSG05", 403);
-        var result = await (from member in db.SchedulingMembers.AsNoTracking()
-            join employee in db.Employees.AsNoTracking() on member.EmployeeId equals employee.Id
-            join branch in db.Set<SchedulingBranch>().AsNoTracking() on member.BranchId equals branch.Id
-            where employee.AccountId == actorId && member.Active && branch.Active
-            select member.BranchId).Distinct().ToArrayAsync(ct);
-        return result.Intersect(permissions.BranchIds).ToArray();
+            || !permissions.GrantDriven && !permissions.Owner && !await users.IsInRoleAsync(user, AccountRoles.ClinicAssistant)) throw Error("MSG05", 403);
+        return permissions.BranchIds;
     }
 
     private async Task RequireBranchAsync(int actorId, int branchId, CancellationToken ct)

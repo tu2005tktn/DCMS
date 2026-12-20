@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../services/api';
 import { clinicToday } from '../appointments/types';
 import { genderLabels, type Gender } from '../patients/types';
+import LabOrderSheet, { type LabBranch } from './LabOrderSheet';
 import './labOrder.css';
 
 // Phiếu labo của một dòng quá trình điều trị. Quy tắc: docs/specs/LAB-ORDER.md.
@@ -10,7 +11,7 @@ export type LabOrderSummary = { activityId: string; workName: string; totalFeeVn
 type Order = { activityId: string; code: string | null; orderedOn: string; dueOn: string | null; deliveredOn: string | null; dentistId: number; labProviderId: string | null; labWorkTypeId: string | null;
   workName: string; marginOuter: string | null; marginInner: string | null; marginSide: string | null; bridgeShapes: string[]; isChild: boolean; teeth: string[]; shade: Record<string, string>;
   note: string | null; material: string | null; quantity: number; totalFeeVnd: number; paidVnd: number; warranty: string | null; version: number };
-type Context = { order: Order | null; patient: { name: string; code: string; age: number | null; gender: string | null };
+type Context = { order: Order | null; patient: { name: string; code: string; age: number | null; gender: string | null }; branch?: LabBranch;
   options: { labs: { id: string; name: string }[]; workTypes: { id: string; name: string; providerId: string | null; referencePrice: number | null; warranty: string | null }[];
     dentists: { id: number; name: string }[]; defaultDentistId: number | null } };
 type Form = { code: string; orderedOn: string; dueOn: string; deliveredOn: string; dentistId?: number; labProviderId?: string; labWorkTypeId?: string; workName: string;
@@ -103,16 +104,16 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
   const err = (key: string) => submitted && problems[key] ? <div className="lab-order-error" role="alert">{problems[key]}</div> : null;
   const field = (label: string, node: React.ReactNode, key?: string, cls?: string) => <div className={`lab-order-field ${cls ?? ''}`}><label>{label}</label><div>{node}{key && err(key)}</div></div>;
   return <>
-    <Modal open width={960} className="lab-order-modal" wrapClassName="lab-order-print-wrap" title={null} footer={null} closable={false} maskClosable={!busy} keyboard={!busy} onCancel={close} destroyOnClose>
+    <Modal open width={960} className="lab-order-modal print-sheet-modal" wrapClassName="print-sheet-wrap" title={null} footer={null} closable={false} maskClosable={!busy} keyboard={!busy} onCancel={close} destroyOnClose>
       {loadError ? <div>
-        <div className="lab-order-actions lab-order-noprint"><Button aria-label="Đóng" onClick={onClose}>✕</Button></div>
+        <div className="lab-order-actions print-noprint"><Button aria-label="Đóng" onClick={onClose}>✕</Button></div>
         <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => setAttempt(a => a + 1)}>Thử lại</Button>} />
       </div>
         : !ctx || !form ? <div>
-          <div className="lab-order-actions lab-order-noprint"><Button aria-label="Đóng" onClick={onClose}>✕</Button></div>
+          <div className="lab-order-actions print-noprint"><Button aria-label="Đóng" onClick={onClose}>✕</Button></div>
           <Skeleton active />
-        </div> : <div className="lab-order-form">
-        <div className="lab-order-actions lab-order-noprint">
+        </div> : <><div className="lab-order-form print-noprint">
+        <div className="lab-order-actions print-noprint">
           <Button onClick={() => window.print()}>IN</Button>
           {canEdit && ctx.order && <Button danger disabled={busy} onClick={() => setConfirmDelete(true)}>XÓA</Button>}
           {canEdit && <Button type="primary" loading={busy} onClick={() => void save()}>LƯU LẠI</Button>}
@@ -127,11 +128,11 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
           <label>Giao<Input type="date" aria-label="Giao" disabled={lock} value={form.deliveredOn} onChange={e => set({ deliveredOn: e.target.value })} />{err('deliveredOn')}</label>
         </div>
       </div>
-      {error && <Alert className="lab-order-noprint" type="error" showIcon message={error} />}
+      {error && <Alert className="print-noprint" type="error" showIcon message={error} />}
       {field('Khách hàng', <><strong>{ctx.patient.name}</strong> <em>(MSKH: {ctx.patient.code}, Tuổi: {ctx.patient.age ?? '—'}, Giới tính: {gender(ctx.patient.gender)})</em></>)}
       <div className="lab-order-pair">
         {field('Bác sĩ', <Select aria-label="Bác sĩ" disabled={lock} style={{ width: '100%' }} value={form.dentistId} onChange={dentistId => set({ dentistId })} options={ctx.options.dentists.map(d => ({ value: d.id, label: d.name }))} />, 'dentistId')}
-        {field('Cty cung cấp', <Select aria-label="Cty cung cấp" allowClear disabled={lock} style={{ width: '100%' }} value={form.labProviderId} onChange={labProviderId => set({ labProviderId })} options={ctx.options.labs.map(l => ({ value: l.id, label: l.name }))} />)}
+        {field('Cty cung cấp', <Select aria-label="Cty cung cấp" className="lab-order-wrap-select" popupClassName="lab-order-wrap-options" allowClear disabled={lock} style={{ width: '100%' }} value={form.labProviderId} onChange={labProviderId => set({ labProviderId })} options={ctx.options.labs.map(l => ({ value: l.id, label: l.name }))} />)}
       </div>
       {field('Công việc labo', <>
         <Select aria-label="Loại công việc labo" allowClear showSearch optionFilterProp="label" placeholder={`Chọn loại công việc (dịch vụ: ${serviceName})`} disabled={lock} style={{ width: '100%', marginBottom: 6 }}
@@ -159,7 +160,11 @@ export default function LabOrderModal({ dossierId, activityId, serviceName, canE
         <label>Đã trả (₫)<InputNumber<number> aria-label="Đã trả" min={0} precision={0} decimalSeparator="," disabled={lock} style={{ width: 140 }} formatter={dots} parser={undot} value={form.paidVnd} onChange={v => set({ paidVnd: v ?? 0 })} /></label>
       </div>
       {field('Bảo hành', <Input aria-label="Bảo hành" maxLength={100} disabled={lock} placeholder="Ví dụ: Trọn đời, 7 năm, 24 tháng..." value={form.warranty} onChange={e => set({ warranty: e.target.value })} />)}
-    </div>}
+    </div>
+    <div className="lab-order-paper"><LabOrderSheet branch={ctx.branch} patient={ctx.patient} data={{ ...form, rows,
+      dentistName: ctx.options.dentists.find(d => d.id === form.dentistId)?.name, labName: ctx.options.labs.find(l => l.id === form.labProviderId)?.name,
+      margins: [['Mặt ngoài', form.marginOuter], ['Mặt trong', form.marginInner], ['Mặt bên', form.marginSide]],
+      bridgeShapes: shapes.filter(([value]) => form.bridgeShapes.includes(value)).map(([, label]) => label) }} /></div></>}
     </Modal>
     <Modal open={confirmClose} title="Phiếu labo có thay đổi chưa lưu. Đóng không lưu?" okText="Đóng không lưu" cancelText="Ở lại"
       onCancel={() => setConfirmClose(false)} onOk={() => { setConfirmClose(false); onClose(); }} />

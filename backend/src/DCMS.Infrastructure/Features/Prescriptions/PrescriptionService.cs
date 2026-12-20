@@ -9,6 +9,7 @@ using DCMS.Domain.Features.Patients;
 using DCMS.Domain.Features.Prescriptions;
 using DCMS.Domain.Features.Scheduling;
 using DCMS.Domain.Features.SystemSettings;
+using DCMS.Infrastructure.Features.Patients;
 using DCMS.Infrastructure.Features.SystemSettings;
 using DCMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -81,9 +82,9 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
                orderby e.FullName
                select new PrescriptionDoctorOption(e.Id, e.FullName, m.BranchId)).ToArrayAsync(ct);
 
-    private async Task<PatientProfile> ReadablePatientAsync(int patientId, CancellationToken ct)
+    private async Task<PatientProfile> ReadablePatientAsync(PermissionState state, int patientId, CancellationToken ct)
     {
-        var patient = await db.Set<PatientProfile>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == patientId, ct)
+        var patient = await PatientScope.Visible(db, state).SingleOrDefaultAsync(x => x.Id == patientId, ct)
             ?? throw Fail("MSG42", 404);
         if (patient.IsArchived) throw Fail("MSG42", 404);
         return patient;
@@ -91,8 +92,8 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
 
     public async Task<PatientPrescriptionContext> PatientContextAsync(int actor, int patientId, CancellationToken ct)
     {
-        await ReadablePatientAsync(patientId, ct);
         var state = await access.RequireAsync(actor, "prescriptions.manage", ct);
+        await ReadablePatientAsync(state, patientId, ct);
         if (!state.GrantDriven && !state.Roles.Contains(AccountRoles.Dentist)) throw Fail("MSG05", 403);
         var employee = await db.Employees.AsNoTracking().SingleAsync(x => x.AccountId == actor, ct);
         var branchIds = state.BranchIds;
@@ -112,8 +113,8 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
 
     public async Task<PatientProfilePrescriptionDto[]> PatientProfilePrescriptionsAsync(int actor, int patientId, CancellationToken ct)
     {
-        await ReadablePatientAsync(patientId, ct);
         var state = await access.RequireAsync(actor, "prescriptions.read", ct);
+        await ReadablePatientAsync(state, patientId, ct);
         var rows = await db.PatientPrescriptions.AsNoTracking().Where(x => x.PatientId == patientId && state.BranchIds.Contains(x.BranchId))
             .OrderByDescending(x => x.PrescribedOn).ThenByDescending(x => x.CreatedAt).Take(PrescriptionRules.MaxListed).ToArrayAsync(ct);
         var result = new PatientProfilePrescriptionDto[rows.Length];
@@ -123,8 +124,8 @@ public sealed class PrescriptionService(DcmsDbContext db, ISettingsAccess access
 
     public async Task<PatientProfilePrescriptionDto> SavePatientProfilePrescriptionAsync(int actor, int patientId, Guid? id, SavePatientPrescription c, CancellationToken ct)
     {
-        var patient = await ReadablePatientAsync(patientId, ct);
         var state = await access.RequireAsync(actor, "prescriptions.manage", ct);
+        var patient = await ReadablePatientAsync(state, patientId, ct);
         var employee = await db.Employees.AsNoTracking().SingleAsync(x => x.AccountId == actor, ct);
         if (!state.GrantDriven && !state.Roles.Contains(AccountRoles.Dentist) || !state.BranchIds.Contains(c.BranchId)) throw Fail("MSG05", 403);
         if (c.RequestKey == Guid.Empty || c.Items is null || !PrescriptionRules.ItemCountValid(c.Items.Length)) throw Fail("MSG04", field: "items", label: "Danh sách thuốc");

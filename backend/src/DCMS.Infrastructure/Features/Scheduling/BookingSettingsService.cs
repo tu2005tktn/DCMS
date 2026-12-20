@@ -22,11 +22,14 @@ public sealed class BookingSettingsService(DcmsDbContext db, UserManager<Applica
         if (user == null || !user.IsActive || user.AccountType != "Staff") throw Error("MSG05", 403);
         var roles = AccountRoles.Effective(await users.GetRolesAsync(user));
         var dentist = roles.Contains(AccountRoles.Dentist);
+        // The owner sets up every active branch without being a member.
+        if (scope.Owner) return await db.Set<SchedulingBranch>().AsNoTracking().Where(x => scope.BranchIds.Contains(x.Id))
+            .OrderBy(x => x.Name).Select(x => new BranchOption(x.Id, x.Name)).ToArrayAsync(ct);
         return await (from member in db.SchedulingMembers.AsNoTracking()
             join employee in db.Employees on member.EmployeeId equals employee.Id
             join branch in db.Set<SchedulingBranch>() on member.BranchId equals branch.Id
             where employee.AccountId == actorId && member.Active && branch.Active && (dentist || member.CanManageSchedules || scope.GrantDriven)
-                && (!scope.Assigned || scope.Owner || scope.BranchIds.Contains(branch.Id))
+                && scope.BranchIds.Contains(branch.Id)
             orderby branch.Name select new BranchOption(branch.Id, branch.Name)).ToArrayAsync(ct);
     }
     private async Task Authorize(int actorId, int branchId, CancellationToken ct)

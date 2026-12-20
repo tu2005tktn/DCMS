@@ -14,6 +14,9 @@ import { errorMessage } from '../../services/errors';
 
 type Filters = { keyword: string; birthDate: string; includeArchived: boolean; branchId?: number };
 const initialFilters: Filters = { keyword: '', birthDate: '', includeArchived: false };
+const SEARCH_DELAY_MS = 250;
+const sameFilters = (a: Filters, b: Filters) => a.keyword === b.keyword && a.birthDate === b.birthDate
+  && a.includeArchived === b.includeArchived && a.branchId === b.branchId;
 
 // S05 Patient Search and Record (UC-08, UC-38). Search never creates, merges or changes a record.
 export default function PatientSearchPage() {
@@ -33,19 +36,30 @@ export default function PatientSearchPage() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // Search while typing: apply the draft shortly after the last change. Enter and "Tìm kiếm" apply it at once.
+  useEffect(() => {
+    const next = { ...draft, keyword: draft.keyword.trim() };
+    if (sameFilters(next, filters)) return;
+    // A date input reports years such as 0002 while the year is still being typed.
+    if (next.birthDate && next.birthDate < '1900') return;
+    const timer = window.setTimeout(() => { setPage(1); setFilters(next); }, SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, filters]);
+
   useEffect(() => {
     let active = true;
+    const request = new AbortController();
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (filters.keyword) query.set('keyword', filters.keyword);
     if (filters.birthDate) query.set('birthDate', filters.birthDate);
     if (filters.includeArchived) query.set('includeArchived', 'true');
     if (filters.branchId) query.set('branchId', String(filters.branchId));
     setBusy(true); setError(null);
-    api<PatientPage>(`/api/patients?${query}`)
+    api<PatientPage>(`/api/patients?${query}`, { signal: request.signal })
       .then(result => { if (active) setData(result); })
       .catch(failure => { if (active) { setError(errorMessage(failure)); void auth.refresh().catch(() => {}); } })
       .finally(() => { if (active) setBusy(false); });
-    return () => { active = false; };
+    return () => { active = false; request.abort(); };
   }, [filters, page, pageSize, revision]);
 
   function apply() { setPage(1); setFilters({ ...draft, keyword: draft.keyword.trim() }); }
@@ -66,13 +80,13 @@ export default function PatientSearchPage() {
         <Space className="link-filter-actions">
           <Button type="primary" onClick={apply}>Tìm kiếm</Button>
           <Button onClick={() => { setDraft(initialFilters); setPage(1); setFilters(initialFilters); }}>Đặt lại</Button>
-          <Button aria-label="Tải lại" icon={<ReloadOutlined />} onClick={() => setRevision(value => value + 1)} loading={busy}>Tải lại</Button>
+          <Button aria-label="Tải lại" icon={<ReloadOutlined />} onClick={() => setRevision(value => value + 1)} loading={busy && { delay: 200 }}>Tải lại</Button>
         </Space>
       </div></div>
       <div className="staff-patient-table-heading"><strong>Danh sách bệnh nhân</strong><Typography.Text type="secondary">{error ? 'Chưa tải được dữ liệu' : `${data.total} hồ sơ`}</Typography.Text></div>
       {error && <Alert className="form-alert" type="error" message={error} showIcon
         action={<Button size="small" onClick={() => setRevision(value => value + 1)}>Thử lại</Button>} />}
-      <Table<PatientListItem> rowKey="id" dataSource={error ? [] : data.items} className="patient-list-table" loading={busy}
+      <Table<PatientListItem> rowKey="id" dataSource={error ? [] : data.items} className="patient-list-table" loading={{ spinning: busy, delay: 200 }}
         rowClassName={() => 'link-row'} onRow={item => ({ onClick: () => open(item) })}
         locale={{ emptyText: <Empty description={error ? 'Chưa tải được dữ liệu.' : noPatientsMessage}>
           {!error && canManage && <Button onClick={() => setCreating(true)}>Thêm hồ sơ mới</Button>}</Empty> }}

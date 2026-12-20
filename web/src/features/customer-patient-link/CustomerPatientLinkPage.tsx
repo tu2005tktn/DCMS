@@ -13,7 +13,7 @@ type Overview = { account: { id: number; userName: string; fullName: string;
   verifiedEmail: string | null; verifiedPhone: string | null }; linkStatus: LinkStatus;
   current: LinkRequest | null; history: LinkRequest[]; canSubmit: boolean };
 type RecordSummary = { patientCode: string; fullName: string; birthDate: string | null; linkedAt: string };
-type LinkForm = { fullName: string; birthDate?: string; patientCode?: string;
+type LinkForm = { fullName: string; birthDate: string; patientCode?: string;
   matchingInformation?: string; confirmSelf: boolean };
 const formatTime = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const labels: Record<LinkStatus, string> = { NOT_LINKED: 'Chưa liên kết', PENDING: 'Đang chờ xác minh',
@@ -54,7 +54,7 @@ export default function CustomerPatientLinkPage() {
     setActionBusy(true); setError(null); setNotice(null);
     try {
       const result = await customerApi<{ notification: { message: string } }>('/api/patient-links/me/requests', {
-        method: 'POST', body: JSON.stringify({ fullName: values.fullName.trim(), birthDate: values.birthDate || null,
+        method: 'POST', body: JSON.stringify({ fullName: values.fullName.trim(), birthDate: values.birthDate,
           patientCode: values.patientCode?.trim() || null, matchingInformation: values.matchingInformation?.trim() || null,
           confirmSelf: values.confirmSelf }),
       }, token);
@@ -125,7 +125,7 @@ export default function CustomerPatientLinkPage() {
         <Form form={form} layout="vertical" initialValues={{ confirmSelf: false }} onFinish={values => void submit(values)} disabled={actionBusy}>
           <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập họ tên.' },
             { max: 160, message: 'Họ tên không được vượt quá 160 ký tự.' }]}><Input maxLength={160} /></Form.Item>
-          <Form.Item name="birthDate" label="Ngày sinh (không bắt buộc)"><Input type="date"
+          <Form.Item name="birthDate" label="Ngày sinh" rules={[{ required: true, message: 'Vui lòng nhập ngày sinh.' }]}><Input type="date"
             max={new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())} /></Form.Item>
           <Form.Item name="patientCode" label="Mã hồ sơ (nếu biết)" rules={[{ max: 40, message: 'Mã hồ sơ không được vượt quá 40 ký tự.' },
             { pattern: /^[A-Za-z0-9_-]*$/, message: 'Mã hồ sơ không đúng định dạng.' }]}><Input maxLength={40} /></Form.Item>

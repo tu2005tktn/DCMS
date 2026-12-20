@@ -26,7 +26,8 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
   const [form] = Form.useForm<Values>();
   const [mode, setMode] = useState<Mode>(), [upload, setUpload] = useState<string>(), [documentId, setDocumentId] = useState<string | null>(null);
   const [error, setError] = useState<string>(), [working, setWorking] = useState(false), [printing, setPrinting] = useState(false);
-  const active = useRef(true), pending = useRef<{ fingerprint: string; key: string } | undefined>(undefined);
+  // One idempotency key per command fingerprint, so a retry of the same step reuses its key.
+  const active = useRef(true), pending = useRef(new Map<string, string>());
   const orders = workspace.investigations ?? [];
   const visitId = workspace.visit.visitId;
   const amendmentOrder = amending && workspace.visit.status === 'ExaminationConfirmed' && workspace.allowedActions.includes('amend');
@@ -44,28 +45,52 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
     return () => window.clearTimeout(timer);
   }, [orders, pendingScan, busy]);
   function open(action: Mode['action'], order?: Investigation) {
-    setError(undefined); pending.current = undefined; form.resetFields();
+    setError(undefined); pending.current.clear(); form.resetFields();
     form.setFieldsValue({ amendmentReason, kind: 'XRay', requiredForDiagnosis: true, resultText: order?.resultText ?? '', interpretation: '' });
     setMode({ action, order });
   }
-  async function submit() {
+  async function post(action: Mode['action'], order: Investigation | undefined, visitVersion: number, payload: object) {
+    const body = { patientId: workspace.visit.patientId, expectedVisitVersion: visitVersion, ...(order ? { expectedVersion: order.version } : {}), ...payload };
+    const fingerprint = JSON.stringify({ action, order: order?.id, body });
+    let key = pending.current.get(fingerprint);
+    if (!key) { key = crypto.randomUUID(); pending.current.set(fingerprint, key); }
+    const page = await api<InvestigationPage>(`/api/visits/${visitId}/investigations${order ? `/${order.id}/${action}` : ''}`, { method: 'POST', body: JSON.stringify({ ...body, requestKey: key }) });
+    pending.current.delete(fingerprint);
+    return page;
+  }
+  const failureText = (failure: unknown) => (failure as ApiError).code === 'MSG41' ? 'Lượt hoặc chỉ định đã thay đổi. Bản nhập vẫn còn; dùng Tải lại phiên bản ở đầu trang trước khi thử lại.' : errorMessage(failure);
+  /** alsoReview: bác sĩ của lượt khám nhận kết quả và xác nhận đã đọc trong một lần bấm. */
+  async function submit(alsoReview = false) {
     if (!mode || busy || working) return;
     let values: Values; try { values = await form.validateFields(); } catch { return; }
     const order = mode.order;
-    const body = { patientId: workspace.visit.patientId, expectedVisitVersion: workspace.visit.visitVersion,
-      ...(order ? { expectedVersion: order.version } : {}),
-      ...(mode.action === 'create' ? { ...(amendmentOrder ? { expectedExaminationVersion: workspace.examination?.version, amendmentReason: values.amendmentReason } : {}), kind: values.kind, name: values.name, region: values.region || null, reason: values.reason, requiredForDiagnosis: values.requiredForDiagnosis }
-        : mode.action === 'result' ? { resultText: values.resultText || null } : mode.action === 'review' ? { interpretation: values.interpretation || null } : { reason: values.reason }) };
-    const fingerprint = JSON.stringify({ action: mode.action, order: order?.id, body });
-    if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() };
+    const payload = mode.action === 'create' ? { ...(amendmentOrder ? { expectedExaminationVersion: workspace.examination?.version, amendmentReason: values.amendmentReason } : {}), kind: values.kind, name: values.name, region: values.region || null, reason: values.reason, requiredForDiagnosis: values.requiredForDiagnosis }
+      : mode.action === 'result' ? { resultText: values.resultText || null } : mode.action === 'review' ? { interpretation: values.interpretation || null } : { reason: values.reason };
     setWorking(true); onBusy(true); setError(undefined);
     try {
-      const page = await api<InvestigationPage>(`/api/visits/${visitId}/investigations${order ? `/${order.id}/${mode.action}` : ''}`, { method: 'POST', body: JSON.stringify({ ...body, requestKey: pending.current.key }) });
+      let page: InvestigationPage;
+      try { page = await post(mode.action, order, workspace.visit.visitVersion, payload); }
+      catch (failure) { if (active.current) setError(failureText(failure)); return; }
       if (!active.current) return;
-      await onChanged(page, true); if(mode.action === 'create' && amendmentOrder) onAmendmentReason?.(values.amendmentReason!.trim()); pending.current = undefined; setMode(undefined);
-    } catch (failure) { if (active.current) setError((failure as ApiError).code === 'MSG41' ? 'Lượt hoặc chỉ định đã thay đổi. Bản nhập vẫn còn; dùng Tải lại phiên bản ở đầu trang trước khi thử lại.' : errorMessage(failure)); }
-    finally { if (active.current) { setWorking(false); onBusy(false); } }
+      const received = alsoReview ? page.items.find(item => item.id === order?.id) : undefined;
+      if (!received?.allowedActions.includes('review')) {
+        await onChanged(page, true); if(mode.action === 'create' && amendmentOrder) onAmendmentReason?.(values.amendmentReason!.trim());
+        setMode(undefined); return;
+      }
+      try {
+        const reviewed = await post('review', received, page.visitVersion, { interpretation: values.interpretation || null });
+        if (!active.current) return;
+        await onChanged(reviewed, true); setMode(undefined);
+      } catch (failure) {
+        // Kết quả đã lưu: chuyển sang hộp thoại đọc kết quả, giữ nhận định đã nhập để bấm lại.
+        if (!active.current) return;
+        await onChanged(page, true);
+        setMode({ action: 'review', order: received });
+        setError(`Đã lưu kết quả nhưng chưa xác nhận đã đọc. ${failureText(failure)}`);
+      }
+    } finally { if (active.current) { setWorking(false); onBusy(false); } }
   }
+  const combined = mode?.action === 'result' && !!mode.order?.allowedActions.includes('result-review');
   const selectedKind = Form.useWatch('kind', form) ?? 'XRay';
   const names = techniqueNames[selectedKind] ?? [];
   return <section id="exam-investigations" tabIndex={-1} aria-label="Chỉ định cận lâm sàng" className="investigation-panel">
@@ -90,14 +115,19 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
       {order.cancellationReason && <p>Lý do hủy: {order.cancellationReason}</p>}
       <Space wrap>
         {order.allowedActions.includes('upload') && <Button disabled={busy} onClick={() => setUpload(order.id)}>Tải tệp kết quả</Button>}
-        {order.allowedActions.includes('result') && <Button disabled={busy} onClick={() => open('result', order)}>Nhận kết quả</Button>}
+        {order.allowedActions.includes('result') && <Button type={order.allowedActions.includes('result-review') ? 'primary' : 'default'} disabled={busy} onClick={() => open('result', order)}>{order.allowedActions.includes('result-review') ? 'Nhận và đọc kết quả' : 'Nhận kết quả'}</Button>}
         {order.allowedActions.includes('review') && <Button type="primary" disabled={busy} onClick={() => open('review', order)}>Đọc kết quả</Button>}
         {order.allowedActions.includes('cancel') && <Button disabled={busy} onClick={() => open('cancel', order)}>Hủy chỉ định</Button>}
       </Space>
     </Card>)}
-    <Modal open={!!mode} destroyOnClose title={mode?.action === 'create' ? 'Tạo chỉ định cận lâm sàng' : mode?.action === 'result' ? 'Nhận kết quả cận lâm sàng' : mode?.action === 'review' ? 'Bác sĩ đọc kết quả' : 'Hủy chỉ định cận lâm sàng'}
+    <Modal open={!!mode} destroyOnClose title={mode?.action === 'create' ? 'Tạo chỉ định cận lâm sàng' : mode?.action === 'result' ? (combined ? 'Nhận và đọc kết quả cận lâm sàng' : 'Nhận kết quả cận lâm sàng') : mode?.action === 'review' ? 'Bác sĩ đọc kết quả' : 'Hủy chỉ định cận lâm sàng'}
       okText={mode?.action === 'review' ? 'Xác nhận đã đọc kết quả' : mode?.action === 'create' ? 'Tạo chỉ định' : mode?.action === 'cancel' ? 'Xác nhận hủy chỉ định' : 'Lưu kết quả'} cancelText="Đóng" confirmLoading={working}
-      okButtonProps={{ disabled: busy && !working }} cancelButtonProps={{ disabled: working }} onCancel={() => { if (!working) setMode(undefined); }} onOk={() => void submit()}>
+      okButtonProps={{ disabled: busy && !working }} cancelButtonProps={{ disabled: working }} onCancel={() => { if (!working) setMode(undefined); }} onOk={() => void submit()}
+      footer={combined ? <Space>
+        <Button disabled={working} onClick={() => setMode(undefined)}>Đóng</Button>
+        <Button disabled={busy && !working} loading={working} onClick={() => void submit()}>Chỉ lưu kết quả</Button>
+        <Button type="primary" disabled={busy && !working} loading={working} onClick={() => void submit(true)}>Lưu và xác nhận đã đọc</Button>
+      </Space> : undefined}>
       {error && mode && <Alert role="alert" type="error" message={error} />}
       <Form form={form} layout="vertical" disabled={working} preserve={false} initialValues={{ kind: 'XRay', requiredForDiagnosis: true, amendmentReason }}>
         {mode?.action === 'create' && <>
@@ -116,8 +146,8 @@ export default function InvestigationsPanel({ workspace, contexts, busy, onBusy,
         {mode?.action === 'review' && <>
           <Typography.Paragraph strong>{mode.order?.name}</Typography.Paragraph><Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>{mode.order?.resultText || 'Kết quả nằm trong các tệp đã nhận.'}</Typography.Paragraph>
           {mode.order?.documents.filter(file => mode.order?.resultDocumentIds.includes(file.documentId)).map(file => <Button key={file.documentId} type="link" onClick={() => setDocumentId(file.documentId)}>{file.fileName}</Button>)}
-          <Form.Item label="Nhận định của bác sĩ (nếu có)" name="interpretation" rules={[{ max: 4000 }]}><Input.TextArea aria-label="Nhận định của bác sĩ" rows={3} maxLength={4000} /></Form.Item>
         </>}
+        {(mode?.action === 'review' || combined) && <Form.Item label="Nhận định của bác sĩ (nếu có)" name="interpretation" rules={[{ max: 4000 }]}><Input.TextArea aria-label="Nhận định của bác sĩ" rows={3} maxLength={4000} /></Form.Item>}
         {mode?.action === 'cancel' && <><Alert type="info" message="Nếu dịch vụ đã thực hiện, hủy chỉ định không tự xóa phí, khoản phải trả hoặc phiếu thu."/><Form.Item label="Lý do hủy" name="reason" rules={[{ required: true, whitespace: true, max: 1000 }]}><Input.TextArea aria-label="Lý do hủy chỉ định" maxLength={1000} /></Form.Item></>}
       </Form>
     </Modal>

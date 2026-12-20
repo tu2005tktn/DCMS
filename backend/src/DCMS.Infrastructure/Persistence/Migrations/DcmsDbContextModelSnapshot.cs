@@ -2617,6 +2617,9 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("RecordedBy")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("SourceVisitId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -2723,6 +2726,8 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                     b.HasIndex("PatientId");
 
                     b.HasIndex("RecordedBy");
+
+                    b.HasIndex("SourceVisitId");
 
                     b.HasIndex("BranchId", "ArrivalAt", "Status");
 
@@ -4788,6 +4793,11 @@ namespace DCMS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RecordedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("DCMS.Domain.Features.Visits.Visit", null)
+                        .WithMany()
+                        .HasForeignKey("SourceVisitId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("DCMS.Domain.Features.PatientLinks.PatientLinkAudit", b =>

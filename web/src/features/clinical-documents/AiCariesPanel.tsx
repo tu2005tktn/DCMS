@@ -1,9 +1,6 @@
-import { Alert, Button, Empty, Select, Skeleton, Slider, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Empty, Select, Skeleton, Slider, Space, Table, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
-import { ApiError } from '../../services/api';
-import { usePermissions } from '../authentication/usePermissions';
-import { documentsApi } from './documents.api';
-import { formatStamp, newRequestKey, type AiAnalysis, type AiFinding, type DocumentItem } from './types';
+import { formatStamp, type AiFinding, type DocumentItem } from './types';
 import './aiCariesPanel.css';
 
 const kindLabels: Record<string, string> = { caries: 'Nghi sâu răng', impacted_third_molar: 'Răng khôn ngầm' };
@@ -13,45 +10,28 @@ export const supportsAiAnalysis = (d: DocumentItem) =>
   d.documentType === 'XRay' && d.fileState === 'Ready' && (d.contentType === 'image/jpeg' || d.contentType === 'image/png');
 
 // AI decision support for one X-ray (docs/specs/AI-CARIES-DETECTION.vi.md §7). Boxes are drawn in original image pixels via an SVG
-// viewBox, so they stay aligned at any display size.
-export default function AiCariesPanel({ doc, onAnalyzed }: { doc: DocumentItem; onAnalyzed: (a: AiAnalysis) => void }) {
-  const has = usePermissions();
+// viewBox, so they stay aligned at any display size. The "Phân tích AI" button sits in the document drawer's header so the
+// doctor can run it while looking at the file; this panel draws the results over the drawer's own preview image.
+export default function AiCariesPanel({ doc, imageUrl, canRun, running, error }: {
+  doc: DocumentItem; imageUrl: string | null; canRun: boolean; running: boolean; error: string | null;
+}) {
   const analyses = useMemo(() => doc.aiAnalyses ?? [], [doc.aiAnalyses]);
   const [selectedId, setSelectedId] = useState<string | null>(analyses[0]?.analysisId ?? null);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [imageError, setImageError] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [minConfidence, setMinConfidence] = useState(0);
   const [hovered, setHovered] = useState<string | null>(null);
 
-  useEffect(() => {
-    let url: string | null = null; let active = true;
-    documentsApi.content(doc.documentId, 'inline')
-      .then(blob => { if (active) { url = URL.createObjectURL(blob); setImageUrl(url); } })
-      .catch(e => { if (active) setImageError((e as ApiError).message); });
-    return () => { active = false; if (url) URL.revokeObjectURL(url); };
-  }, [doc.documentId]);
-
-  useEffect(() => { if (!analyses.some(a => a.analysisId === selectedId)) setSelectedId(analyses[0]?.analysisId ?? null); }, [analyses, selectedId]);
+  // A new run is prepended to the list: show it as soon as it arrives.
+  const latestId = analyses[0]?.analysisId ?? null;
+  useEffect(() => { setSelectedId(latestId); }, [latestId]);
 
   const analysis = analyses.find(a => a.analysisId === selectedId) ?? null;
   const findings = (analysis?.findings ?? []).filter(f => f.confidence >= minConfidence);
-  const canRun = has('documents.review');
-
-  async function run() {
-    setRunning(true); setError(null);
-    try { const a = await documentsApi.analyze(doc.documentId, newRequestKey()); onAnalyzed(a); setSelectedId(a.analysisId); }
-    catch (e) { setError((e as ApiError).message); }
-    finally { setRunning(false); }
-  }
 
   return <div className="ai-caries">
     <Alert type="warning" showIcon className="form-alert"
       message="Kết quả AI chỉ mang tính gợi ý hỗ trợ, không thay thế chẩn đoán của bác sĩ."
       description="Mô hình được huấn luyện trên phim toàn cảnh (Panorama/OPG); với phim cận chóp hoặc cánh cắn, kết quả có thể không chính xác." />
     <Space wrap className="ai-caries-toolbar">
-      {canRun && <Button type="primary" loading={running} onClick={() => void run()}>{analyses.length ? 'Phân tích lại' : 'Phân tích AI'}</Button>}
       {analyses.length > 1 && <Select style={{ minWidth: 260 }} value={selectedId ?? undefined} onChange={setSelectedId}
         options={analyses.map(a => ({ value: a.analysisId, label: `${formatStamp(a.requestedAt)} · ${a.findings.length} vùng` }))} />}
       {analysis && <Space size="small"><Typography.Text type="secondary">Ngưỡng hiển thị</Typography.Text>
@@ -60,9 +40,9 @@ export default function AiCariesPanel({ doc, onAnalyzed }: { doc: DocumentItem; 
     </Space>
     {running && <Alert type="info" showIcon className="form-alert" message="Đang phân tích phim, có thể mất vài giây đến vài chục giây…" />}
     {error && <Alert type="error" showIcon className="form-alert" message={error} />}
-    {!analysis && !running && <Empty description={canRun ? 'Chưa có kết quả phân tích AI cho phim này.' : 'Chưa có kết quả phân tích AI. Bác sĩ có thể chạy phân tích.'} />}
+    {!analysis && !running && <Empty description={canRun ? 'Chưa có kết quả phân tích AI cho phim này. Bấm Phân tích AI ở đầu trang.' : 'Chưa có kết quả phân tích AI. Bác sĩ có thể chạy phân tích.'} />}
 
-    {imageError ? <Alert type="error" showIcon message={imageError} /> : !imageUrl ? <Skeleton.Image active /> :
+    {!imageUrl ? <Skeleton.Image active /> :
       <div className="ai-caries-figure">
         <img src={imageUrl} alt={doc.fileName} />
         {analysis && <svg viewBox={`0 0 ${analysis.imageWidth} ${analysis.imageHeight}`} preserveAspectRatio="none" aria-hidden>

@@ -11,7 +11,8 @@ public sealed record LabOrderLab(Guid Id, string Name);
 public sealed record LabOrderWorkType(Guid Id, string Name, Guid? ProviderId, long? ReferencePrice, string? Warranty);
 public sealed record LabOrderDentist(int Id, string Name);
 public sealed record LabOrderOptions(IReadOnlyList<LabOrderLab> Labs, IReadOnlyList<LabOrderWorkType> WorkTypes, IReadOnlyList<LabOrderDentist> Dentists, int? DefaultDentistId);
-public sealed record LabOrderContext(LabOrderDto? Order, LabOrderPatient Patient, LabOrderOptions Options);
+public sealed record LabOrderBranch(string Name, string? Address, string? Phone);
+public sealed record LabOrderContext(LabOrderDto? Order, LabOrderPatient Patient, LabOrderOptions Options, LabOrderBranch Branch);
 public sealed record SaveLabOrderRequest(string? Code, DateOnly OrderedOn, DateOnly? DueOn, DateOnly? DeliveredOn, int DentistId, Guid? LabProviderId,
     Guid? LabWorkTypeId, string? WorkName, string? MarginOuter, string? MarginInner, string? MarginSide, string[]? BridgeShapes, bool IsChild,
     string[]? Teeth, Dictionary<string, string>? Shade, string? Note, string? Material, int Quantity, long TotalFeeVnd, long PaidVnd,

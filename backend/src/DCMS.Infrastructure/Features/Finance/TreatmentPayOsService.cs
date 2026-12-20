@@ -98,6 +98,9 @@ public sealed class TreatmentPayOsService(
         if (active is not null && active.ExpiresAt > DateTimeOffset.UtcNow
             && !await SettledAsync(active.Id, ct) && !await CancelledAsync(active.Id, ct))
             throw Conflict("MSG112");
+        // Checked for new orders only: a QR that was already paid is still recorded.
+        if (purpose == PayOsPurposes.Treatment && PaymentRules.MustUseAdvanceFirst(context.AdvanceReceivedVnd))
+            throw Conflict("MSG122");
 
         var lines = purpose == PayOsPurposes.Treatment ? request.Lines?.ToArray() ?? [] : [];
         var labLines = purpose == PayOsPurposes.Treatment

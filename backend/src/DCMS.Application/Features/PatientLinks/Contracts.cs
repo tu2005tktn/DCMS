@@ -9,6 +9,7 @@ public sealed record SelfLinkRequestDto(int Id, string RequestCode, string Statu
     DateTimeOffset? DecidedAt, SystemMessage? Result, string? PublicNote, int Version);
 public sealed record SelfLinkOverview(SelfAccountSummary Account, string LinkStatus, SelfLinkRequestDto? Current,
     IReadOnlyList<SelfLinkRequestDto> History, bool CanSubmit);
+// BirthDate is required; it stays nullable here so a missing value gets the field message, not a parse error.
 public sealed record SubmitLinkRequest(string FullName, DateOnly? BirthDate, string? PatientCode,
     string? MatchingInformation, bool ConfirmSelf);
 public sealed record SelfLinkChange(SelfLinkRequestDto Request, SystemMessage Notification, bool Created);

@@ -36,13 +36,14 @@ export function validateLinkForm(form: LinkForm): { errors: LinkFormErrors; requ
   const matching = form.matchingInformation.trim();
   if (!fullName) errors.fullName = required('Họ tên');
   else if (fullName.length > limits.fullName) errors.fullName = tooLong('Họ tên', limits.fullName);
-  const isoBirthDate = birthDate ? toIsoDate(birthDate) : null;
-  if (birthDate && !isoBirthDate) errors.birthDate = invalid('Ngày sinh');
+  const isoBirthDate = toIsoDate(birthDate);
+  if (!birthDate) errors.birthDate = required('Ngày sinh');
+  else if (!isoBirthDate) errors.birthDate = invalid('Ngày sinh');
   if (patientCode.length > limits.patientCode) errors.patientCode = tooLong('Mã hồ sơ', limits.patientCode);
   else if (patientCode && !/^[A-Za-z0-9_-]+$/.test(patientCode)) errors.patientCode = invalid('Mã hồ sơ');
   if (matching.length > limits.matchingInformation) errors.matchingInformation = tooLong('Thông tin đối chiếu', limits.matchingInformation);
   if (!form.confirmSelf) errors.confirmSelf = required('xác nhận đây là hồ sơ của chính bạn');
-  if (Object.keys(errors).length) return { errors };
+  if (Object.keys(errors).length || !isoBirthDate) return { errors };
   return { errors, request: { fullName, birthDate: isoBirthDate, patientCode: patientCode || null, matchingInformation: matching || null, confirmSelf: true } };
 }
 

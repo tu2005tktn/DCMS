@@ -1,10 +1,11 @@
 import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Spin, Tabs, Tag, Timeline, Typography } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api';
+import { usePermissions } from '../authentication/usePermissions';
 import AiCariesPanel, { supportsAiAnalysis } from './AiCariesPanel';
 import { documentsApi } from './documents.api';
 import {
-  contextLabel, documentTypeLabels, fileStateColors, fileStateLabels, formatBytes, formatDay, formatStamp, sourceLabels,
+  contextLabel, documentTypeLabels, fileStateColors, fileStateLabels, formatBytes, formatDay, formatStamp, newRequestKey, sourceLabels,
   type DocumentHistoryEntry, type DocumentItem,
 } from './types';
 
@@ -25,11 +26,17 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
   const [viewError, setViewError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const has = usePermissions();
+  const openId = useRef(documentId);
+  openId.current = documentId;
 
   useEffect(() => {
     setViewUrl(null);
     setViewType('');
     setViewError(null);
+    setAiError(null); setAnalyzing(false);
     if (!documentId) {
       setDoc(null);
       setHistory(null);
@@ -68,7 +75,8 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
         if (active) setOpening(false);
       });
     return () => { active = false; };
-  }, [doc?.documentId, doc?.version, canView]);
+    // Not keyed on version: an AI run bumps it, and the file content does not change.
+  }, [doc?.documentId, canView]);
 
   function closeAll() {
     setViewUrl(null);
@@ -88,6 +96,24 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
     finally { setOpening(false); }
   }
 
+  const canAnalyze = !!doc && supportsAiAnalysis(doc) && has('documents.review');
+  // Once there is something AI to show, the preview itself carries the boxes and findings (no separate tab).
+  const showAi = !!doc && canView && supportsAiAnalysis(doc) && (!!doc.aiAnalyses?.length || analyzing || !!aiError);
+
+  // Run straight from the viewer: the boxes are drawn on the preview the doctor is already looking at.
+  async function analyze() {
+    if (!doc || !canAnalyze || analyzing) return;
+    const documentId = doc.documentId;
+    setAnalyzing(true); setAiError(null);
+    try {
+      const a = await documentsApi.analyze(documentId, newRequestKey());
+      setDoc(d => d && d.documentId === documentId
+        ? { ...d, version: d.version + 1, aiAnalyses: [a, ...(d.aiAnalyses ?? []).filter(x => x.analysisId !== a.analysisId)] } : d);
+      void documentsApi.history(documentId).then(setHistory).catch(() => undefined);
+    } catch (e) { if (openId.current === documentId) setAiError((e as ApiError).message); }
+    finally { setAnalyzing(false); }
+  }
+
   async function downloadFile() {
     if (!doc || !canDownload) return;
     setDownloading(true); setViewError(null);
@@ -103,6 +129,7 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
 
   return <Drawer open={documentId !== null} onClose={closeAll} width={820} destroyOnClose title={doc?.fileName ?? 'Tài liệu'}
     extra={doc && <Space>
+      {canAnalyze && <Button loading={analyzing} onClick={() => void analyze()}>{doc.aiAnalyses?.length ? 'Phân tích AI lại' : 'Phân tích AI'}</Button>}
       {canView && viewUrl && <Button onClick={() => window.open(viewUrl, '_blank', 'noopener,noreferrer')}>Mở tab mới</Button>}
       <Button type="primary" disabled={!canDownload} loading={downloading} onClick={() => void downloadFile()}>Tải về</Button>
     </Space>}>
@@ -110,7 +137,12 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
       { key: 'info', label: 'Thông tin', children: <>
         {doc.fileState !== 'Ready' && <Alert className="form-alert" showIcon type={doc.fileState === 'Rejected' ? 'error' : 'info'}
           message={doc.fileState === 'Rejected' ? `Tệp bị từ chối: ${doc.rejectReason ?? 'không đạt kiểm tra'}` : 'Tệp đang được kiểm tra an toàn, chưa thể mở.'} />}
-        {canView && (viewError
+        {showAi ? <>
+            {viewError && <Alert className="form-alert" type="error" showIcon message={viewError}
+              action={<Button size="small" onClick={() => void loadInline()}>Thử lại</Button>} />}
+            <AiCariesPanel doc={doc} imageUrl={viewType.startsWith('image/') ? viewUrl : null} canRun={canAnalyze} running={analyzing} error={aiError} />
+          </>
+          : canView && (viewError
           ? <Alert className="form-alert" type="error" showIcon message={viewError}
               action={<Button size="small" onClick={() => void loadInline()}>Thử lại</Button>} />
           : opening && !viewUrl
@@ -132,10 +164,6 @@ export default function DocumentDetailDrawer({ documentId, onClose }: { document
           { label: 'Người tải / lúc', children: `${doc.uploaderName} · ${formatStamp(doc.uploadedAt)}` },
         ]} />
       </> },
-      ...(supportsAiAnalysis(doc) ? [{ key: 'ai', label: 'AI sâu răng', children: <AiCariesPanel doc={doc} onAnalyzed={a => {
-        setDoc(d => d && { ...d, version: d.version + 1, aiAnalyses: [a, ...(d.aiAnalyses ?? []).filter(x => x.analysisId !== a.analysisId)] });
-        void documentsApi.history(doc.documentId).then(setHistory).catch(() => undefined);
-      }} /> }] : []),
       { key: 'history', label: 'Lịch sử', children: !history ? <Skeleton active /> : history.length === 0 ? <Empty description="Chưa có lịch sử." />
         : <Timeline items={history.map((h, i) => ({ key: i, children: <>
           <Typography.Text strong>{historyLabels[h.action] ?? h.action}</Typography.Text> · {h.actorName} ·{' '}

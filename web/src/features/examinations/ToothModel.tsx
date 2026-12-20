@@ -230,6 +230,5 @@ export default function ToothModel(props: ModelProps) {
       {loading && <div className="tooth-model-loading" role="status"><Spin /><span>Đang tải mô hình răng…</span></div>}
     </div>
     {!error && <div className="model-controls"><span role="status">{hover ? `Răng ${hover}` : 'Di chuyển lên răng để xem số FDI'}</span><Button disabled={false} onClick={() => reset.current()}>Đặt lại góc nhìn</Button></div>}
-    <small className="dental-model-credit">Mẫu răng: <a href="https://sketchfab.com/DundeeDental" target="_blank" rel="noreferrer">University of Dundee, School of Dentistry</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> · Đã chuẩn hóa, tối ưu và phản chiếu bên đối diện. <a href={`${import.meta.env.BASE_URL}models/dental/ATTRIBUTION.md`} target="_blank" rel="noreferrer">Nguồn từng mẫu</a></small>
   </div>;
 }

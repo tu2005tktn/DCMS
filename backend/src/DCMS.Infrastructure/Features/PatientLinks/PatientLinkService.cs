@@ -28,7 +28,8 @@ public sealed class PatientLinkService(DcmsDbContext db) : IPatientLinkService
     public Task<SelfLinkChange> SubmitAsync(int accountId, SubmitLinkRequest request, CancellationToken ct) => GuardAsync(async () =>
     {
         var fullName = Required(request.FullName, "Họ tên", PatientLinkRules.FullNameMaxLength)!;
-        if (request.BirthDate is { } birth && !PatientLinkRules.BirthDateValid(birth, ClinicToday())) Invalid("Ngày sinh");
+        if (request.BirthDate is not { } birth) throw new BusinessException(400, SystemMessages.Get("MSG02", "Ngày sinh"));
+        if (!PatientLinkRules.BirthDateValid(birth, ClinicToday())) Invalid("Ngày sinh");
         var patientCode = Optional(request.PatientCode, "Mã hồ sơ", PatientLinkRules.PatientCodeMaxLength);
         if (patientCode != null && !PatientLinkRules.PatientCodeValid(patientCode)) Invalid("Mã hồ sơ");
         var matching = Optional(request.MatchingInformation, "Thông tin đối chiếu", PatientLinkRules.MatchingInformationMaxLength);
@@ -48,7 +49,7 @@ public sealed class PatientLinkService(DcmsDbContext db) : IPatientLinkService
         var link = new PatientAccountLink
         {
             RequestCode = NewRequestCode(now), AccountId = accountId, Status = PatientLinkStatus.Pending, RequestedAt = now,
-            DeclaredFullName = fullName, DeclaredBirthDate = request.BirthDate, DeclaredPatientCode = patientCode?.ToUpperInvariant(),
+            DeclaredFullName = fullName, DeclaredBirthDate = birth, DeclaredPatientCode = patientCode?.ToUpperInvariant(),
             RequestNote = matching
         };
         db.PatientAccountLinks.Add(link);

@@ -182,7 +182,6 @@
 .tooth-inspector-controls { margin-bottom: 12px; max-width: 100%; }
 .tooth-model-stage { position: relative; }
 .tooth-model-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px; background: #e9eff4e8; pointer-events: none; }
-.dental-model-credit { display: block; color: #687783; margin: 10px 0; line-height: 1.6; }
 .tooth-context-label { position: absolute; z-index: 3; width: 264px; max-width: calc(100% - 16px); padding: 14px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; border: 1px solid #d9e4ed; border-radius: 14px; background: #fffffffa; box-shadow: 0 8px 28px #183c5b26; backdrop-filter: blur(10px); }
 .tooth-context-label > strong { padding-right: 24px; color: #17354d; font-size: 16px; }
 .tooth-context-label > span { color: #687783; font-size: 12px; line-height: 1.5; }

@@ -3,6 +3,8 @@ export type SheetContext = {
   members: { id: number; name: string; canDentist: boolean }[];
   visits: { id: string; version: number; arrivalAt: string; dentistId: number }[];
   allowedActions: string[];
+  // Today's treatment-continuation visit for the signed-in dentist and the new-problem examination opened from it.
+  session?: { visitId: string; newProblemVisitId: string | null; newProblemStatus: string | null } | null;
 };
 export type SheetActivity = {
   id: string; dossierId: string; itemId: string | null; planVersion: number | null;

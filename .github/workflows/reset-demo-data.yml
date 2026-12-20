@@ -1,0 +1,76 @@
+# XÓA TOÀN BỘ dữ liệu PostgreSQL trên server thử nghiệm rồi tạo lại dữ liệu chuẩn (backend/src/DCMS.Infrastructure/DevelopmentData).
+# Chỉ chạy khi bấm tay (Actions > Reset demo data > Run workflow) và phải gõ đúng câu xác nhận. Luôn sao lưu trước khi xóa.
+# Chạy SAU khi "Deploy to server" của commit mới nhất trên main đã xong: dữ liệu được tạo bằng đúng image API đang chạy.
+# Mật khẩu mọi tài khoản *.demo: 12345678.
+# Khôi phục bản cũ: pg_restore file dcms.dump đã in ở bước sao lưu.
+name: Reset demo data
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Gõ XOA HET để xóa toàn bộ dữ liệu trên server và tạo lại'
+        type: string
+        required: true
+
+concurrency:
+  group: dcms-prod-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: [self-hosted, dcms-prod]
+    timeout-minutes: 20
+    env:
+      COMPOSE: docker compose -p dcms --env-file /opt/dcms/.env -f infrastructure/docker/compose.prod.yaml
+      DCMS_REGISTRY: ghcr.io/tu2005tktn
+      DCMS_TAG: ${{ github.sha }}
+    steps:
+      - name: Check the confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "XOA HET" ]; then echo "Chưa xác nhận đúng, không xóa gì."; exit 1; fi
+
+      - uses: actions/checkout@v4
+
+      - name: Check that this commit is deployed
+        run: |
+          image=$(docker inspect --format '{{.Config.Image}}' "$($COMPOSE ps -q api)")
+          if [ "$image" != "$DCMS_REGISTRY/dcms-api:$DCMS_TAG" ]; then
+            echo "Server đang chạy $image. Chạy Deploy to server cho commit $DCMS_TAG trước."; exit 1
+          fi
+
+      - name: Back up database
+        run: |
+          dir=$HOME/dcms-backups/before-reset-$(date +%Y%m%d-%H%M%S)
+          mkdir -p "$dir" && chmod 700 "$HOME/dcms-backups" "$dir"
+          $COMPOSE exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$dir/dcms.dump"
+          test -s "$dir/dcms.dump"
+          $COMPOSE exec -T postgres pg_restore --list < "$dir/dcms.dump" > /dev/null
+          echo "Backup: $dir/dcms.dump ($(du -h "$dir/dcms.dump" | cut -f1))"
+
+      # stop/start keeps the container as deployed (Firebase settings included); "up" would recreate it.
+      - name: Stop API
+        run: $COMPOSE stop api
+
+      - name: Reset and seed
+        run: |
+          database=$($COMPOSE exec -T postgres printenv POSTGRES_DB | tr -d '\r')
+          $COMPOSE --profile tools run --rm seed --reset-database "$database" --seed-demo
+
+      - name: Start API
+        if: always()
+        run: $COMPOSE start api
+
+      - name: Wait for health
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS http://localhost/health | grep -q '"api":"healthy","database":"healthy"'; then echo "Healthy."; exit 0; fi
+            sleep 3
+          done
+          echo "Health check failed"; $COMPOSE logs --tail 80 api; exit 1

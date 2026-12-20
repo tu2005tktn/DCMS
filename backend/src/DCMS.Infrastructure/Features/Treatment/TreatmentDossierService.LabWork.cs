@@ -78,7 +78,8 @@ public sealed partial class TreatmentDossierService
             join e in db.Employees on x.DentistId equals e.Id
             join pr in db.Set<CatalogProvider>() on x.LabProviderId equals pr.Id into prs
             from lab in prs.DefaultIfEmpty()
-            orderby x.DueOn == null, x.DueOn, x.OrderedOn descending, x.Id
+            // Delivered slips are finished work: keep their old due dates from pushing open slips down.
+            orderby x.Status == LabOrderStatus.Delivered, x.DueOn == null, x.DueOn, x.OrderedOn descending, x.Id
             select new { x, DossierId = d.Id, DossierCode = d.Code, d.PatientId, pt.PatientCode, PatientName = pt.FullName, DentistName = e.FullName, LabName = lab == null ? null : lab.Name })
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         var patientPayments = await LabPatientPaymentsAsync(rows.Select(r => r.x.Id).ToArray(), ct);

@@ -16,7 +16,7 @@ public sealed class ScreenPermissionScope(IBranchScopeLookup lookup, ISettingsAc
         var branches = new HashSet<int>();
         void Branch(JsonElement value) {
             if (value.ValueKind == JsonValueKind.Object) foreach (var property in value.EnumerateObject()) {
-                if (property.NameEquals("branchId") && int.TryParse(property.Value.ToString(), out var branch) && branch > 0) branches.Add(branch);
+                if (property.Name.Equals("branchId", StringComparison.OrdinalIgnoreCase) && int.TryParse(property.Value.ToString(), out var branch) && branch > 0) branches.Add(branch);
                 else if (property.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array) Branch(property.Value);
             }
             else if (value.ValueKind == JsonValueKind.Array) foreach (var item in value.EnumerateArray()) Branch(item);

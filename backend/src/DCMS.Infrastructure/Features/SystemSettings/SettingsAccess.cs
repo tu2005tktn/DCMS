@@ -27,7 +27,14 @@ public sealed class SettingsAccess(DcmsDbContext db, UserManager<ApplicationUser
         var assignment = await db.Set<StaffAccessAssignment>().AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == actorId,ct);
         string[] permissions;
         if (owner) permissions = SettingsGrants.Definitions.Where(x => SettingsGrants.RoleAllows(x.Key,roles)).Select(x => x.Key).ToArray();
-        else if (assignment == null) permissions = SettingsGrants.Legacy(roles);
+        else if (assignment == null) {
+            permissions = SettingsGrants.Legacy(roles);
+            // Schedules and booking settings need a dentist or a member who manages schedules; without either the
+            // screens would only answer 403, so the grants are not given.
+            if (!roles.Contains(AccountRoles.Dentist) && !await db.SchedulingMembers.AnyAsync(x => x.EmployeeId == employee.Id && x.Active
+                    && x.CanManageSchedules && branches.Contains(x.BranchId), ct))
+                permissions = permissions.Where(x => !x.StartsWith("working-schedules.") && !x.StartsWith("booking-settings.")).ToArray();
+        }
         else {
             var group = await db.Set<AccessGroup>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == assignment.GroupId,ct);
             permissions = group is {Active:true} && roles.Contains(group.BaseRole)

@@ -47,7 +47,12 @@ public static class InvestigationRules
         if (state == InvestigationStates.Ordered && mayEnterResult)
         {
             if (grants.Contains("documents.upload")) actions.Add("upload");
-            if (grants.Contains("investigations.results.receive")) actions.Add("result");
+            if (grants.Contains("investigations.results.receive"))
+            {
+                actions.Add("result");
+                // The visit's own dentist may enter the result and confirm reading it in one step.
+                if (ownVisit && grants.Contains("examinations.manage")) actions.Add("result-review");
+            }
         }
         if (ownVisit && state == InvestigationStates.ResultAvailable && grants.Contains("examinations.manage")) actions.Add("review");
         if (ownVisit && InvestigationStates.CanCancel(state) && grants.Contains("examinations.manage")) actions.Add("cancel");

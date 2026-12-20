@@ -61,7 +61,7 @@ public sealed class AppointmentChangeService(DcmsDbContext db, IAvailabilityServ
         if (user == null || !user.IsActive || (user.LockoutEnabled && user.LockoutEnd > clock.GetUtcNow())) throw Error("MSG06", 401);
         var staff = user.AccountType == "Staff";
         if (!staff && user.AccountType != "Public") throw Error("MSG05", 403);
-        if (staff && !clinicInitiated && !(await access.ResolveAsync(actorId, ct)).GrantDriven
+        if (staff && !clinicInitiated && await access.ResolveAsync(actorId, ct) is { GrantDriven: false, Owner: false }
             && !await users.IsInRoleAsync(user, AccountRoles.ClinicAssistant)) throw Error("MSG05", 403);
         var appointment = await db.Appointments.SingleOrDefaultAsync(x => x.Code == code, ct) ?? throw Error("MSG37", 404);
         if (staff)
