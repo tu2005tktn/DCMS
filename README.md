@@ -88,7 +88,7 @@ Sign in with `admin.demo`, password `12345678`. Every demo account (see the tabl
 
 ### Standard data set
 
-`-SeedDemo` writes one clinic with two branches, its catalogs (services, treatment plans, materials and stock, medicines, lab work, ICD-10 diagnoses) and about five months of operations: patients, bookings, examinations, treatment dossiers, lab orders, payments, prescriptions and care tasks. Dates count from the day you run it, so there is always a queue for today and bookings for the next two weeks; run `-ResetDatabase` (stop the API first; it asks for confirmation) to get fresh dates. All people, phone numbers and companies are made up. The code is in `backend/src/DCMS.Infrastructure/DevelopmentData/`; catalogs are edited in `clinic-catalog.json`.
+`-SeedDemo` writes one clinic in Chương Mỹ, Hà Nội, with two branches (Chúc Sơn and Xuân Mai), its catalogs (services, treatment plans, materials and stock, medicines, lab work, ICD-10 diagnoses) and about five months of operations: patients, bookings, examinations, treatment dossiers, lab orders, payments, prescriptions and care tasks. Dates count from the day you run it, so there is always a queue for today and bookings for the next two weeks; run `-ResetDatabase` (stop the API first; it asks for confirmation) to get fresh dates. All people, phone numbers and companies are made up. The code is in `backend/src/DCMS.Infrastructure/DevelopmentData/`; catalogs are edited in `clinic-catalog.json`.
 
 After a pull, `start-api.ps1` creates the data set by itself when the database is empty, holds older data or was made by an older version of the data set (`ClinicDataSeeder.DataSetVersion`). The old database is kept, renamed to `<name>_backup_<date>`; the console prints the `DROP DATABASE` line to delete it. Changed the data set? Raise `DataSetVersion`, so everybody gets it on their next start. `-KeepDatabase` starts on the database as it is.
 
@@ -96,10 +96,10 @@ After a pull, `start-api.ps1` creates the data set by itself when the database i
 | --- | --- |
 | `admin.demo` | Administrator |
 | `owner.demo` | Clinic owner, dentist, both branches |
-| `dentist.demo`, `dentist2.demo`, `dual.demo` | Dentists in Hải Châu (`dual.demo` is also an assistant) |
-| `dentist.b.demo`, `dentist.b2.demo` | Dentists in Sơn Trà |
-| `assistant.demo`, `assistant2.demo` | Reception and assistants in Hải Châu |
-| `assistant.b.demo` | Reception and assistant in Sơn Trà |
+| `dentist.demo`, `dentist2.demo`, `dual.demo` | Dentists in Chúc Sơn (`dual.demo` is also an assistant) |
+| `dentist.b.demo`, `dentist.b2.demo` | Dentists in Xuân Mai |
+| `assistant.demo`, `assistant2.demo` | Reception and assistants in Chúc Sơn |
+| `assistant.b.demo` | Reception and assistant in Xuân Mai |
 | `patient.demo`, `patient2.demo` | Patient app, linked to a patient record |
 | `patient3.demo`, `guest.demo` | Patient app, link pending / no link |
 

@@ -7,7 +7,7 @@ Quy tắc: docs/specs/CLINIC-CATALOG-SYNC.vi.md.
 
 Ví dụ:
   # Máy dev (container dcms-postgres-1, database theo POSTGRES_DB của container)
-  & .\infrastructure\scripts\sync-clinic-catalog.ps1 -Branch 'Nha khoa DCMS - Cơ sở Hải Châu'
+  & .\infrastructure\scripts\sync-clinic-catalog.ps1 -Branch 'Nha khoa DCMS Chương Mỹ - Cơ sở Chúc Sơn'
   # Server qua SSH (WireGuard), chạy thử rồi ghi thật
   & .\infrastructure\scripts\sync-clinic-catalog.ps1 -SshHost root@192.168.10.251 -Branch '*' -FillEmpty -RetireSeedPlans
   & .\infrastructure\scripts\sync-clinic-catalog.ps1 -SshHost root@192.168.10.251 -Branch '*' -FillEmpty -RetireSeedPlans -Apply
