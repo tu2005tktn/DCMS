@@ -18,17 +18,17 @@ public sealed partial class ClinicDataSeeder
 
     private static readonly (string Code, string Name, string Address, string Phone, string Email, int Chairs)[] BranchRows =
     [
-        (MainBranchCode, "Nha khoa DCMS - Cơ sở Hải Châu", "128 Nguyễn Văn Linh, quận Hải Châu, Đà Nẵng", "0236 0000 101", "haichau@dcms.example", 4),
-        (SecondBranchCode, "Nha khoa DCMS - Cơ sở Sơn Trà", "45 Ngô Quyền, quận Sơn Trà, Đà Nẵng", "0236 0000 102", "sontra@dcms.example", 2),
+        (MainBranchCode, "Nha khoa DCMS Chương Mỹ - Cơ sở Chúc Sơn", "86 Quốc lộ 6, xã Chương Mỹ, Hà Nội", "024 0000 0101", "chucson@dcms.example", 4),
+        (SecondBranchCode, "Nha khoa DCMS Chương Mỹ - Cơ sở Xuân Mai", "25 Quốc lộ 21A, xã Xuân Mai, Hà Nội", "024 0000 0102", "xuanmai@dcms.example", 2),
     ];
 
     private static readonly (string Code, string Name, string Type, string Address, string Phone)[] ProviderRows =
     [
-        ("NCC-01", "Vật tư Nha khoa Minh An", "Supplier", "Quận Thanh Khê, Đà Nẵng", "0236 0000 201"),
-        ("NCC-02", "Thiết bị Y tế Phương Nam", "Supplier", "Quận 10, TP. Hồ Chí Minh", "0280 0000 202"),
-        ("NCC-03", "Dược phẩm - Vật tư Hòa Bình", "Supplier", "Quận Đống Đa, Hà Nội", "0240 0000 203"),
-        ("LAB-01", "Labo Răng sứ Tâm Việt", "Lab", "Quận Cẩm Lệ, Đà Nẵng", "0236 0000 301"),
-        ("LAB-02", "Labo Kỹ thuật số An Phát", "Lab", "Quận Liên Chiểu, Đà Nẵng", "0236 0000 302"),
+        ("NCC-01", "Vật tư Nha khoa Minh An", "Supplier", "Phường Hà Đông, Hà Nội", "024 0000 0201"),
+        ("NCC-02", "Thiết bị Y tế Phương Nam", "Supplier", "TP. Hồ Chí Minh", "028 0000 0202"),
+        ("NCC-03", "Dược phẩm - Vật tư Hòa Bình", "Supplier", "Phường Đống Đa, Hà Nội", "024 0000 0203"),
+        ("LAB-01", "Labo Răng sứ Tâm Việt", "Lab", "Xã Chương Mỹ, Hà Nội", "024 0000 0301"),
+        ("LAB-02", "Labo Kỹ thuật số An Phát", "Lab", "Phường Hà Đông, Hà Nội", "024 0000 0302"),
     ];
 
     private readonly Dictionary<string, BranchData> branches = new(StringComparer.Ordinal);
