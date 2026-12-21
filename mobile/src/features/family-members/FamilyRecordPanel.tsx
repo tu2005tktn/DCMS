@@ -84,7 +84,7 @@ export default function FamilyRecordPanel({ memberId }: { memberId: string }) {
     </Card>
 
     <Card title="Hồ sơ của người thân">
-      {!header && <Text style={styles.muted}>Hồ sơ tự hiển thị sau khi phòng khám tiếp nhận đúng người thân từ lịch bạn đặt hộ; trường hợp này không cần gửi yêu cầu. Người thân không cần có tài khoản DCMS.</Text>}
+      {!header && <Text style={styles.muted}>Hồ sơ tự hiển thị sau khi phòng khám tiếp nhận đúng người thân từ lịch bạn đặt hộ; trường hợp này không cần gửi yêu cầu. Người thân không cần có tài khoản Nha khoa Ngọc Khang.</Text>}
       {error && <Banner tone="error" message={error} action={{ label: 'Thử lại', onPress: reload }} />}
       {loading ? <ActivityIndicator color={palette.primary} /> : overview && <>
         <View style={styles.statusRow}>

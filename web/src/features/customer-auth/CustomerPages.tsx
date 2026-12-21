@@ -39,7 +39,7 @@ function CustomerAuthFrame({ title, description, children, footer }: {
   return <main className="customer-portal customer-auth-page">
     <div className="customer-auth-layout">
       <aside className="customer-auth-intro">
-        <Link to="/access" className="customer-brand customer-brand-light">DCMS <span>Cổng bệnh nhân</span></Link>
+        <Link to="/access" className="customer-brand customer-brand-light">Ngọc Khang <span>Cổng bệnh nhân</span></Link>
         <img className="customer-auth-photo" src="/auth-customer.svg" alt="" />
         <h2 className="customer-auth-slogan">Chủ động chăm sóc nụ cười của bạn</h2>
       </aside>
@@ -56,7 +56,7 @@ function CustomerAuthFrame({ title, description, children, footer }: {
 export function AccessPage() {
   return <main className="customer-portal customer-access-page">
     <section className="access-hero" aria-hidden="true">
-      <span className="customer-brand customer-brand-light">DCMS <span>Phòng khám nha khoa</span></span>
+      <span className="customer-brand customer-brand-light">Ngọc Khang <span>Phòng khám nha khoa</span></span>
       <img className="access-hero-photo" src="/access-dentist.svg" alt="" />
       <h2><strong>Nụ cười khỏe,</strong><span>bắt đầu từ một lịch hẹn.</span></h2>
       <ToothMark className="access-hero-tooth" />
@@ -64,7 +64,7 @@ export function AccessPage() {
     <section className="access-choice">
       <div className="access-choice-inner">
         <div className="customer-access-heading">
-          <span className="customer-kicker">Chào mừng đến DCMS</span>
+          <span className="customer-kicker">Chào mừng đến Nha khoa Ngọc Khang</span>
           <h1 className="access-sr-only">Bạn muốn vào khu vực nào?</h1></div>
         <div className="customer-access-options">
           <Link to="/customer/sign-in" aria-label="Khách hàng" className="customer-access-option customer-access-option-primary">
@@ -108,7 +108,7 @@ export function CustomerShell() {
   return <div className="customer-portal customer-shell">
     <a className="customer-skip-link" href="#customer-main">Bỏ qua điều hướng</a>
     <header className="customer-header"><div className="customer-header-inner">
-      <Link to="/customer/home" className="customer-brand"><span className="customer-brand-mark" aria-hidden="true">D</span>DCMS <span>Cổng bệnh nhân</span></Link>
+      <Link to="/customer/home" className="customer-brand"><span className="customer-brand-mark" aria-hidden="true">N</span>Ngọc Khang <span>Cổng bệnh nhân</span></Link>
       <div className="customer-header-account"><NotificationBell /><span className="customer-avatar" aria-hidden="true">{initials}</span><span className="customer-header-name">{fullName}</span>
         <Button type="text" className="customer-signout" loading={busy} icon={<LogoutOutlined aria-hidden="true" />} onClick={() => void leave()}>Đăng xuất</Button></div>
     </div><nav aria-label="Điều hướng khách hàng" className="customer-navigation"><div className="customer-nav-inner">

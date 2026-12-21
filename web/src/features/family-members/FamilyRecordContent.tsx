@@ -80,7 +80,7 @@ export default function FamilyRecordContent({ member }: { member: RecordMember }
     {header ? <FamilyRecordView key={`${current?.id}:${current?.version}`} memberId={member.id} header={header} reload={reload} denied={denied}
       status={status} bookings={bookings} /> : <>
       <RecordHero name={member.fullName}>{about && <p>{about}</p>}</RecordHero>
-      <Alert type="info" showIcon message="Người thân không cần tài khoản DCMS" description={<>
+      <Alert type="info" showIcon message="Người thân không cần tài khoản Nha khoa Ngọc Khang" description={<>
         Hồ sơ được xem mặc định sau khi phòng khám tiếp nhận đúng người thân từ lịch bạn đặt hộ. Bạn không cần gửi yêu cầu hoặc chờ duyệt riêng cho lịch này.
         {overview && !current && ' Nếu đã có hồ sơ từ trước, bạn có thể yêu cầu phòng khám liên kết bên dưới.'}
       </>} />

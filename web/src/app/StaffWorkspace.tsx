@@ -63,9 +63,9 @@ export default function StaffWorkspace() {
   const initials = user?.fullName.trim().split(/\s+/).slice(-2).map(x=>x[0]).join('').toUpperCase() || 'NV';
   const accessLabel = user?.roles.includes('ClinicOwner') ? roleLabels.ClinicOwner
     : user?.accessGroupName ?? user?.roles.map(r=>roleLabels[r]??r).join(', ');
-  const brand = <Link to="/" className="staff-brand" aria-label="DCMS — Tài khoản của tôi">
+  const brand = <Link to="/" className="staff-brand" aria-label="Nha khoa Ngọc Khang — Tài khoản của tôi">
     <svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 7C11-2 1 5 3 16c1 6 4 9 5 18 1 8 6 9 7 1l2-10c1-5 5-5 6 0l2 10c1 8 6 7 7-1 1-9 4-12 5-18C39 5 29-2 20 7Z" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round"/></svg>
-    <span><strong>DCMS</strong><small>Quản lý phòng khám</small></span>
+    <span><strong>Nha khoa Ngọc Khang</strong><small>Quản lý phòng khám</small></span>
   </Link>;
   const navigation = <><div className="staff-brand-wrap">{brand}</div>
     <nav aria-label="Chức năng nhân viên" className="staff-navigation"><Menu mode="inline" theme="light" selectedKeys={[selected]} items={items} onClick={()=>setMobileOpen(false)} /></nav>

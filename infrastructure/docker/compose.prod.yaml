@@ -17,7 +17,7 @@ x-api-env: &api-env
   Smtp__UserName: ${SMTP_USERNAME:-}
   Smtp__Password: ${SMTP_PASSWORD:-}
   Smtp__FromAddress: ${SMTP_FROM_ADDRESS:-}
-  Smtp__FromName: ${SMTP_FROM_NAME:-DCMS}
+  Smtp__FromName: ${SMTP_FROM_NAME:-Nha khoa Ngọc Khang}
   PayOs__ClientId: ${PAYOS_CLIENT_ID:-}
   PayOs__ApiKey: ${PAYOS_API_KEY:-}
   PayOs__ChecksumKey: ${PAYOS_CHECKSUM_KEY:-}

@@ -20,8 +20,8 @@ export default function HealthStatus() {
   return (
     <main className="page">
       <div className="content">
-        <Text className="eyebrow">DCMS · Development workspace</Text>
-        <Title level={1}>DCMS</Title>
+        <Text className="eyebrow">Nha khoa Ngọc Khang · Development workspace</Text>
+        <Title level={1}>Nha khoa Ngọc Khang</Title>
         <Paragraph className="intro">Nền tảng quản lý dữ liệu.</Paragraph>
         <Card title="Trạng thái hệ thống" extra={<Button onClick={() => void refresh()} loading={result.kind === 'loading'}>Kiểm tra lại</Button>}>
           <Flex vertical gap={16}>

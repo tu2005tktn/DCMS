@@ -19,7 +19,7 @@ export default function SignInPage() {
   }
   return <main className="page"><div className="content login-content">
     <Link to="/access" className="login-back"><ArrowLeftOutlined /> Chọn cổng đăng nhập</Link>
-    <Typography.Text className="eyebrow">DCMS · Phòng khám nha khoa</Typography.Text>
+    <Typography.Text className="eyebrow">Nha khoa Ngọc Khang</Typography.Text>
     <Typography.Title level={1}>Đăng nhập</Typography.Title>
     <Typography.Paragraph>Truy cập các chức năng theo vai trò được cấp cho tài khoản của bạn.</Typography.Paragraph>
     <Card>

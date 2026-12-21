@@ -185,7 +185,7 @@ export default function RecoverAccountPage({ customer = false }: { customer?: bo
       <div className="content">
         <div className="recovery-shell">
           <div>
-            <Typography.Text className="eyebrow">{customer ? 'DCMS · Cổng bệnh nhân' : 'DCMS · Phòng khám nha khoa'}</Typography.Text>
+            <Typography.Text className="eyebrow">{customer ? 'Nha khoa Ngọc Khang · Cổng bệnh nhân' : 'Nha khoa Ngọc Khang'}</Typography.Text>
             <Typography.Title level={1} style={{ marginBottom: 10 }}>Khôi phục tài khoản</Typography.Title>
             {customer && <Typography.Paragraph className="customer-recovery-current-step">Bước {currentIndex + 1}/4 · {stepNames[step]}</Typography.Paragraph>}
             <ol className="recovery-step" aria-label="Tiến trình khôi phục">

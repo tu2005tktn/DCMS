@@ -104,7 +104,7 @@ export default function SignInScreen() {
             <View style={styles.heroCircleSmall} />
             <View style={styles.heroMark}>
               <Image source={require('../../../../../assets/dcms-app-icon.png')} style={styles.logo} />
-              <View><Text style={styles.brand}>DCMS</Text><Text style={styles.brandCaption}>NHA KHOA CỦA BẠN</Text></View>
+              <View><Text style={styles.brand}>Ngọc Khang</Text><Text style={styles.brandCaption}>NHA KHOA CỦA BẠN</Text></View>
             </View>
             <Text style={styles.title}>Chào mừng trở lại</Text>
             <Text style={styles.subtitle}>Chăm sóc nụ cười, bắt đầu từ đây.</Text>

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 const allowHttpApi = process.env.EXPO_PUBLIC_API_URL?.startsWith('http://') ?? false;
 
 const config: ExpoConfig = {
-  name: 'DCMS Mobile',
+  name: 'Nha khoa Ngọc Khang',
   slug: 'dcms-mobile',
   version: '0.1.0',
   scheme: 'dcms',

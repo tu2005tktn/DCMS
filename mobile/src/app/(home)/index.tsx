@@ -94,7 +94,7 @@ export default function HomeScreen() {
   if (state.status === 'initializing') return <View style={styles.center}><ActivityIndicator color={blue} /></View>;
   if (!user) return <Redirect href="/(auth)/sign-in" />;
   if (user.accountType !== 'Public') return <SafeAreaView style={styles.safe} edges={['top']}><ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.eyebrow}>DCMS · NHÂN VIÊN</Text><Text style={styles.title}>Xin chào, {user.fullName}</Text>
+    <Text style={styles.eyebrow}>NGỌC KHANG · NHÂN VIÊN</Text><Text style={styles.title}>Xin chào, {user.fullName}</Text>
     <Section title="Công việc của bạn" />
     <Action label="Hộp thư hỗ trợ" onPress={() => go('/(home)/staff/requests')} />
     <Action label="Tài khoản" onPress={() => go('/(account)/home')} />
@@ -105,7 +105,7 @@ export default function HomeScreen() {
   const unread = notifications.value?.filter(item => !item.readAt) ?? [];
   return <SafeAreaView style={styles.safe} edges={['top']}>
     <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={blue} />} contentContainerStyle={styles.content}>
-      <View style={styles.topRow}><Text style={styles.brand}>DCMS</Text><Pressable onPress={() => go('/(home)/notifications')} accessibilityRole="button" style={styles.bell}><Text style={styles.bellText}>Thông báo{unreadCount > 0 ? ` · ${unreadCount > 99 ? '99+' : unreadCount}` : ''}</Text></Pressable></View>
+      <View style={styles.topRow}><Text style={styles.brand}>Ngọc Khang</Text><Pressable onPress={() => go('/(home)/notifications')} accessibilityRole="button" style={styles.bell}><Text style={styles.bellText}>Thông báo{unreadCount > 0 ? ` · ${unreadCount > 99 ? '99+' : unreadCount}` : ''}</Text></Pressable></View>
       <Text style={styles.eyebrow}>HÀNH TRÌNH SỨC KHỎE</Text><Text style={styles.title}>Xin chào, {user.fullName}</Text>
       <Pressable onPress={() => go('/book-appointment')} style={styles.primaryCard} accessibilityRole="button">
         <Text style={styles.primaryTitle}>Đặt lịch khám →</Text>

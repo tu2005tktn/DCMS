@@ -209,7 +209,7 @@ export default function RecoverAccountScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
-        <Text style={styles.eyebrow}>DCMS · Phòng khám nha khoa</Text>
+        <Text style={styles.eyebrow}>Nha khoa Ngọc Khang</Text>
         <Text style={styles.title}>Khôi phục tài khoản</Text>
         <View style={styles.steps}>
           {stepOrder.map((item, index) => (
