@@ -18,8 +18,8 @@ public sealed partial class ClinicDataSeeder
 
     private static readonly (string Code, string Name, string Address, string Phone, string Email, int Chairs)[] BranchRows =
     [
-        (MainBranchCode, "Nha khoa DCMS Chương Mỹ - Cơ sở Chúc Sơn", "86 Quốc lộ 6, xã Chương Mỹ, Hà Nội", "024 0000 0101", "chucson@dcms.example", 4),
-        (SecondBranchCode, "Nha khoa DCMS Chương Mỹ - Cơ sở Xuân Mai", "25 Quốc lộ 21A, xã Xuân Mai, Hà Nội", "024 0000 0102", "xuanmai@dcms.example", 2),
+        (MainBranchCode, "Nha khoa Ngọc Khang - Cơ sở Chương Mỹ", "86 Quốc lộ 6, xã Chương Mỹ, Hà Nội", "024 0000 0101", "chuongmy@ngockhang.example", 4),
+        (SecondBranchCode, "Nha khoa Ngọc Khang - Cơ sở Sơn Tây", "25 phố Quang Trung, phường Sơn Tây, Hà Nội", "024 0000 0102", "sontay@ngockhang.example", 2),
     ];
 
     private static readonly (string Code, string Name, string Type, string Address, string Phone)[] ProviderRows =

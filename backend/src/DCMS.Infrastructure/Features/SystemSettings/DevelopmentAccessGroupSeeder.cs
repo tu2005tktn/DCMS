@@ -17,14 +17,14 @@ public sealed class DevelopmentAccessGroupSeeder(DcmsDbContext db, UserManager<A
 
     public static readonly SeedGroup[] Groups =
     [
-        new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a001"), "MATRIX-ADMIN", "Quản trị hệ thống (ma trận)", AccountRoles.Admin,
+        new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a001"), "MATRIX-ADMIN", "Quản trị hệ thống", AccountRoles.Admin,
             "Tài khoản nhân viên, vai trò / nhóm quyền và báo cáo phòng khám.",
         [
             "accounts.manage", "accounts.read", "accounts.create", "accounts.update", "accounts.state", "accounts.audit",
             "settings.read", "access-groups.read", "access-groups.manage", "staff.access.assign",
             "finance.read", "finance.statistics.read", "finance.work-statistics.read"
         ]),
-        new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a002"), "MATRIX-DENTIST", "Bác sĩ (ma trận)", AccountRoles.Dentist,
+        new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a002"), "MATRIX-DENTIST", "Bác sĩ", AccountRoles.Dentist,
             "Lịch làm việc, khám, tài liệu lâm sàng, AI X-quang, điều trị, đơn thuốc, danh mục dịch vụ.",
         [
             "working-schedules.read", "working-schedules.manage",
@@ -44,7 +44,7 @@ public sealed class DevelopmentAccessGroupSeeder(DcmsDbContext db, UserManager<A
             // A dentist may treat and settle the whole dossier alone (clinic decision).
             "finance.read", "finance.payments.create"
         ]),
-        new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a003"), "MATRIX-ASSISTANT", "Trợ lý phòng khám (ma trận)", AccountRoles.ClinicAssistant,
+        new(Guid.Parse("6f1c2a4e-3b7d-4c55-9a10-0d5e7a11a003"), "MATRIX-ASSISTANT", "Trợ lý phòng khám", AccountRoles.ClinicAssistant,
             "Lịch hẹn, tiếp nhận, hồ sơ hành chính, liên kết, tải tài liệu, nhận kết quả cận lâm sàng, thanh toán, CSKH, hỗ trợ, danh mục thuốc.",
         [
             "appointments.read", "appointments.create", "appointments.reschedule", "appointments.cancel", "appointments.no-show",

@@ -36,7 +36,7 @@ public sealed partial class ClinicDataSeeder(DcmsDbContext db, UserManager<Appli
 
     // Version of the data set. Change it whenever the data set changes: the next start-api.ps1 on every developer's
     // machine then keeps their database as a backup and creates the new data set (DemoDataUpdate).
-    public const string DataSetVersion = "2026-12-21";
+    public const string DataSetVersion = "2026-12-21.2";
 
     // Sign-in password of every seeded account, on every machine and on the test server. Demo data only.
     public const string DemoPassword = "12345678";
