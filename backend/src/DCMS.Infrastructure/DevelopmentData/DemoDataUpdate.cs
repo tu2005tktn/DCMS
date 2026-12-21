@@ -21,7 +21,7 @@ public static class DemoDataUpdate
         var target = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()) { Pooling = false };
         var name = target.Database ?? throw new InvalidOperationException("The connection string names no database.");
 
-        await using var server = await OpenAsync(new NpgsqlConnectionStringBuilder(target.ConnectionString) { Database = "postgres" }, ct);
+        await using var server = await WaitForServerAsync(new NpgsqlConnectionStringBuilder(target.ConnectionString) { Database = "postgres" }, ct);
         var exists = await ScalarAsync<long>(server, "SELECT count(*) FROM pg_database WHERE datname = @name", name, ct) > 0;
         var version = exists
             ? await ScalarAsync<string?>(server, "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = @name", name, ct)
@@ -69,6 +69,24 @@ public static class DemoDataUpdate
         await using var connection = await OpenAsync(target, ct);
         return await ScalarAsync<bool>(connection,
             "SELECT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema'))", null, ct);
+    }
+
+    // After Docker stops abruptly PostgreSQL replays and syncs its data directory before it takes connections, which can
+    // take minutes; the API waits for it instead of stopping.
+    private static async Task<NpgsqlConnection> WaitForServerAsync(NpgsqlConnectionStringBuilder settings, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(15);
+        var told = false;
+        while (true)
+        {
+            try { return await OpenAsync(settings, ct); }
+            catch (Exception ex) when (DateTime.UtcNow < deadline && ex is NpgsqlException { SqlState: "57P03" or null } or TimeoutException)
+            {
+                if (!told) Console.WriteLine("Đang chờ PostgreSQL khởi động xong (sau khi Docker tắt đột ngột có thể mất vài phút)...");
+                told = true;
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            }
+        }
     }
 
     private static async Task<NpgsqlConnection> OpenAsync(NpgsqlConnectionStringBuilder settings, CancellationToken ct)
